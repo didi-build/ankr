@@ -43,7 +43,7 @@ export const NEXT_WINDOW_OPENS_AFTER_MS = 3 * HOUR_MS;
 export const NEXT_WINDOW_CLOSES_AFTER_MS = 4 * HOUR_MS;
 
 /** A photo this close after the last entry's first photo is offered as part of it. */
-export const JOIN_LAST_ENTRY_WITHIN_MS = 45 * MINUTE_MS;
+export const JOIN_LAST_ENTRY_WITHIN_MS = 60 * MINUTE_MS;
 
 const inWindow = (minute: number, window: Window) =>
   minute >= window.from && minute < window.to;
@@ -148,7 +148,7 @@ export function countdown(window: EatingWindow, clock: Clock): Countdown {
 
 /**
  * Whether a photo taken at `takenAt` is offered as part of the last entry ("Add to 12:10 meal"):
- * it is at most 45 minutes after that entry's first photo, not before it, and counts for the same
+ * it is at most an hour after that entry's first photo, not before it, and counts for the same
  * day.
  */
 export function offersJoinLastEntry(

@@ -1,6 +1,6 @@
 // Seam: src/core/entry-rules.ts (unit: pure functions with a fixed Clock; ADR 0011 rules 5 to 9).
 // Proves entry names at every naming-window edge, names read in each entry's own time zone, gaps,
-// the next window and its countdown, joining the last entry at 44, 45 and 46 minutes, and the day
+// the next window and its countdown, joining the last entry at 59, 60 and 61 minutes, and the day
 // timeline with night logs.
 import { describe, expect, it } from "vitest";
 
@@ -157,11 +157,11 @@ describe("offersJoinLastEntry", () => {
       CUTOFF,
     );
 
-  it("offers a photo up to 45 minutes after the last entry's first photo", () => {
+  it("offers a photo up to an hour after the last entry's first photo", () => {
     expect(offered(0)).toBe(true);
-    expect(offered(44)).toBe(true);
-    expect(offered(45)).toBe(true);
-    expect(offered(46)).toBe(false);
+    expect(offered(59)).toBe(true);
+    expect(offered(60)).toBe(true);
+    expect(offered(61)).toBe(false);
   });
 
   it("does not offer a photo taken before the last entry", () => {
