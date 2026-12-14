@@ -26,3 +26,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0015](./0015-port-rhythm-as-picked-design.md)                                             | Port the Rhythm prototype as the already-picked design               |
 | [0016](./0016-privacy-by-design-pipeda-on-nodrift.md)                                      | Design for PIPEDA from day one, built on nodrift                     |
 | [0017](./0017-v1-scope-routine-not-nutrition.md)                                           | Scope v1 to logging and routine, not nutrition                       |
+| [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies  |

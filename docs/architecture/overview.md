@@ -97,6 +97,7 @@ JSON routes under `/api`. Every route except health and sign-in needs the sessio
 | `GET /api/auth/google/start`, `GET /api/auth/google/callback`    | First sign-in with Google; checks `ALLOWED_EMAIL`, creates user + session | Google, D1 |
 | `POST /api/auth/passkey/register/options`, `.../register/verify` | Adds a passkey after Google sign-in                                       | D1         |
 | `POST /api/auth/passkey/login/options`, `.../login/verify`       | Daily sign-in with the passkey                                            | D1         |
+| `GET /api/auth/session`, `POST /api/auth/sign-out`               | Whether the phone is signed in and has a passkey; sign out                | D1         |
 | `PUT /api/entries/{id}`                                          | Create an entry; the same id twice is one entry                           | D1         |
 | `PUT /api/entries/{id}/photos/{photoId}`                         | Upload one resized photo; writes R2, sets `uploaded_at` (idempotent)      | R2, D1     |
 | `GET /api/days/{day}`                                            | One day's entries with photo links, names and gaps                        | D1         |
@@ -109,15 +110,15 @@ Privacy routes for Export and Delete account are added by the privacy ticket ([A
 
 ### Outbound
 
-| Dependency    | Binding or secret                          | Used for                                                                              |
-| ------------- | ------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Cloudflare D1 | `DB` (database `ankr-staging`)             | All structured data                                                                   |
-| Cloudflare R2 | `BUCKET` (bucket `ankr-staging`)           | Photo files ([ADR 0009](../decisions/0009-photos-in-r2-behind-photostore.md))         |
-| Google OAuth  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | First sign-in on a phone ([ADR 0012](../decisions/0012-google-once-then-passkeys.md)) |
-| Sessions      | `SESSION_SECRET`                           | Signing session state                                                                 |
-| Allow list    | `ALLOWED_EMAIL`                            | The one Google account allowed in v1                                                  |
+| Dependency    | Binding or secret                          | Used for                                                                                             |
+| ------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Cloudflare D1 | `DB` (database `ankr-staging`)             | All structured data                                                                                  |
+| Cloudflare R2 | `BUCKET` (bucket `ankr-staging`)           | Photo files ([ADR 0009](../decisions/0009-photos-in-r2-behind-photostore.md))                        |
+| Google OAuth  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | First sign-in on a phone ([ADR 0012](../decisions/0012-google-once-then-passkeys.md))                |
+| Sessions      | `SESSION_SECRET`                           | Signing sign-in step state ([ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)) |
+| Allow list    | `ALLOWED_EMAIL`                            | The one Google account allowed in v1                                                                 |
 
-Both binding names are fixed by Foreman (its ADR 0122). Secret names go in `src/worker/required-secrets.json` when the sign-in ticket adds the code that reads them; values are set through Foreman's Set project secret form.
+Both binding names are fixed by Foreman (its ADR 0122). The four secret names are listed in `src/worker/required-secrets.json`; values are set through Foreman's Set project secret form. Sign-in answers 503 until all four are set.
 
 ## Environments
 
@@ -281,7 +282,7 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 3. Day rules in `src/core`.
 4. Data layer: first migration, data map entries, `EntryRepo` with D1 and memory adapters.
 5. Entry and day API without photos, behind a temporary dev-only auth guard.
-6. Sign-in: Google, then passkey; sessions; remove the dev guard.
+6. Sign-in: Google, then passkey; sessions; remove the dev guard (done, [ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)).
 7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone.
 8. Wire the screens to data.
 9. Offline queue and installable app (service worker, manifest with the Log food shortcut, caching).
@@ -292,7 +293,6 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 
 - **Home-screen widget (before ticket 9):** an Android web app gets a long-press Log food shortcut, not a true widget. A real widget needs a small native wrapper. Is the shortcut enough for v1?
 - **Single-option design item (before ticket 2):** confirm Foreman accepts a design item that ports an already-picked design with no second option ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)).
-- **WebAuthn library (ticket 6):** chosen in its own decision record in the sign-in ticket.
 - **Naming windows:** a first guess; tune once real days are logged.
 
-Resolved: the domain is `ankr.didi.build` ([ADR 0008](../decisions/0008-staging-is-the-real-app.md)); the R2 binding is `BUCKET` ([ADR 0009](../decisions/0009-photos-in-r2-behind-photostore.md)).
+Resolved: the domain is `ankr.didi.build` ([ADR 0008](../decisions/0008-staging-is-the-real-app.md)); the R2 binding is `BUCKET` ([ADR 0009](../decisions/0009-photos-in-r2-behind-photostore.md)); the WebAuthn library is SimpleWebAuthn ([ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)).

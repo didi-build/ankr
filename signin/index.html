@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Sign in · Ankr</title>
+    <!--
+      A plain, temporary sign-in page at /signin/ (ticket 6, ADR 0012): enough to sign in on a
+      phone with Google, add a passkey and sign in with the fingerprint on staging. Ticket 8
+      replaces it with the Rhythm Sign-in screen (ADR 0015). The logic is in src/app/signin.ts.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        --accent: #f26b1d;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+      }
+      main {
+        width: min(22rem, 100% - 3rem);
+      }
+      h1 {
+        margin: 0 0 0.25rem;
+        font-size: 2.5rem;
+        letter-spacing: -0.03em;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        opacity: 0.75;
+      }
+      .signin-actions {
+        display: grid;
+        gap: 0.75rem;
+      }
+      .signin-actions button,
+      .signin-actions a {
+        display: block;
+        padding: 0.9rem 1rem;
+        border-radius: 0.75rem;
+        border: 1px solid currentColor;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .signin-actions .signin-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Ankr</h1>
+      <p id="signin-message" role="status">One moment…</p>
+      <div class="signin-actions">
+        <button id="signin-passkey" class="signin-primary" type="button" hidden>
+          Sign in with fingerprint
+        </button>
+        <a id="signin-google" href="/api/auth/google/start" hidden
+          >Sign in with Google</a
+        >
+        <button id="signin-add-passkey" class="signin-primary" type="button" hidden>
+          Use fingerprint next time
+        </button>
+        <button id="signin-sign-out" type="button" hidden>Sign out</button>
+      </div>
+    </main>
+    <script type="module" src="/src/app/signin.ts"></script>
+  </body>
+</html>

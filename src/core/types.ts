@@ -58,3 +58,40 @@ export interface Settings {
 
 /** 5 AM, the default cutoff (`day_cutoff_minutes` = 300). */
 export const DEFAULT_DAY_CUTOFF_MINUTES = 300;
+
+// --- Sign-in (ADR 0012) ----------------------------------------------------------------------
+
+/** A person who can sign in. v1 lets in only the `ALLOWED_EMAIL` account (ADR 0013). */
+export interface User {
+  /** UUID made by the Worker at the first Google sign-in. */
+  id: string;
+  /** Google's stable subject id for the account. */
+  googleSub: string;
+  /** The Google account's email, as Google last reported it. */
+  email: string;
+  createdAt: number;
+}
+
+/** A passkey's public half. The private key never leaves the phone. */
+export interface Passkey {
+  /** The credential id, base64url, as WebAuthn gives it. */
+  credentialId: string;
+  userId: string;
+  /** The COSE public key, base64url. */
+  publicKey: string;
+  signCount: number;
+  /** How the browser reaches the passkey (`internal`, `hybrid`, ...). */
+  transports: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+/** A signed-in session. Only a hash of the cookie value is stored. */
+export interface Session {
+  /** SHA-256 of the cookie value, hex. */
+  idHash: string;
+  userId: string;
+  /** UTC ms after which the session no longer signs anyone in. */
+  expiresAt: number;
+  createdAt: number;
+}

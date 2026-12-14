@@ -62,22 +62,30 @@ describe("the Worker (unit: its fetch handler)", () => {
     }
   });
 
-  it("answers the data routes with 401 off localhost, even with the dev guard's flag set", async () => {
-    // Staging is never served on localhost, so the dev guard can't sign anyone in there (ticket 5).
-    for (const flag of [undefined, "on"]) {
-      for (const [path, method] of [
-        ["/api/days/2026-12-14", "GET"],
-        ["/api/settings", "GET"],
-        ["/api/entries/1b4e28ba-2fa1-41d2-883f-0016d3cca427", "PUT"],
-      ] as const) {
+  it("answers the data routes with 401 without a session cookie, before touching the database", async () => {
+    for (const [path, method] of [
+      ["/api/days/2026-12-14", "GET"],
+      ["/api/settings", "GET"],
+      ["/api/entries/1b4e28ba-2fa1-41d2-883f-0016d3cca427", "PUT"],
+    ] as const) {
+      for (const host of ["ankr.didi.build", "localhost:8787"]) {
         const answer = await worker.fetch(
-          new Request(`https://ankr.didi.build${path}`, { method }),
-          { ...env, ANKR_DEV_AUTH: flag },
+          new Request(`https://${host}${path}`, { method }),
+          env,
         );
-        expect(answer.status, `${method} ${path} flag=${flag}`).toBe(401);
+        expect(answer.status, `${method} ${host}${path}`).toBe(401);
         expect(await answer.json()).toEqual({ error: "unauthorized" });
       }
     }
+  });
+
+  it("answers the sign-in routes with 503 until the four secrets are set", async () => {
+    const answer = await worker.fetch(
+      new Request("https://ankr.didi.build/api/auth/session"),
+      env,
+    );
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ error: "sign_in_not_configured" });
   });
 
   it("exports only its handler, which the Workers runtime requires of the main module", async () => {

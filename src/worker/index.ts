@@ -12,45 +12,47 @@
 //   Outside `/api` there is no site to fall back to: Foreman binds only `DB` on staging, no
 //   `ASSETS`, and such a request is not a page load (a script's fetch of a missing file, say).
 //
+// - Paths under `/api/auth/` are sign-in (./auth-routes.ts, ADR 0012 and ADR 0018): Google once,
+//   then passkeys, on hashed session cookies (./session.ts).
 // - Every other path under `/api/` goes to the data routes in ./api.ts (entries, days, settings),
-//   wired here to D1 (`DB`) and, until sign-in lands in ticket 6, to the dev-only guard in
-//   ./auth.ts: a fixed user on localhost with `ANKR_DEV_AUTH=on` in `.dev.vars`, nobody (401)
-//   anywhere else, staging included.
+//   wired here to D1 (`DB`) and the session cookie: no session, no data (401).
+// - When a request's session was refreshed, its answer re-sends the cookie with a fresh 30 days.
 //
 // Keep `/api/health` as it is. Bindings and secrets: see `Env` below and docs/runbooks/deploy.md.
 // This module exports only the handler: the Workers runtime reads every other export as an
 // entrypoint and refuses a constant, which CI's local run of the bundle catches.
 
+import { D1AuthStore } from "../adapters/d1/auth-store.ts";
 import { D1EntryRepo } from "../adapters/d1/entry-repo.ts";
-import { ensureDevUser } from "../adapters/d1/dev-user.ts";
 import type { D1Database } from "../adapters/d1/d1.ts";
-import type { Clock } from "../core/ports.ts";
+import type { Clock, IdSource } from "../core/ports.ts";
 import { createApi } from "./api.ts";
-import { DEV_USER_ID, devGuard, devGuardEnabled, nobody } from "./auth.ts";
+import { createAuthRoutes, type AuthSecrets } from "./auth-routes.ts";
+import { withCookies } from "./cookies.ts";
 import { json } from "./http.ts";
+import { SessionAuthenticator } from "./session.ts";
 
 /**
  * What the Worker is given. Foreman sets the bindings on staging and takes none from the build.
  * Secrets the Worker needs are added here by name and listed in ./required-secrets.json; their
  * values are set through Foreman's "Set project secret" form, never in the repository.
  */
-export interface Env {
+export interface Env extends AuthSecrets {
   /**
    * The project's D1 database: `<slug>-staging` on staging, a local SQLite file under
    * `.wrangler/` in `wrangler dev`. Its tables come from `migrations/*.sql`.
    */
   DB: D1Database;
-  /**
-   * Local runs only, from `.dev.vars`: `on` signs every localhost request in as the dev user
-   * (./auth.ts). Never set on staging, and ignored there anyway. Removed in ticket 6.
-   */
-  ANKR_DEV_AUTH?: string;
+  // Secrets, from `AuthSecrets` (./auth-routes.ts), listed in ./required-secrets.json:
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, ALLOWED_EMAIL. Locally they come from
+  // `.dev.vars` (git-ignored). Sign-in answers 503 until all four are set.
 }
 
 /** The health answer Foreman's staging check requires. */
 const HEALTH_PATH = "/api/health";
 
 const systemClock: Clock = { now: () => Date.now() };
+const randomIds: IdSource = { newId: () => crypto.randomUUID() };
 
 /** Answers one request. */
 async function handleRequest(request: Request, env: Env): Promise<Response> {
@@ -62,11 +64,22 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     return json({ status: "ok" }, 200);
   }
   if (pathname.startsWith("/api/")) {
-    const auth = devGuardEnabled(env.ANKR_DEV_AUTH, request)
-      ? devGuard(() => ensureDevUser(env.DB, DEV_USER_ID, systemClock.now()))
-      : nobody;
-    const api = createApi({ repo: new D1EntryRepo(env.DB), clock: systemClock, auth });
-    return api(request);
+    const store = new D1AuthStore(env.DB);
+    const session = new SessionAuthenticator(store, systemClock);
+    const handler = pathname.startsWith("/api/auth/")
+      ? createAuthRoutes({
+          store,
+          clock: systemClock,
+          ids: randomIds,
+          secrets: env,
+          session,
+          fetch: (input, init) => fetch(input, init),
+        })
+      : createApi({ repo: new D1EntryRepo(env.DB), clock: systemClock, auth: session });
+    const answer = await handler(request);
+    return session.refreshCookie
+      ? withCookies(answer, [session.refreshCookie])
+      : answer;
   }
   return json({ error: "not_found" }, 404);
 }

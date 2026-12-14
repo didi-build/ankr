@@ -27,9 +27,10 @@ function galleryTrailingSlash(): Plugin {
   };
 }
 
-// Two pages, built into the site that wrangler.jsonc serves (Foreman's ADR 0118 appendix E item 3):
+// The pages built into the site that wrangler.jsonc serves (Foreman's ADR 0118 appendix E item 3):
 // the project's landing page at `/` (index.html) and the component gallery at `/gallery`
-// (gallery/index.html, a React app). The backend at `/api` is the Worker (src/worker/index.ts).
+// (gallery/index.html, a React app), plus the temporary sign-in page at `/signin/`. The backend at
+// `/api` is the Worker (src/worker/index.ts).
 export default defineConfig({
   plugins: [react(), galleryTrailingSlash()],
   build: {
@@ -39,6 +40,8 @@ export default defineConfig({
       input: {
         index: resolve(root, "index.html"),
         gallery: resolve(root, "gallery/index.html"),
+        // The temporary sign-in page (ticket 6); ticket 8 replaces it with the Rhythm screen.
+        signin: resolve(root, "signin/index.html"),
       },
     },
   },

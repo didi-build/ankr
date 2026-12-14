@@ -1,0 +1,132 @@
+// Google sign-in, the OAuth 2.0 code flow with PKCE (ADR 0012, rule 1; ADR 0018).
+//
+// The Worker sends the phone to Google with a random `state`, a PKCE challenge and a `nonce`, then
+// trades the one-time code for an ID token at Google's token endpoint, server to server over TLS,
+// with the client secret. OpenID Connect Core 3.1.3.7 lets a client that gets the ID token straight
+// from the token endpoint this way skip the token's signature check; the claims below are still
+// checked. The Worker reads only `sub` and `email` from it and drops every Google token.
+//
+// Docs: https://developers.google.com/identity/openid-connect/openid-connect
+
+import { fromBase64Url } from "./crypto.ts";
+
+export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GOOGLE_ISSUERS = new Set(["https://accounts.google.com", "accounts.google.com"]);
+
+/** The Google account an ID token proves. */
+export interface GoogleIdentity {
+  sub: string;
+  email: string;
+}
+
+/** Why a Google sign-in was refused. Carries no data from Google. */
+export class GoogleSignInError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "GoogleSignInError";
+  }
+}
+
+/** The URL that starts Google's consent screen. */
+export function googleAuthUrl(options: {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  nonce: string;
+  codeChallenge: string;
+}): string {
+  const url = new URL(GOOGLE_AUTH_URL);
+  url.search = new URLSearchParams({
+    client_id: options.clientId,
+    redirect_uri: options.redirectUri,
+    response_type: "code",
+    scope: "openid email",
+    state: options.state,
+    nonce: options.nonce,
+    code_challenge: options.codeChallenge,
+    code_challenge_method: "S256",
+    prompt: "select_account",
+  }).toString();
+  return url.toString();
+}
+
+/** Trades the callback's one-time code for Google's ID token (and nothing else is kept). */
+export async function exchangeCode(
+  fetcher: typeof fetch,
+  options: {
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+  },
+): Promise<string> {
+  const answer = await fetcher(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: options.clientId,
+      client_secret: options.clientSecret,
+      code: options.code,
+      code_verifier: options.codeVerifier,
+      redirect_uri: options.redirectUri,
+      grant_type: "authorization_code",
+    }).toString(),
+  });
+  if (!answer.ok) throw new GoogleSignInError("token_exchange_failed");
+  const body: unknown = await answer.json();
+  const idToken = (body as { id_token?: unknown } | null)?.id_token;
+  if (typeof idToken !== "string") throw new GoogleSignInError("no_id_token");
+  return idToken;
+}
+
+/**
+ * The identity in an ID token from Google's token endpoint, after checking its issuer, audience,
+ * expiry, nonce and that Google verified the email.
+ */
+export function readIdToken(
+  idToken: string,
+  expected: { clientId: string; nonce: string; now: number },
+): GoogleIdentity {
+  const claims = decodeClaims(idToken);
+  const audience = claims.aud;
+  const audiences = Array.isArray(audience) ? audience : [audience];
+  if (typeof claims.iss !== "string" || !GOOGLE_ISSUERS.has(claims.iss)) {
+    throw new GoogleSignInError("wrong_issuer");
+  }
+  if (!audiences.includes(expected.clientId))
+    throw new GoogleSignInError("wrong_audience");
+  if (typeof claims.exp !== "number" || claims.exp * 1000 <= expected.now) {
+    throw new GoogleSignInError("expired");
+  }
+  if (claims.nonce !== expected.nonce) throw new GoogleSignInError("wrong_nonce");
+  if (claims.email_verified !== true) throw new GoogleSignInError("email_not_verified");
+  if (typeof claims.sub !== "string" || claims.sub === "") {
+    throw new GoogleSignInError("no_subject");
+  }
+  if (typeof claims.email !== "string" || claims.email === "") {
+    throw new GoogleSignInError("no_email");
+  }
+  return { sub: claims.sub, email: claims.email };
+}
+
+function decodeClaims(idToken: string): Record<string, unknown> {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) throw new GoogleSignInError("malformed_token");
+  try {
+    const bytes = fromBase64Url(parts[1]!);
+    if (!bytes) throw new Error("not base64url");
+    const claims: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof claims !== "object" || claims === null) throw new Error("not an object");
+    return claims as Record<string, unknown>;
+  } catch {
+    throw new GoogleSignInError("malformed_token");
+  }
+}
+
+/** Whether a Google email is the allowed one (ADR 0013): trimmed, case ignored. */
+export function isAllowedEmail(email: string, allowedEmail: string): boolean {
+  const wanted = allowedEmail.trim().toLowerCase();
+  return wanted !== "" && email.trim().toLowerCase() === wanted;
+}

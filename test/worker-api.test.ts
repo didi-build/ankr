@@ -1,20 +1,15 @@
 // Seam: the `/api` data routes, src/worker/api.ts (unit: `createApi` called with plain Requests, on
 // the in-memory EntryRepo, a fixed Clock and a stub Authenticator; ticket 5). The memory repo passes
 // the same contract as the D1 one (test/entry-repo-contract.ts), so these answers hold on D1 too.
-// The dev guard's on/off rule (src/worker/auth.ts) is tested here as well; that the deployed
-// wiring answers 401 off localhost is in test/worker.test.ts.
+// The session-cookie authenticator is tested in test/worker-auth.test.ts; that the deployed wiring
+// answers 401 without a session is in test/worker.test.ts.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
 import type { EntryRepo } from "../src/core/ports.ts";
 import { createApi, MAX_RANGE_DAYS } from "../src/worker/api.ts";
-import {
-  DEV_USER_ID,
-  devGuard,
-  devGuardEnabled,
-  type Authenticator,
-} from "../src/worker/auth.ts";
+import type { Authenticator } from "../src/worker/auth.ts";
 
 const TZ = "America/Toronto"; // UTC-5 in December
 /** 2026-12-14 20:00 in Toronto. */
@@ -381,27 +376,5 @@ describe("unexpected failures", () => {
     const answer = await setup(repo).call("GET", "/api/settings");
     expect(answer.status).toBe(500);
     expect(await answer.text()).toBe('{"error":"internal"}');
-  });
-});
-
-describe("the dev guard (unit: src/worker/auth.ts; removed in ticket 6)", () => {
-  const request = (host: string) => new Request(`http://${host}/api/settings`);
-
-  it("is on only with ANKR_DEV_AUTH=on and a localhost request", () => {
-    expect(devGuardEnabled("on", request("localhost:8787"))).toBe(true);
-    expect(devGuardEnabled("on", request("127.0.0.1:8787"))).toBe(true);
-    expect(devGuardEnabled("on", request("ankr.didi.build"))).toBe(false);
-    expect(devGuardEnabled(undefined, request("localhost:8787"))).toBe(false);
-    expect(devGuardEnabled("true", request("localhost:8787"))).toBe(false);
-  });
-
-  it("signs in the fixed dev user, preparing its row once", async () => {
-    let prepared = 0;
-    const guard = devGuard(async () => {
-      prepared += 1;
-    });
-    expect(await guard.userIdFor(request("localhost"))).toBe(DEV_USER_ID);
-    expect(await guard.userIdFor(request("localhost"))).toBe(DEV_USER_ID);
-    expect(prepared).toBe(1);
   });
 });
