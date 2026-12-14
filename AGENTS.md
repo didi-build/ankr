@@ -1,6 +1,6 @@
 # Agent instructions
 
-**Project:** {{PROJECT_NAME}} — {{PROJECT_PURPOSE}}
+**Project:** Ankr — Photo food log for routine eating: snap a meal, see the day's rhythm and the gaps between meals.
 
 This file is the single source of truth for how agents work in this repository. Other agent entry points only link here.
 
