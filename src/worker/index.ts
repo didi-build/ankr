@@ -12,10 +12,22 @@
 //   Outside `/api` there is no site to fall back to: Foreman binds only `DB` on staging, no
 //   `ASSETS`, and such a request is not a page load (a script's fetch of a missing file, say).
 //
-// Add the project's routes under `/api/` here, keeping `/api/health` as it is. Bindings and
-// secrets: see `Env` below and docs/runbooks/deploy.md. This module exports only the handler: the
-// Workers runtime reads every other export as an entrypoint and refuses a constant, which CI's
-// local run of the bundle catches.
+// - Every other path under `/api/` goes to the data routes in ./api.ts (entries, days, settings),
+//   wired here to D1 (`DB`) and, until sign-in lands in ticket 6, to the dev-only guard in
+//   ./auth.ts: a fixed user on localhost with `ANKR_DEV_AUTH=on` in `.dev.vars`, nobody (401)
+//   anywhere else, staging included.
+//
+// Keep `/api/health` as it is. Bindings and secrets: see `Env` below and docs/runbooks/deploy.md.
+// This module exports only the handler: the Workers runtime reads every other export as an
+// entrypoint and refuses a constant, which CI's local run of the bundle catches.
+
+import { D1EntryRepo } from "../adapters/d1/entry-repo.ts";
+import { ensureDevUser } from "../adapters/d1/dev-user.ts";
+import type { D1Database } from "../adapters/d1/d1.ts";
+import type { Clock } from "../core/ports.ts";
+import { createApi } from "./api.ts";
+import { DEV_USER_ID, devGuard, devGuardEnabled, nobody } from "./auth.ts";
+import { json } from "./http.ts";
 
 /**
  * What the Worker is given. Foreman sets the bindings on staging and takes none from the build.
@@ -25,35 +37,38 @@
 export interface Env {
   /**
    * The project's D1 database: `<slug>-staging` on staging, a local SQLite file under
-   * `.wrangler/` in `wrangler dev`. Its tables come from `migrations/*.sql`. Give it a D1 type
-   * when the Worker first uses it.
+   * `.wrangler/` in `wrangler dev`. Its tables come from `migrations/*.sql`.
    */
-  DB: unknown;
+  DB: D1Database;
+  /**
+   * Local runs only, from `.dev.vars`: `on` signs every localhost request in as the dev user
+   * (./auth.ts). Never set on staging, and ignored there anyway. Removed in ticket 6.
+   */
+  ANKR_DEV_AUTH?: string;
 }
 
 /** The health answer Foreman's staging check requires. */
 const HEALTH_PATH = "/api/health";
-const HEALTH_BODY = '{"status":"ok"}';
 
-const JSON_HEADERS = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store",
-};
-
-function json(body: string, status: number, extra: Record<string, string> = {}) {
-  return new Response(body, { status, headers: { ...JSON_HEADERS, ...extra } });
-}
+const systemClock: Clock = { now: () => Date.now() };
 
 /** Answers one request. */
-async function handleRequest(request: Request): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === HEALTH_PATH) {
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return json('{"error":"method_not_allowed"}', 405, { allow: "GET, HEAD" });
+      return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
     }
-    return json(HEALTH_BODY, 200);
+    return json({ status: "ok" }, 200);
   }
-  return json('{"error":"not_found"}', 404);
+  if (pathname.startsWith("/api/")) {
+    const auth = devGuardEnabled(env.ANKR_DEV_AUTH, request)
+      ? devGuard(() => ensureDevUser(env.DB, DEV_USER_ID, systemClock.now()))
+      : nobody;
+    const api = createApi({ repo: new D1EntryRepo(env.DB), clock: systemClock, auth });
+    return api(request);
+  }
+  return json({ error: "not_found" }, 404);
 }
 
 /** The module's one export: the handler the Workers runtime calls with the bindings in `env`. */
