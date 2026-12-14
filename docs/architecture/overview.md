@@ -245,7 +245,7 @@ Full rules in [ADR 0011](../decisions/0011-day-rules-in-shared-core.md). In shor
 - A day starts at the first log and ends at Going to bed (offered after 9 PM), or closes itself at midnight if not tapped (checked on the next open; no scheduled job in v1).
 - A log before 5 AM counts for the previous day. The cutoff is adjustable in Settings.
 - A log after Going to bed and before 5 AM still counts for that day and shows below the bedtime marker as "during the night". The day does not reopen and no countdown starts.
-- The next window opens 3 to 4 hours after an entry's first photo. A photo within about 45 minutes of the last entry is offered as part of it.
+- The next window opens 3 to 4 hours after an entry's first photo. A photo within an hour of the last entry is offered as part of it.
 - Names come from the first photo's time: Breakfast is the first log before 11:30; Lunch 11:30 to 2:30; Dinner 5:30 to 9:30; anything else is a Morning, Afternoon, Evening or Late snack. These windows are a first guess, easy to tune.
 
 ## Offline and caching
@@ -260,15 +260,15 @@ Ankr holds health-adjacent personal data, so it is designed for PIPEDA from day 
 
 ## Testing seams
 
-| Seam                                                              | Type                      | What it proves                                                                                                                    |
-| ----------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core` rules                                                  | Unit                      | 5 AM rule across midnight and time-zone changes, naming windows at their edges, gaps, next window, join within 45 min, night logs |
-| Worker handlers + memory adapters, including cross-user isolation | Unit                      | Each route's status, validation, auth required, idempotent `PUT`s; one user can't read another's entry or photo                   |
-| D1 adapter against local D1 (`wrangler dev`)                      | Integration               | Migrations apply, queries match the repository interface                                                                          |
-| R2 adapter against the local R2 binding                           | Integration               | Write, read, missing photo                                                                                                        |
-| Offline queue with a fake transport                               | Unit                      | Order, retry, nothing lost, nothing duplicated                                                                                    |
-| Screens                                                           | Foreman's screenshot lock | Ported Rhythm screens still render pixel for pixel                                                                                |
-| Login and a full log on a real phone                              | Manual check on staging   | Passkey, camera, install, shortcut                                                                                                |
+| Seam                                                              | Type                      | What it proves                                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core` rules                                                  | Unit                      | 5 AM rule across midnight and time-zone changes, naming windows at their edges, gaps, next window, join within an hour, night logs |
+| Worker handlers + memory adapters, including cross-user isolation | Unit                      | Each route's status, validation, auth required, idempotent `PUT`s; one user can't read another's entry or photo                    |
+| D1 adapter against local D1 (`wrangler dev`)                      | Integration               | Migrations apply, queries match the repository interface                                                                           |
+| R2 adapter against the local R2 binding                           | Integration               | Write, read, missing photo                                                                                                         |
+| Offline queue with a fake transport                               | Unit                      | Order, retry, nothing lost, nothing duplicated                                                                                     |
+| Screens                                                           | Foreman's screenshot lock | Ported Rhythm screens still render pixel for pixel                                                                                 |
+| Login and a full log on a real phone                              | Manual check on staging   | Passkey, camera, install, shortcut                                                                                                 |
 
 Every test file starts with a comment naming its seam, and `npm run check` gates every pull request.
 

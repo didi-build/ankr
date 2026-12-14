@@ -19,7 +19,7 @@ The rules live in `src/core/`, pure TypeScript with no I/O, imported by both `sr
 5. **Names.** An entry is named from its first photo's local time: Breakfast is the first log of the day before 11:30 (later ones are Morning snack); Lunch 11:30 to 2:30; Dinner 5:30 to 9:30; anything else is Afternoon, Evening or Late snack. There is no meal or snack picker.
 6. **Gaps.** The gap shown on an entry is the time since the previous entry's first photo.
 7. **Next window.** The countdown targets a window 3 to 4 hours after the last entry's first photo.
-8. **Join the last entry.** A photo taken within about 45 minutes of the last entry's first photo is offered as part of it ("Add to 12:10 meal", the default) or as a new entry.
+8. **Join the last entry.** A photo taken within an hour of the last entry's first photo (changed from about 45 minutes by Didi, 2026-12-14) is offered as part of it ("Add to 12:10 meal", the default) or as a new entry.
 9. **Derived, not stored.** Names, gaps and windows are computed on each read. Only `day` is stored, computed by `src/core` at write time from `started_at`, `tz` and the cutoff.
 
 ## Reasons
