@@ -28,6 +28,8 @@ npx wrangler d1 migrations apply DB --local     # the local database, under .wra
 npx wrangler dev                                # the Worker and the site on http://localhost:8787
 ```
 
+Until sign-in lands (ticket 6), the data routes (`/api/entries`, `/api/days`, `/api/settings`) answer 401 to everyone. To try them locally, put `ANKR_DEV_AUTH=on` in `.dev.vars` (git-ignored): every request to `localhost` or `127.0.0.1` is then signed in as a fixed dev user with no personal data (`src/worker/auth.ts`). The guard never answers for any other host, so it can't sign anyone in on staging, and ticket 6 deletes it.
+
 ## The preview check in CI
 
 Nothing is deployed for a pull request: there are no hosted previews and no repository holds a Cloudflare token (Foreman's D-446). The `preview-check` job of [.github/workflows/ci.yml](../../.github/workflows/ci.yml) runs on CI's own machine, on pull requests from the same repository and on pushes to main, with `contents: read` and no secret ([ADR 0006](../decisions/0006-foreman-preview-check.md)):

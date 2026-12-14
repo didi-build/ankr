@@ -7,9 +7,17 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { parseWranglerJsonc } from "../scripts/lib/parse-wrangler-jsonc.mjs";
+import type { D1Database } from "../src/adapters/d1/d1.ts";
 import worker from "../src/worker/index.js";
 
-const env = { DB: {} };
+/** A DB binding that fails if touched: health and 404s must not need the database. */
+const untouchedDb: D1Database = {
+  prepare: () => {
+    throw new Error("the database was used");
+  },
+  batch: () => Promise.reject(new Error("the database was used")),
+};
+const env = { DB: untouchedDb };
 const call = (path: string, method = "GET") =>
   worker.fetch(new Request(`https://my-app.didi.build${path}`, { method }), env);
 
@@ -51,6 +59,24 @@ describe("the Worker (unit: its fetch handler)", () => {
         "application/json; charset=utf-8",
       );
       expect(await answer.json(), path).toEqual({ error: "not_found" });
+    }
+  });
+
+  it("answers the data routes with 401 off localhost, even with the dev guard's flag set", async () => {
+    // Staging is never served on localhost, so the dev guard can't sign anyone in there (ticket 5).
+    for (const flag of [undefined, "on"]) {
+      for (const [path, method] of [
+        ["/api/days/2026-12-14", "GET"],
+        ["/api/settings", "GET"],
+        ["/api/entries/1b4e28ba-2fa1-41d2-883f-0016d3cca427", "PUT"],
+      ] as const) {
+        const answer = await worker.fetch(
+          new Request(`https://ankr.didi.build${path}`, { method }),
+          { ...env, ANKR_DEV_AUTH: flag },
+        );
+        expect(answer.status, `${method} ${path} flag=${flag}`).toBe(401);
+        expect(await answer.json()).toEqual({ error: "unauthorized" });
+      }
     }
   });
 
