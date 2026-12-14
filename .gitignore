@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+# npm's download cache, when a tool keeps it in the project folder
+.npm/
+
+# Build output
+dist/
+.wrangler/
+build/
+.next/
+out/
+.turbo/
+
+# TypeScript
+*.tsbuildinfo
+
+# Test & coverage
+coverage/
+test-results/
+
+# Environment (never commit secrets)
+.env
+.env.*
+!.env.example
+# Wrangler's local secrets for `wrangler dev`
+.dev.vars
+.dev.vars.*
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+
+# Tooling caches
+.eslintcache
+.cache/
