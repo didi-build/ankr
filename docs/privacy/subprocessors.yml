@@ -1,3 +1,13 @@
 schema_version: 1
-subprocessors: []
+subprocessors:
+  - name: Cloudflare
+    purpose: hosts the app and the Worker, and stores data in D1 (entries, settings, sign-in records) and R2 (photos)
+    data: everything Ankr stores (meal photos, times, notes, settings, email, Google subject ID, passkey public keys, session hashes) and request metadata
+    location: Cloudflare's global network; data may be processed outside Canada
+    verified: false
+  - name: Google
+    purpose: proves the user's identity on first sign-in on a device (OAuth with PKCE)
+    data: the user's Google account email and subject ID, exchanged at sign-in; Ankr keeps no Google tokens
+    location: Google's global infrastructure; may be outside Canada
+    verified: false
 # This file is a starting skeleton, not legal advice. Review it with qualified counsel before relying on it.

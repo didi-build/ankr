@@ -21,6 +21,14 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Photo files (docs/decisions/0009-photos-in-r2-behind-photostore.md). Foreman makes the bucket and
+  // binds it as BUCKET on staging (its ADR 0122); this entry gives `wrangler dev` a local bucket.
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "ankr-staging",
+    },
+  ],
   "observability": {
     "enabled": true,
   },

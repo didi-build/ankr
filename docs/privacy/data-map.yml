@@ -1,4 +1,6 @@
 schema_version: 1
+# Tables and columns are declared here in the same pull request as the migration that creates
+# them (docs/decisions/0016-privacy-by-design-pipeda-on-nodrift.md).
 d1_tables: {}
 other_items:
   - id: d1-db
@@ -9,4 +11,13 @@ other_items:
     storage: D1
     processors: [Cloudflare]
     retention: per table, as declared under d1_tables
+    source: wrangler.jsonc
+  - id: r2-bucket
+    binding: BUCKET
+    whose: user
+    data: meal and snack photos the user takes, resized on the phone with EXIF (including location) removed, stored under users/{user_id}/entries/{entry_id}/{photo_id}.jpg
+    purpose: show the user's own meals on Today and Days so they can look back at eating patterns
+    storage: R2 (private bucket ankr-staging, served only through the Worker after sign-in)
+    processors: [Cloudflare]
+    retention: until the user deletes the account; Delete account removes every object under the user's prefix
     source: wrangler.jsonc
