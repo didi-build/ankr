@@ -16,8 +16,8 @@ Didi wants a Google login the first time and phone biometrics after that, with n
 4. **Lost phone:** Google sign-in again, then register a new passkey.
 5. **Sessions:** the cookie is `HttpOnly`, `Secure`, `SameSite=Lax`. D1 stores only a hash of its value (`sessions.id_hash`), so a leaked table can't sign anyone in.
 6. **Secrets:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET` and `ALLOWED_EMAIL` are listed by name in `src/worker/required-secrets.json` (added by the sign-in ticket) and set through Foreman's Set project secret form.
-7. **Library:** WebAuthn checks use a small, well-known library rather than hand-written code. Which one is its own decision record in the sign-in ticket.
-8. Until sign-in lands (ticket 6), API work uses a temporary dev-only auth guard that ticket 6 removes.
+7. **Library:** WebAuthn checks use a small, well-known library rather than hand-written code: SimpleWebAuthn ([ADR 0018](./0018-simplewebauthn-and-signed-flow-cookies.md)).
+8. Until sign-in landed (ticket 6), API work used a temporary dev-only auth guard; ticket 6 removed it.
 
 ## Reasons
 

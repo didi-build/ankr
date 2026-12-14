@@ -28,7 +28,7 @@ npx wrangler d1 migrations apply DB --local     # the local database, under .wra
 npx wrangler dev                                # the Worker and the site on http://localhost:8787
 ```
 
-Until sign-in lands (ticket 6), the data routes (`/api/entries`, `/api/days`, `/api/settings`) answer 401 to everyone. To try them locally, put `ANKR_DEV_AUTH=on` in `.dev.vars` (git-ignored): every request to `localhost` or `127.0.0.1` is then signed in as a fixed dev user with no personal data (`src/worker/auth.ts`). The guard never answers for any other host, so it can't sign anyone in on staging, and ticket 6 deletes it.
+The data routes (`/api/entries`, `/api/days`, `/api/settings`) need a session, so a local run needs sign-in too. Put the four secrets in `.dev.vars` (git-ignored; names in `.env.example`) and add `http://localhost:8787/api/auth/google/callback` as a redirect URI on the Google OAuth client, then open `http://localhost:8787/signin/`. Passkeys made on `localhost` work only there. Sign-in answers 503 until all four are set.
 
 ## The preview check in CI
 

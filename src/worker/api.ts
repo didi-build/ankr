@@ -9,7 +9,7 @@
 //   PUT  /api/settings            replace them
 //
 // Handlers depend only on ports (`EntryRepo`, `Clock`) and an `Authenticator`; src/worker/index.ts
-// wires them to D1 and the dev guard. Each request goes: match the route, check the method (405),
+// wires them to D1 and the session cookie. Each request goes: match the route, check the method (405),
 // find the user (401), validate (400), then act. Unknown paths answer 404 before any auth check.
 //
 // Names, gaps, the stored `day` and "during the night" all come from src/core, never from the

@@ -7,7 +7,7 @@ d1_tables:
       storage: D1
       processors: [Cloudflare]
       who_can_see: the user; the operator through the Cloudflare dashboard
-      source: migrations/0001_initial.sql
+      source: migrations/0001_initial.sql, src/adapters/d1/auth-store.ts
       retention: until the user deletes the account
     columns:
       id:
@@ -155,7 +155,7 @@ d1_tables:
       storage: D1
       processors: [Cloudflare]
       who_can_see: the user; the operator through the Cloudflare dashboard
-      source: migrations/0001_initial.sql
+      source: migrations/0001_initial.sql, src/adapters/d1/auth-store.ts
       retention: until the user removes the passkey or deletes the account
     columns:
       credential_id:
@@ -191,7 +191,7 @@ d1_tables:
       storage: D1
       processors: [Cloudflare]
       who_can_see: the operator through the Cloudflare dashboard
-      source: migrations/0001_initial.sql
+      source: migrations/0001_initial.sql, src/adapters/d1/auth-store.ts
       retention: until the session expires (30 days unused), then removed by the retention purge
     columns:
       id_hash:

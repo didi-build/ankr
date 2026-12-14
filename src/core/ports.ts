@@ -7,7 +7,15 @@
 // when it adds the R2 adapter; the day rules depend only on `Clock`.
 
 import type { DayKey } from "./local-time.ts";
-import type { ClosedDay, Entry, Photo, Settings } from "./types.ts";
+import type {
+  ClosedDay,
+  Entry,
+  Passkey,
+  Photo,
+  Session,
+  Settings,
+  User,
+} from "./types.ts";
 
 /** The current time. Injected so the rules can be tested at any instant. */
 export interface Clock {
@@ -65,6 +73,43 @@ export interface EntryRepo {
   getSettings(userId: string): Promise<Settings | null>;
   /** Creates or replaces the user's settings. */
   putSettings(userId: string, settings: Settings): Promise<void>;
+}
+
+/**
+ * Users, passkeys and sessions, for sign-in (ADR 0012). Implemented by src/adapters/d1 and
+ * src/adapters/memory, which pass the same contract tests (test/auth-store-contract.ts).
+ *
+ * Unlike `EntryRepo`, three lookups start from something other than a user id, because sign-in is
+ * how the Worker learns who the caller is: a Google subject, a passkey's credential id, or a
+ * session hash. Every write and every other read is scoped to one user (ADR 0013).
+ */
+export interface AuthStore {
+  /**
+   * The user for this Google account, made with `newUser.id` if there is none yet. An existing
+   * user keeps their id and creation time; their email is updated to what Google reports now.
+   */
+  signInWithGoogle(newUser: User): Promise<User>;
+  getUser(userId: string): Promise<User | null>;
+
+  /** Stores a new passkey; `created` is false when the credential id is already stored. */
+  addPasskey(userId: string, passkey: Passkey): Promise<{ created: boolean }>;
+  listPasskeys(userId: string): Promise<Passkey[]>;
+  /** Looks a passkey up by its credential id, for usernameless sign-in. */
+  findPasskey(credentialId: string): Promise<Passkey | null>;
+  /** Records a passkey sign-in: the new signature counter and when. */
+  touchPasskey(
+    userId: string,
+    credentialId: string,
+    signCount: number,
+    usedAt: number,
+  ): Promise<void>;
+
+  createSession(userId: string, session: Session): Promise<void>;
+  /** The session with this hash, expired or not; the caller checks `expiresAt`. */
+  findSession(idHash: string): Promise<Session | null>;
+  /** Moves a session's end later (sessions are refreshed on use). */
+  extendSession(userId: string, idHash: string, expiresAt: number): Promise<void>;
+  deleteSession(userId: string, idHash: string): Promise<void>;
 }
 
 /** A record passed to `EntryRepo` belongs to a different user than the `userId` argument. */
