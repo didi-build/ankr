@@ -292,6 +292,7 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 
 ## Open questions
 
+- **Nudges' cron trigger:** does Foreman's deploy keep `triggers.crons` from `wrangler.jsonc`? Web push nudges need it ([ADR 0021](../decisions/0021-web-push-nudges.md), proposed).
 - **Home-screen widget:** an Android web app gets a long-press Log food shortcut, not a true widget. A real widget needs a small native wrapper. v1 ships the shortcut unless Didi decides otherwise (Linear DIDI-1324).
 - **Single-option design item (before ticket 2):** confirm Foreman accepts a design item that ports an already-picked design with no second option ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)).
 - **Naming windows:** a first guess; tune once real days are logged.
