@@ -1,0 +1,80 @@
+name: Android app
+
+# Builds the Ankr Android app (a Trusted Web Activity shell, ADR 0021) from android/.
+# The APK is signed with the release key from two GitHub Actions secrets:
+#   ANKR_KEYSTORE_BASE64    the PKCS12 keystore, base64-encoded
+#   ANKR_KEYSTORE_PASSWORD  its password (store and key)
+# The key's SHA-256 fingerprint must match public/.well-known/assetlinks.json, or Chrome shows an
+# address bar. docs/runbooks/android-app.md has the steps.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "public/.well-known/assetlinks.json"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "public/.well-known/assetlinks.json"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  apk:
+    name: android-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Write the signing key
+        env:
+          ANKR_KEYSTORE_BASE64: ${{ secrets.ANKR_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANKR_KEYSTORE_BASE64" ]; then
+            echo "::error::ANKR_KEYSTORE_BASE64 is not set; see docs/runbooks/android-app.md"
+            exit 1
+          fi
+          printf '%s' "$ANKR_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ankr-release.keystore"
+          echo "ANKR_KEYSTORE_PATH=$RUNNER_TEMP/ankr-release.keystore" >> "$GITHUB_ENV"
+      - name: Build the release APK (runner's JDK 17 and Android SDK)
+        working-directory: android
+        env:
+          ANKR_KEYSTORE_PASSWORD: ${{ secrets.ANKR_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon assembleRelease
+      - name: Check the APK's signing key matches assetlinks.json
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          actual=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "APK key fingerprint: $actual"
+          grep -q "\"$actual\"" public/.well-known/assetlinks.json || {
+            echo "::error::The APK's key fingerprint is not in public/.well-known/assetlinks.json"
+            exit 1
+          }
+          cp "$apk" "$RUNNER_TEMP/ankr.apk"
+      - name: Delete the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ankr-release.keystore"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ankr-apk
+          path: ${{ runner.temp }}/ankr.apk
+          if-no-files-found: error
+          retention-days: 14
