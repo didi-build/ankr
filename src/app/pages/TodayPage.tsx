@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { TodayScreen } from "../../../screens/today/TodayScreen.js";
 import { dayFor } from "../../core/day-rules.ts";
-import { useApp, useMinuteClock } from "../context.tsx";
+import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
 import { buildToday } from "../view/today.ts";
 import { tabPath } from "./tabs.ts";
@@ -18,6 +18,8 @@ export function TodayPage() {
   const day = dayFor(clock.now(), tz, cutoffMinutes);
   const [loaded, reload] = useLoad(() => api.day(day), [day]);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  useOverlay(openId !== null && !closing);
 
   if (loaded.state !== "ready") {
     return (
@@ -30,6 +32,7 @@ export function TodayPage() {
             : undefined
         }
         rows={[]}
+        nav={false}
         onNav={(tab) => navigate(tabPath(tab))}
         onSettings={() => navigate("/settings")}
       />
@@ -46,8 +49,15 @@ export function TodayPage() {
       sub={view.sub}
       showBed={view.showBed}
       rows={view.rows}
-      pager={startIndex >= 0 ? { entries: view.pages, startIndex } : undefined}
-      onOpenEntry={setOpenId}
+      pager={
+        startIndex >= 0 ? { entries: view.pages, startIndex, animate: true } : undefined
+      }
+      nav={false}
+      onOpenEntry={(id) => {
+        setClosing(false);
+        setOpenId(id);
+      }}
+      onPagerClosing={() => setClosing(true)}
       onClosePager={() => setOpenId(null)}
       onLogFood={() => navigate("/add")}
       onGoingToBed={() => {

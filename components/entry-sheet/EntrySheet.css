@@ -72,9 +72,22 @@
   font-size: 16px;
   line-height: 1.45;
 }
+/* Closing plays in reverse, faster. */
+.r-sheet-scrim.is-closing {
+  animation: r-fade-out 180ms var(--r-ease-out) both;
+  pointer-events: none;
+}
+.r-sheet.is-closing {
+  animation: r-sheet-out 200ms var(--r-ease-out) both;
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .r-sheet-scrim,
   .r-sheet {
     animation: r-fade-in 160ms linear both !important;
+  }
+  .r-sheet-scrim.is-closing,
+  .r-sheet.is-closing {
+    animation: r-fade-out 120ms linear both !important;
   }
 }

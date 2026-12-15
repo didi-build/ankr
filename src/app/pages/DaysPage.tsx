@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { DaysScreen, type DaysView } from "../../../screens/days/DaysScreen.js";
 import { dayFor } from "../../core/day-rules.ts";
 import { addDays } from "../../core/local-time.ts";
-import { useApp, useMinuteClock } from "../context.tsx";
+import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
 import { useLoad } from "../use-load.ts";
 import { buildSheet, buildStrips, buildSummary, buildWeek } from "../view/days.ts";
 import { tabPath } from "./tabs.ts";
@@ -25,6 +25,8 @@ export function DaysPage() {
   );
   const [view, setView] = useState<DaysView>("Photos");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  useOverlay(openId !== null && !closing);
 
   const days = loaded.state === "ready" ? loaded.data : [];
   const open = days.flatMap((d) => d.entries).find((e) => e.id === openId);
@@ -36,7 +38,12 @@ export function DaysPage() {
       summary={buildSummary(days, today, tz, cutoffMinutes)}
       sheet={open ? buildSheet(open, tz) : undefined}
       onView={setView}
-      onOpenLog={setOpenId}
+      nav={false}
+      onOpenLog={(id) => {
+        setClosing(false);
+        setOpenId(id);
+      }}
+      onSheetClosing={() => setClosing(true)}
       onCloseSheet={() => setOpenId(null)}
       onNav={(tab) => navigate(tabPath(tab))}
     />

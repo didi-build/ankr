@@ -24,6 +24,18 @@ export function useApp(): AppEnv {
   return useContext(AppContext);
 }
 
+/** What a page tells the shell: that it is covered by an overlay, so the shared nav hides. */
+export const OverlayContext = createContext<(open: boolean) => void>(() => {});
+
+/** Hides the shared nav while `open` is true (the entry pager on Today, the sheet on Days). */
+export function useOverlay(open: boolean): void {
+  const setOverlay = useContext(OverlayContext);
+  useEffect(() => {
+    setOverlay(open);
+    return () => setOverlay(false);
+  }, [open, setOverlay]);
+}
+
 /** A clock that re-renders the page at the start of each minute. */
 export function useMinuteClock(): Clock {
   const [now, setNow] = useState(() => Date.now());

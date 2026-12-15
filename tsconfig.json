@@ -20,6 +20,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "gallery/**/*.ts",
     "gallery/**/*.tsx",
     "components/**/*.ts",

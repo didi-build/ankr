@@ -36,6 +36,14 @@ export type AddScreenProps =
       time: string;
       period: string;
       dateLabel: string;
+      /** The live camera in the frame (the app). */
+      stream?: MediaStream | null;
+      /** A quiet line in the frame, for example why the live camera isn't showing. */
+      cameraNote?: string;
+      /** A photo is being taken. */
+      busy?: boolean;
+      /** An extra photo for the review: offers a way back to it. */
+      cancellable?: boolean;
     }
   | { step: "review"; review: AddReview }
   | { step: "saved"; title: string; next: string };
@@ -45,6 +53,8 @@ export type AddScreenHandlers = {
   toast?: string;
   onTakePhoto?: () => void;
   onChoosePhoto?: () => void;
+  /** Back from the camera to the review, without a new photo. */
+  onCancelPhoto?: () => void;
   onRetake?: (index: number) => void;
   onAddPhoto?: () => void;
   onToggleJoin?: () => void;
@@ -53,6 +63,11 @@ export type AddScreenHandlers = {
   onSeeDay?: () => void;
   onAddAnother?: () => void;
   onNav?: (tab: Tab) => void;
+  /**
+   * Draws the screen's own bottom nav (default). The app passes false and draws one shared nav,
+   * so its thumb slides between tabs and it stays put while pages change.
+   */
+  nav?: boolean;
 };
 
 function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
@@ -129,6 +144,10 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
           time={props.time}
           period={props.period}
           dateLabel={props.dateLabel}
+          stream={props.stream}
+          note={props.cameraNote}
+          busy={props.busy}
+          onCancel={props.cancellable ? props.onCancelPhoto : undefined}
           onTakePhoto={props.onTakePhoto}
           onChoosePhoto={props.onChoosePhoto}
         />
@@ -157,9 +176,11 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
         </div>
       )}
       <div className="r-nav-space" aria-hidden="true" />
-      <div className="r-app-nav">
-        <NavBar active="add" onGo={props.onNav} />
-      </div>
+      {props.nav !== false && (
+        <div className="r-app-nav">
+          <NavBar active="add" onGo={props.onNav} />
+        </div>
+      )}
     </div>
   );
 }

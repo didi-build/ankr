@@ -1,6 +1,9 @@
-// Add wired to data (the Log food shortcut opens it at /add). Viewfinder → the phone's camera or
-// photo library → review → save:
+// Add wired to data (the Log food shortcut opens it at /add). Live viewfinder → shutter (or the
+// photo library) → review → save:
 //
+// - The viewfinder shows the live back camera and its Orbit button takes the photo
+//   (src/app/camera.ts). Where the live camera can't run, the button opens the phone's camera app.
+//   "Add photo" and "Retake" on the review come back to the viewfinder for the next shot.
 // - Each photo is prepared on the phone (src/app/photo-prep.ts: resized, upright, no metadata).
 // - Within an hour of the last entry, the new photos are offered as part of it (ADR 0011,
 //   `offersJoinLastEntry`); joining is the default and "Make it separate" undoes it.
@@ -19,6 +22,7 @@ import {
   offersJoinLastEntry,
 } from "../../core/entry-rules.ts";
 import type { DayEntryView } from "../api.ts";
+import { useCamera, type CameraState } from "../camera.ts";
 import { useApp, useMinuteClock } from "../context.tsx";
 import { preparePhoto } from "../photo-prep.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
@@ -40,6 +44,16 @@ type Pending = { kind: "first" } | { kind: "add" } | { kind: "retake"; index: nu
 
 const SAVE_FAILED = "Couldn’t save. Check your connection and try again.";
 
+/** Why the frame is dark, when the live camera isn't showing. */
+function cameraNote(state: CameraState): string | undefined {
+  if (state.kind !== "unavailable") return undefined;
+  if (state.reason === "denied")
+    return "Camera access is off for Ankr, so the button opens your camera app.";
+  if (state.reason === "busy")
+    return "Another app is using the camera, so the button opens your camera app.";
+  return undefined;
+}
+
 export function AddPage() {
   const { api, tz, cutoffMinutes } = useApp();
   const clock = useMinuteClock();
@@ -54,9 +68,14 @@ export function AddPage() {
   const [toast, setToast] = useState<string>();
   const [saved, setSaved] = useState<{ title: string; next: string }>();
   const entryId = useRef(crypto.randomUUID());
-  const camera = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   const pending = useRef<Pending>({ kind: "first" });
+  // While reviewing: the extra photo the viewfinder is open for (Add photo or Retake).
+  const [capturing, setCapturing] = useState<Pending | null>(null);
+  const [shooting, setShooting] = useState(false);
+  const showCamera = !saved && (shots.length === 0 || capturing !== null);
+  const camera = useCamera(showCamera);
   const guard = useSignedOutGuard(() => setToast(SAVE_FAILED));
 
   // Free the previews when leaving the page.
@@ -69,13 +88,33 @@ export function AddPage() {
 
   const pick = (from: "camera" | "library", next: Pending) => {
     pending.current = next;
-    (from === "camera" ? camera : library).current?.click();
+    (from === "camera" ? cameraInput : library).current?.click();
   };
 
   const onFile = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
+    if (file) await addPhoto(file, pending.current);
+  };
+
+  /** The shutter: a still from the live camera, or the phone's camera app where there is none. */
+  const shoot = async () => {
+    const next = capturing ?? { kind: "first" };
+    if (camera.state.kind !== "live") {
+      pick("camera", next);
+      return;
+    }
+    setShooting(true);
+    try {
+      await addPhoto(await camera.capture(), next);
+    } catch {
+      setToast("That photo didn’t take. Try again.");
+    } finally {
+      setShooting(false);
+    }
+  };
+
+  const addPhoto = async (file: Blob, next: Pending) => {
     try {
       const prepared = await preparePhoto(file);
       const shot: Shot = {
@@ -86,7 +125,6 @@ export function AddPage() {
           new Blob([prepared.bytes.slice()], { type: "image/jpeg" }),
         ),
       };
-      const next = pending.current;
       setShots((current) => {
         if (next.kind === "retake" && current[next.index]) {
           URL.revokeObjectURL(current[next.index]!.preview);
@@ -96,6 +134,7 @@ export function AddPage() {
         }
         return next.kind === "first" ? [shot] : [...current, shot];
       });
+      setCapturing(null);
       setToast(undefined);
     } catch {
       setToast("That photo couldn’t be opened. Try another.");
@@ -171,19 +210,24 @@ export function AddPage() {
     setNote("");
     setSaved(undefined);
     setToast(undefined);
+    setCapturing(null);
     entryId.current = crypto.randomUUID();
   };
 
   let screen: AddScreenProps;
   if (saved) {
     screen = { step: "saved", ...saved };
-  } else if (shots.length === 0) {
+  } else if (showCamera) {
     const now = clock.now();
     screen = {
       step: "viewfinder",
       time: clockTime(now, tz),
       period: period(now, tz),
       dateLabel: dayLabel(today),
+      stream: camera.state.kind === "live" ? camera.state.stream : null,
+      cameraNote: cameraNote(camera.state),
+      busy: shooting,
+      cancellable: capturing !== null,
     };
   } else {
     screen = {
@@ -209,12 +253,14 @@ export function AddPage() {
         }
         {...screen}
         toast={toast}
-        onTakePhoto={() => pick("camera", { kind: "first" })}
-        onChoosePhoto={() => pick("library", { kind: "first" })}
-        onAddPhoto={() => pick("camera", { kind: "add" })}
+        nav={false}
+        onTakePhoto={() => void shoot()}
+        onChoosePhoto={() => pick("library", capturing ?? { kind: "first" })}
+        onCancelPhoto={() => setCapturing(null)}
+        onAddPhoto={() => setCapturing({ kind: "add" })}
         onRetake={(index) => {
           const own = index - earlier.length;
-          if (own >= 0) pick("camera", { kind: "retake", index: own });
+          if (own >= 0) setCapturing({ kind: "retake", index: own });
         }}
         onToggleJoin={() => setJoinChoice(!joinChoice)}
         onNoteChange={setNote}
@@ -224,7 +270,7 @@ export function AddPage() {
         onNav={(tab) => navigate(tabPath(tab))}
       />
       <input
-        ref={camera}
+        ref={cameraInput}
         type="file"
         accept="image/*"
         capture="environment"

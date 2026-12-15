@@ -1,5 +1,7 @@
-// The app shell: routes, the shared settings, and the screen transitions from the Rhythm
-// prototype (tabs slide, Settings pushes and pops).
+// The app shell: routes, the shared settings, the shared bottom nav, and the page transitions from
+// the Rhythm prototype (Main.dc.html): during a page change the old page stays mounted for its exit
+// while the new one enters, tabs slide, Settings pushes and pops, and the nav stays put with its
+// thumb sliding between tabs.
 //
 //   /            Today (what opening the app shows)
 //   /add         Add (the Log food shortcut opens it directly)
@@ -10,36 +12,84 @@
 // Before the signed-in pages show, the shell reads the settings (`GET /api/settings`), which also
 // proves the session: a 401 goes to sign-in. On the first run the phone's time zone is saved.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  type Location,
+} from "react-router-dom";
+import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../core/types.ts";
 import { AnkrApi, SignedOutError } from "./api.ts";
-import { AppContext, type AppEnv } from "./context.tsx";
+import { AppContext, OverlayContext, type AppEnv } from "./context.tsx";
 import { AddPage } from "./pages/AddPage.tsx";
 import { DaysPage } from "./pages/DaysPage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
-import { transitionFor } from "./transitions.ts";
+import { tabPath } from "./pages/tabs.ts";
+import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
 import "./app.css";
 
-function useTransitionClass(): string {
-  const { pathname } = useLocation();
-  const previous = useRef(pathname);
-  const [cls, setCls] = useState("");
+type Stage = { current: Location; previous: Location | null; anim: Transition | null };
+
+/**
+ * The page on screen and, for EXIT_MS after a change, the page leaving. Worked out during render
+ * (not in an effect), so the new page's first frame already has its enter class.
+ */
+function useStage(): Stage {
+  const location = useLocation();
+  const [stage, setStage] = useState<Stage>({
+    current: location,
+    previous: null,
+    anim: null,
+  });
+  if (location.key !== stage.current.key) {
+    const moved = location.pathname !== stage.current.pathname;
+    setStage(
+      moved
+        ? {
+            current: location,
+            previous: stage.current,
+            anim: transitionFor(stage.current.pathname, location.pathname),
+          }
+        : { ...stage, current: location },
+    );
+  }
   useEffect(() => {
-    if (previous.current !== pathname)
-      setCls(transitionFor(previous.current, pathname));
-    previous.current = pathname;
-  }, [pathname]);
-  return cls;
+    if (stage.previous === null) return;
+    const timer = setTimeout(
+      () => setStage((s) => ({ ...s, previous: null })),
+      EXIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [stage.previous]);
+  return stage;
+}
+
+const TAB_OF: Record<string, Tab> = { "/": "today", "/add": "add", "/days": "days" };
+
+function Pages({ location }: { location: Location }) {
+  return (
+    <Routes location={location}>
+      <Route path="/" element={<TodayPage />} />
+      <Route path="/add" element={<AddPage />} />
+      <Route path="/days" element={<DaysPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 }
 
 /** The signed-in pages, once the settings are known. */
 function SignedIn({ api }: { api: AnkrApi }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const transition = useTransitionClass();
+  const { current, previous, anim } = useStage();
+  const [overlay, setOverlayState] = useState(false);
+  const setOverlay = useCallback((open: boolean) => setOverlayState(open), []);
   const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const [cutoff, setCutoff] = useState<number | null>(null);
 
@@ -70,17 +120,34 @@ function SignedIn({ api }: { api: AnkrApi }) {
     [api, tz, cutoff],
   );
   if (cutoff === null) return <div className="r-screen" />;
+  const tab = TAB_OF[current.pathname];
   return (
     <AppContext.Provider value={env}>
-      <div key={pathname} className={`app-page ${transition}`}>
-        <Routes>
-          <Route path="/" element={<TodayPage />} />
-          <Route path="/add" element={<AddPage />} />
-          <Route path="/days" element={<DaysPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
+      <OverlayContext.Provider value={setOverlay}>
+        <div className="app-stage">
+          {previous !== null && (
+            // The same key as when it was the current page, so React keeps it as it was.
+            <div
+              key={previous.key}
+              className={`app-scr out-${anim}`}
+              aria-hidden="true"
+              inert
+            >
+              <Pages location={previous} />
+            </div>
+          )}
+          <div key={current.key} className={anim ? `app-scr in-${anim}` : "app-scr"}>
+            <Pages location={current} />
+          </div>
+          <div
+            className={
+              showsNav(current.pathname, overlay) ? "app-nav" : "app-nav is-hidden"
+            }
+          >
+            <NavBar active={tab ?? "today"} onGo={(t) => navigate(tabPath(t))} />
+          </div>
+        </div>
+      </OverlayContext.Provider>
     </AppContext.Provider>
   );
 }

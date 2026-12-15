@@ -21,6 +21,56 @@
   justify-content: flex-end;
   padding: 26px;
 }
+/* The live camera fills the frame; a soft shade at the foot keeps the time readable on any food. */
+.r-vf-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.r-vf-frame.is-live::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 55%;
+  background: linear-gradient(to top, rgba(13, 13, 13, 0.6), rgba(13, 13, 13, 0));
+  pointer-events: none;
+}
+.r-vf-frame > :not(.r-vf-video) {
+  position: relative;
+  z-index: 1;
+}
+.r-vf-frame > .r-vf-corner,
+.r-vf-frame > .r-vf-cancel {
+  position: absolute;
+  z-index: 2;
+}
+.r-vf-cancel {
+  top: 16px;
+  left: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: none;
+  background: rgba(13, 13, 13, 0.45);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.r-vf-frame:has(.r-vf-cancel) .r-vf-corner--l {
+  display: none;
+}
+.r-vf-note {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.67);
+}
 .r-vf-corner {
   position: absolute;
   top: 24px;
