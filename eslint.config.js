@@ -17,10 +17,12 @@ export default tseslint.config(
   },
   {
     // The gallery's code, which runs in the browser: its components, and its screen entries under
-    // screens/ and in exploration option folders, with the option's own components (ADR 0120).
+    // screens/ and in exploration option folders, with the option's own components (ADR 0120),
+    // and the prototype build under demo/ (docs/prototype.md).
     files: [
       "gallery/**/*.{ts,tsx}",
       "src/app/**/*.{ts,tsx}",
+      "demo/**/*.{ts,tsx}",
       "components/**/*.{ts,tsx}",
       "screens/**/*.{ts,tsx}",
       "design/*/*/options/*/**/*.{ts,tsx}",

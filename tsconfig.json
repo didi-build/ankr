@@ -32,6 +32,9 @@
     "test/**/*.ts",
     "scripts/**/*.ts",
     "vite.config.ts",
+    "demo/**/*.ts",
+    "demo/**/*.tsx",
+    "vite.demo.config.ts",
     "scripts/lib/launchpad-attribution.mjs",
     "vitest.config.ts",
     "eslint.config.js"
