@@ -138,14 +138,14 @@
 .r-vf-balance {
   width: 56px;
 }
-/* A pill, the same look as the time chip on the review it leads to. */
+/* A pill with the photo library button's quiet surface and line, and accent text. */
 .r-vf-nophoto {
   justify-self: end;
   min-height: 44px;
   padding: 0 16px;
   border-radius: 22px;
-  border: 1px solid var(--r-accent);
-  background: var(--r-accent-soft);
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
   color: var(--r-accent-soft-text);
   font: inherit;
   font-size: 14px;
