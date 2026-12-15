@@ -1,0 +1,42 @@
+.r-today-head {
+  position: relative;
+  flex-shrink: 0;
+  padding: 54px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.r-today-settings {
+  position: absolute;
+  top: 44px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--r-ink-muted);
+}
+.r-today-count {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--r-ink-muted);
+}
+.r-today-count b {
+  font-weight: 800;
+  color: var(--r-accent-text);
+}
+.r-today-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.r-today-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 40px 24px 24px;
+}

@@ -1,0 +1,87 @@
+import "../../components/rhythm-base/rhythm.css";
+import "./SettingsScreen.css";
+import { BackIcon } from "../../components/rhythm-base/icons.js";
+import {
+  SettingsSection,
+  SettingsStepperRow,
+  SettingsSwitchRow,
+  SettingsValueRow,
+} from "../../components/settings-list/SettingsList.js";
+
+export type SettingsScreenProps = {
+  /** Ideal day template: "8:30 to 9:30", "around 9:30". */
+  gym: string;
+  firstMeal: string;
+  /** The window opens this long after a log, and the soft reminder comes at its end: "3 h", "4 h". */
+  windowOpens: string;
+  windowCloses: string;
+  gentleAim: string;
+  nudges: boolean;
+  /** "9 pm", "12:00 am", "5:00 am" */
+  bedOfferAfter: string;
+  stopNudgesAt: string;
+  newDayAt: string;
+  onBack?: () => void;
+  onWindowOpens?: (delta: -1 | 1) => void;
+  onWindowCloses?: (delta: -1 | 1) => void;
+  onToggleNudges?: () => void;
+};
+
+/** My rhythm: pushed from Today's sliders button; back returns to Today. */
+export function SettingsScreen(p: SettingsScreenProps) {
+  return (
+    <div className="r-screen">
+      <header className="r-settings-head">
+        <button
+          type="button"
+          className="r-bare r-press r-settings-back"
+          onClick={p.onBack}
+        >
+          <BackIcon size={18} />
+          Today
+        </button>
+        <h1 className="r-headline">My rhythm</h1>
+        <p className="r-settings-lede">A guide, not a rulebook. Plans move with you.</p>
+      </header>
+      <main className="r-settings-main">
+        <SettingsSection
+          title="Ideal day"
+          footnote="Your day starts with your first log and ends at bed, not by the clock."
+        >
+          <SettingsValueRow label="Gym" value={p.gym} />
+          <SettingsValueRow label="First meal" value={p.firstMeal} />
+        </SettingsSection>
+        <SettingsSection
+          title="Eating rhythm"
+          footnote="Nudge when the window opens, with a 30 min snooze. One softer reminder at the end."
+        >
+          <SettingsStepperRow
+            label="Nudge me after"
+            value={p.windowOpens}
+            onLess={() => p.onWindowOpens?.(-1)}
+            onMore={() => p.onWindowOpens?.(1)}
+          />
+          <SettingsStepperRow
+            label="Soft reminder at"
+            value={p.windowCloses}
+            onLess={() => p.onWindowCloses?.(-1)}
+            onMore={() => p.onWindowCloses?.(1)}
+          />
+          <SettingsValueRow label="Gentle aim" value={p.gentleAim} />
+          <SettingsSwitchRow label="Nudges" on={p.nudges} onToggle={p.onToggleNudges} />
+        </SettingsSection>
+        <SettingsSection
+          title="Evening"
+          footnote="A log after midnight and before 5 am stays with the day before."
+        >
+          <SettingsValueRow
+            label="Offer “Going to bed” after"
+            value={p.bedOfferAfter}
+          />
+          <SettingsValueRow label="Stop nudges at" value={p.stopNudgesAt} />
+          <SettingsValueRow label="New day starts at" value={p.newDayAt} />
+        </SettingsSection>
+      </main>
+    </div>
+  );
+}

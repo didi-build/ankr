@@ -1,0 +1,104 @@
+.r-add-review {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 54px 24px 20px;
+}
+.r-add-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.r-add-stamp {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-add-join {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+.r-add-toggle {
+  height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--r-ink-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.r-add-note-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.r-add-note-label > span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--r-ink-muted);
+}
+.r-add-note {
+  height: 64px;
+  flex-shrink: 0;
+  resize: none;
+  border-radius: 16px;
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
+  padding: 12px 14px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--r-ink);
+  outline-color: var(--r-accent-text);
+}
+.r-add-done {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 28px;
+}
+.r-add-check {
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
+  background: var(--r-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.r-add-check .r-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: r-draw 420ms 120ms var(--r-ease-out) forwards;
+}
+.r-add-done-next {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--r-ink-muted);
+  animation-delay: 60ms;
+}
+.r-add-done-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-add-check .r-check-path {
+    stroke-dashoffset: 0;
+  }
+}

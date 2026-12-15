@@ -1,0 +1,67 @@
+/* One day on Days → Photos: the day's logs as small stacks along a 6 am to 2 am track. */
+.r-day {
+  flex-shrink: 0;
+  border-radius: 20px;
+  background: var(--r-surface);
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.r-day-label {
+  font-size: 17px;
+  font-weight: 800;
+}
+.r-day-meta,
+.r-day-gaps {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-day-track {
+  position: relative;
+  height: 78px;
+}
+.r-day-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52px;
+  height: 2px;
+  background: var(--r-line);
+}
+.r-day-log {
+  position: absolute;
+  top: 4px;
+  width: 38px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.r-day-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--r-ink);
+}
+.r-day-time {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--r-ink);
+  white-space: nowrap;
+}

@@ -1,0 +1,17 @@
+.r-days-head {
+  flex-shrink: 0;
+  padding: 54px 24px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.r-days-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

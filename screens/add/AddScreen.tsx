@@ -1,0 +1,152 @@
+import "../../components/rhythm-base/rhythm.css";
+import "../app-frame.css";
+import "./AddScreen.css";
+import { Button } from "../../components/button/Button.js";
+import { Chip } from "../../components/chip/Chip.js";
+import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
+import { OrbitButton } from "../../components/orbit-button/OrbitButton.js";
+import {
+  ReviewStack,
+  type ReviewPhoto,
+} from "../../components/review-stack/ReviewStack.js";
+import { CheckIcon, LinkIcon, PlusIcon } from "../../components/rhythm-base/icons.js";
+import { Viewfinder } from "../../components/viewfinder/Viewfinder.js";
+
+export type AddReview = {
+  /** "3:12 pm" */
+  stamp: string;
+  /** The name from the time of day, or the joined entry's name. */
+  name: string;
+  photos: ReviewPhoto[];
+  /**
+   * An entry logged within the last hour that this one may join (ADR 0011). `joined` says whether
+   * the new photos are part of it right now.
+   */
+  recent?: { time: string; name: string; joined: boolean };
+  /** The note in the box: the joined entry's note, or empty. */
+  note: string;
+};
+
+export type AddScreenProps =
+  | {
+      step: "viewfinder";
+      time: string;
+      period: string;
+      dateLabel: string;
+    }
+  | { step: "review"; review: AddReview }
+  | { step: "saved"; title: string; next: string };
+
+export type AddScreenHandlers = {
+  onTakePhoto?: () => void;
+  onChoosePhoto?: () => void;
+  onRetake?: (index: number) => void;
+  onAddPhoto?: () => void;
+  onToggleJoin?: () => void;
+  onNoteChange?: (note: string) => void;
+  onSave?: () => void;
+  onSeeDay?: () => void;
+  onAddAnother?: () => void;
+  onNav?: (tab: Tab) => void;
+};
+
+function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
+  const { recent } = review;
+  const joined = recent?.joined === true;
+  const meal = recent?.name.toLowerCase() ?? "";
+  return (
+    <div className="r-add-review r-swap">
+      <div className="r-add-title">
+        <span className="r-add-stamp r-tn">{review.stamp} · named from the time</span>
+        <h1 className="r-headline r-rise">{review.name}</h1>
+        {recent !== undefined && (
+          <div className="r-add-join">
+            {joined ? (
+              <Chip tone="soft" size="md" icon={<LinkIcon size={14} />}>
+                Part of your {recent.time} {meal}
+              </Chip>
+            ) : (
+              <Chip tone="plain" size="md" icon={<PlusIcon size={14} />}>
+                New entry
+              </Chip>
+            )}
+            <button
+              type="button"
+              className="r-add-toggle r-press r-tn"
+              onClick={h.onToggleJoin}
+            >
+              {joined ? "Make it separate" : `Add to ${recent.time} ${meal}`}
+            </button>
+          </div>
+        )}
+      </div>
+      <ReviewStack
+        photos={review.photos}
+        onRetake={h.onRetake}
+        onAddPhoto={h.onAddPhoto}
+      />
+      {joined ? (
+        <label className="r-add-note-label r-swap">
+          <span className="r-tn">Note on this {meal}</span>
+          <textarea
+            className="r-add-note"
+            placeholder="Add a note, if you like"
+            value={review.note}
+            onChange={(e) => h.onNoteChange?.(e.target.value)}
+          />
+        </label>
+      ) : (
+        <textarea
+          className="r-add-note r-swap"
+          aria-label="Note"
+          placeholder="Add a note, if you like"
+          value={review.note}
+          onChange={(e) => h.onNoteChange?.(e.target.value)}
+        />
+      )}
+      <OrbitButton shape="wide" label="Save" onClick={h.onSave} />
+    </div>
+  );
+}
+
+/**
+ * Add: Viewfinder, then review (auto name, join the last entry or not, photos, note), then saved.
+ * The home-screen shortcut opens it directly.
+ */
+export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
+  return (
+    <div className="r-screen">
+      {props.step === "viewfinder" && (
+        <Viewfinder
+          time={props.time}
+          period={props.period}
+          dateLabel={props.dateLabel}
+          onTakePhoto={props.onTakePhoto}
+          onChoosePhoto={props.onChoosePhoto}
+        />
+      )}
+      {props.step === "review" && <Review review={props.review} h={props} />}
+      {props.step === "saved" && (
+        <div className="r-add-done r-swap">
+          <span className="r-add-check">
+            <CheckIcon size={34} stroke="#160A04" />
+          </span>
+          <h1 className="r-headline r-rise">{props.title}</h1>
+          <p className="r-add-done-next r-tn r-rise">{props.next}</p>
+          <div className="r-add-done-actions">
+            <Button size="lg" onClick={props.onSeeDay}>
+              See your day
+            </Button>
+            <Button size="lg" variant="outline" onClick={props.onAddAnother}>
+              Add another
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="r-nav-space" aria-hidden="true" />
+      <div className="r-app-nav">
+        <NavBar active="add" onGo={props.onNav} />
+      </div>
+    </div>
+  );
+}

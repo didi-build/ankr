@@ -1,0 +1,88 @@
+/* My rhythm settings: white sections of rows, values as chips, a footnote under each section. */
+.r-set {
+  flex-shrink: 0;
+  border-radius: 20px;
+  background: var(--r-surface);
+  padding: 14px 16px 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-set > .r-kick {
+  margin-bottom: 2px;
+}
+.r-set-row {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.r-set-row + .r-set-row {
+  border-top: 1px solid var(--r-line-soft);
+}
+.r-set-row--stepper {
+  height: 56px;
+}
+.r-set-row--switch {
+  height: 52px;
+}
+.r-set-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+.r-set-foot {
+  margin: 2px 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--r-ink-muted);
+}
+.r-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.r-stepper button {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--r-ink);
+  cursor: pointer;
+}
+.r-stepper-value {
+  min-width: 54px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+}
+.r-switch {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 15px;
+  border: none;
+  background: var(--r-rail);
+  cursor: pointer;
+  transition: background 200ms;
+}
+.r-switch[aria-checked="true"] {
+  background: var(--r-accent);
+}
+.r-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 220ms var(--r-ease-move);
+}
+.r-switch[aria-checked="true"] .r-switch-knob {
+  transform: translateX(22px);
+}

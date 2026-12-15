@@ -1,0 +1,65 @@
+/* Orbit (DECIDED main-button treatment): a bright arc travels around the edge of the accent
+   button. No drop shadow, no glow. A large conic layer spins behind a face inset by 3px; only
+   transform animates. */
+.r-orb {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: none;
+  background: var(--r-accent);
+  color: var(--r-on-accent);
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+}
+.r-orb-arc {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: 600px;
+  height: 600px;
+  margin: -300px 0 0 -300px;
+  background: conic-gradient(
+    from 0deg,
+    #ff5b1f 0deg,
+    #ff5b1f 250deg,
+    #ffd2bf 300deg,
+    #ffffff 320deg,
+    #ffd2bf 340deg,
+    #ff5b1f 360deg
+  );
+  animation: r-spin 3.8s linear infinite;
+  pointer-events: none;
+}
+.r-orb-face {
+  position: absolute;
+  inset: 3px;
+  z-index: 1;
+  border-radius: inherit;
+  background: var(--r-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.r-orb--camera {
+  width: 96px;
+  height: 96px;
+  border-radius: 48px;
+}
+.r-orb--wide {
+  width: 100%;
+  flex-shrink: 0;
+  height: 56px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 800;
+}
+.r-orb--wide .r-orb-arc {
+  animation-duration: 4.6s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-orb-arc {
+    animation: none;
+  }
+}

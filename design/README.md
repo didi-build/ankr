@@ -19,7 +19,7 @@ design/
 
 ## The design brief
 
-`BRIEF.md` in this folder tells the Designer who the product is for, how it should feel and which visual choices are fixed. The Designer reads it first on every design item. To start one, copy [BRIEF.template.md](BRIEF.template.md) to `BRIEF.md` and fill it in; a section left empty means that choice is open.
+`BRIEF.md` in this folder tells the Designer who the product is for, how it should feel and which visual choices are fixed. The Designer reads it first on every design item. Ankr's brief is filled in: [BRIEF.md](BRIEF.md) (the Rhythm design, ADR 0015). The blank template stays as [BRIEF.template.md](BRIEF.template.md).
 
 ## Older features' specs
 

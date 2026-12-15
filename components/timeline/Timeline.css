@@ -1,0 +1,196 @@
+/* The day timeline (Rhythm "Timeline"): a rail with times on the left, entries as photo-stack
+   cards, gaps drawn to scale, the live segment in accent and the next window as an accent ring. */
+.r-tl-row {
+  display: grid;
+  grid-template-columns: 40px 14px 1fr;
+  column-gap: 10px;
+  align-items: center;
+}
+.r-tl-time {
+  font-size: 14px;
+  font-weight: 800;
+}
+.r-tl-dot {
+  justify-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--r-ink);
+}
+.r-tl-rail {
+  justify-self: center;
+  width: 2px;
+  height: 100%;
+  background: var(--r-rail);
+  border-radius: 1px;
+}
+.r-tl-gap-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-tl-entry {
+  height: 76px;
+}
+.r-tl-card {
+  min-width: 0;
+  width: 100%;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  height: 70px;
+  border-radius: 14px;
+  background: var(--r-surface);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 8px 20px -14px rgba(0, 0, 0, 0.25);
+  padding: 9px 12px 9px 9px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--r-ink);
+}
+.r-tl-card-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.r-tl-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+.r-tl-note {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--r-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-tl-live-rail {
+  justify-self: center;
+  width: 3px;
+  height: 100%;
+  background: var(--r-accent);
+  border-radius: 2px;
+  transform-origin: top;
+  animation: r-grow 900ms var(--r-ease-out) both;
+}
+.r-tl-live-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--r-accent-text);
+}
+.r-tl-next {
+  height: 76px;
+}
+.r-tl-next .r-tl-time {
+  color: var(--r-accent-text);
+}
+.r-tl-node {
+  justify-self: center;
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.r-tl-node-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: var(--r-accent);
+  animation: r-ring 1.8s var(--r-ease-out) infinite;
+}
+.r-tl-node-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: var(--r-ground);
+  border: 3px solid var(--r-accent);
+}
+.r-tl-next--open .r-tl-node-core {
+  background: var(--r-accent);
+}
+.r-tl-next-card {
+  height: 64px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--r-accent);
+  background: var(--r-surface);
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.r-tl-next--open .r-tl-next-card {
+  border-style: solid;
+  background: var(--r-accent-soft);
+}
+.r-tl-next-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.r-tl-next-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+.r-tl-next-note {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--r-accent-soft-text);
+}
+.r-tl-log {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: var(--r-accent);
+  color: var(--r-on-accent);
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.r-tl-later {
+  height: 40px;
+  opacity: 0.5;
+}
+.r-tl-later .r-tl-time {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-tl-later-dot {
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  border: 2px dashed var(--r-ink-muted);
+}
+.r-tl-later-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-tl-mark {
+  height: 26px;
+}
+.r-tl-mark .r-tl-time {
+  font-size: 13px;
+  font-weight: 700;
+}
+.r-tl-mark-dot {
+  justify-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  border: 2px solid var(--r-ink);
+  background: var(--r-ground);
+}
+.r-tl-mark-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}

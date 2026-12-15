@@ -1,0 +1,164 @@
+/* The entry pager on Today: full screen over the timeline, one page per entry, swipe sideways.
+   Tapping the photo stack sends the front photo to the back. */
+.r-pager {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--r-surface);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-pager-handle {
+  flex-shrink: 0;
+  height: 30px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+.r-pager-handle span {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--r-rail);
+}
+.r-pager-head {
+  flex-shrink: 0;
+  padding: 12px 16px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.r-pager-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: none;
+  background: var(--r-ground);
+  color: var(--r-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.r-pager-dots {
+  display: flex;
+  gap: 6px;
+}
+.r-pager-dots span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--r-rail);
+  width: 6px;
+  transition: width 220ms var(--r-ease-out);
+}
+.r-pager-dots span.is-current {
+  width: 18px;
+  background: var(--r-ink);
+}
+.r-pager-spacer {
+  width: 44px;
+  height: 44px;
+}
+.r-pager-track {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.r-pager-track::-webkit-scrollbar {
+  display: none;
+}
+.r-pager-page {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  overflow-y: auto;
+  padding: 18px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.r-pager-stack {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 290px;
+  margin: 6px 0 10px;
+  padding: 0;
+  border: none;
+  background: none;
+  flex-shrink: 0;
+}
+.r-pager-photo {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 250px;
+  height: 270px;
+  margin-left: -125px;
+  border-radius: 22px;
+  transition: transform 380ms var(--r-ease-move);
+}
+.r-pager-which {
+  position: absolute;
+  z-index: 9;
+  right: calc(50% - 145px);
+  bottom: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--r-ink);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+}
+.r-pager-note {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.r-pager-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.r-pager-foot {
+  flex-shrink: 0;
+  padding: 8px 16px 30px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.r-pager-step {
+  height: 48px;
+  border-radius: 999px;
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
+  color: var(--r-ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.r-pager-step--prev {
+  padding: 0 18px 0 12px;
+}
+.r-pager-step--next {
+  padding: 0 12px 0 18px;
+}
+.r-pager-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

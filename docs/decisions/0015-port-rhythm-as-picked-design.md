@@ -22,4 +22,5 @@ Foreman's design track has a Designer build two options and Diadem pick one. For
 ## Consequences
 
 - If Foreman does not accept a single-option design item, ticket 2 needs another route (for example a design item whose second option is a documented no-op). This is an open question before ticket 2.
+- 2026-12-15: to keep the build moving, Diadem chose to port Rhythm in an ordinary pull request first and settle the Foreman question afterwards. The port is the same either way; until Foreman takes the screens through its design track, nothing locks them pixel for pixel, so later tickets keep to them by review.
 - Any later design change updates the prototype and the repository together.
