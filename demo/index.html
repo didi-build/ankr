@@ -25,6 +25,18 @@
         position: absolute;
         inset: 0;
       }
+      .booting {
+        margin: 0;
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font:
+          600 15px system-ui,
+          sans-serif;
+        color: #6b6b65;
+      }
       @media (min-width: 560px) and (min-height: 700px) {
         #frame {
           inset: auto;
@@ -47,7 +59,12 @@
     </style>
   </head>
   <body>
-    <div id="frame"><div id="root"></div></div>
+    <div id="frame">
+      <div id="root">
+        <!-- Shown until React draws the app (it replaces this). -->
+        <p class="booting">Setting up a sample week…</p>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

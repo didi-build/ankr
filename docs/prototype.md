@@ -10,12 +10,15 @@ The prototype is the real app (`src/app/`) running on fake, in-memory data, so i
   adapters (`src/adapters/memory`). It answers every `/api/` fetch, says the user is signed in,
   seeds a week of sample entries with drawn photos, and serves photos as `blob:` URLs.
 - No service worker, no sign-in, no network, no personal data. Everything resets on reload.
-- `demo/index.html` shows the app full-screen on a phone and inside a phone frame on a desktop.
+- `demo/index.html` shows the app full-screen on a phone and inside a phone frame on a desktop,
+  with a short "Setting up a sample week…" line until the app draws.
+- The build inlines the script, styles and fonts into `index.html` (`vite.demo.config.ts`), so the
+  artifact page opens with one request. Sample photos are drawn once per look (six) and reused.
 
 ## Build
 
 ```sh
-npm run build:prototype   # writes dist/demo (relative paths, so it works from any folder)
+npm run build:prototype   # writes dist/demo/index.html, one self-contained file
 ```
 
 ## Publishing
