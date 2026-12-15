@@ -34,7 +34,7 @@ All **Locked**.
 ## 5. Layout and platform
 
 - Phone width, full height (`100dvh`). Installable web app later (ticket 9).
-- Bottom nav: icon-only segmented capsule, Today / Add / Days, with a white thumb that slides. Settings is pushed from Today's sliders button and has no nav.
+- Bottom nav: icon-only segmented capsule, Today / Days / Add (Add moved to the end on 2026-12-15 so Today and Days are swipe neighbours), with a white thumb that slides. Swiping sideways on a page moves between Today and Days. Settings is pushed from Today's sliders button and has no nav.
 - Opening the app lands on Today. Only the home-screen shortcut ("Log food") opens Add directly.
 - Overlays (Today's entry pager, Days' bottom sheet) hide the nav while open.
 

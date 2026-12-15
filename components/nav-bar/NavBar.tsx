@@ -11,11 +11,12 @@ export type NavBarProps = {
 
 const TABS: { tab: Tab; label: string; Icon: typeof TodayIcon }[] = [
   { tab: "today", label: "Today", Icon: TodayIcon },
-  { tab: "add", label: "Add a log", Icon: PlusIcon },
   { tab: "days", label: "Days", Icon: DaysIcon },
+  // Add sits at the end (Didi, 2026-12-15), so Today and Days are neighbours for a swipe.
+  { tab: "add", label: "Add a log", Icon: PlusIcon },
 ];
 
-/** The app's bottom nav: Today / Add / Days as icons in one capsule. */
+/** The app's bottom nav: Today / Days / Add as icons in one capsule. */
 export function NavBar({ active, onGo }: NavBarProps) {
   const index = Math.max(
     0,

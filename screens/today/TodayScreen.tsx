@@ -49,7 +49,9 @@ export function TodayScreen(props: TodayScreenProps) {
   const { dateLabel, headline, countdown, sub, showBed = false, rows, pager } = props;
   // The entry the pager is on, so its card stays hidden while the pager covers it.
   const [pagerAt, setPagerAt] = useState<number | null>(null);
-  const shownId = pager ? pager.entries[pagerAt ?? pager.startIndex]?.id : undefined;
+  const [pagerClosing, setPagerClosing] = useState(false);
+  const shownId =
+    pager && !pagerClosing ? pager.entries[pagerAt ?? pager.startIndex]?.id : undefined;
   return (
     <div className="r-screen">
       <header className="r-today-head">
@@ -94,9 +96,13 @@ export function TodayScreen(props: TodayScreenProps) {
           startIndex={pager.startIndex}
           animate={pager.animate}
           onChange={setPagerAt}
-          onClosing={props.onPagerClosing}
+          onClosing={() => {
+            setPagerClosing(true);
+            props.onPagerClosing?.();
+          }}
           onClose={() => {
             setPagerAt(null);
+            setPagerClosing(false);
             props.onClosePager?.();
           }}
         />
