@@ -1,0 +1,267 @@
+/*
+ * Rhythm: the shared base for every Ankr component and screen (ADR 0015, design/BRIEF.md).
+ * Tokens, the Hanken Grotesk font files, small utility classes, keyframes and the Orbit button.
+ * Ported from the locked prototype's rhythm.css; values are kept exactly so the screens match.
+ */
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("./fonts/hanken-grotesk-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url("./fonts/hanken-grotesk-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("./fonts/hanken-grotesk-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url("./fonts/hanken-grotesk-latin-800-normal.woff2") format("woff2");
+}
+
+:root {
+  /* Colour tokens (Rhythm, light theme). One accent: Tangerine. */
+  --r-ground: #f4f4f2;
+  --r-surface: #ffffff;
+  --r-ink: #0d0d0d;
+  --r-ink-muted: #6b6b65;
+  --r-line: #e2e2de;
+  --r-line-soft: #f0f0ec;
+  --r-rail: #d6d6d1;
+  --r-accent: #ff5b1f;
+  --r-accent-text: #c2410c;
+  --r-on-accent: #160a04;
+  --r-accent-soft: #ffe6db;
+  --r-accent-soft-text: #b8400d;
+  --r-font: "Hanken Grotesk", system-ui, sans-serif;
+  /* Motion curves (design/BRIEF.md section 6). */
+  --r-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --r-ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --r-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --r-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* A screen: fills the phone, warm ground, Rhythm type. */
+.r-screen {
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--r-ground);
+  color: var(--r-ink);
+  font-family: var(--r-font);
+}
+.r-screen *,
+.r-screen *::before,
+.r-screen *::after {
+  box-sizing: border-box;
+}
+.r-screen button,
+.r-screen textarea,
+.r-screen input {
+  font-family: inherit;
+}
+.r-screen button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.r-screen :focus-visible {
+  outline: 2px solid var(--r-accent-text);
+  outline-offset: 2px;
+}
+
+/* Space the bottom nav takes on a tab screen. */
+.r-nav-space {
+  flex-shrink: 0;
+  height: 84px;
+}
+
+/* Press feedback: scale to 0.97. */
+.r-press {
+  transition: transform 120ms var(--r-ease-out);
+}
+.r-press:active {
+  transform: scale(0.97);
+}
+
+/* Tabular numerals for times. */
+.r-tn {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small uppercase kicker above a headline. */
+.r-kick {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--r-ink-muted);
+}
+
+/* The screen headline: 40px / 800. */
+.r-headline {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* Muted line under a headline. */
+.r-sub {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--r-ink-muted);
+}
+
+/* Link-style reset for buttons that navigate. */
+.r-bare {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+/* Enter motion. */
+.r-rise {
+  animation: r-rise 420ms var(--r-ease-out) both;
+}
+.r-pop {
+  display: inline-block;
+  animation: r-pop 520ms cubic-bezier(0.34, 1.36, 0.64, 1) both;
+}
+.r-swap {
+  animation: r-swap 240ms var(--r-ease-out) both;
+}
+
+@keyframes r-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes r-pop {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes r-swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes r-grow {
+  from {
+    transform: scaleY(0.15);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes r-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes r-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes r-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes r-toast {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes r-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes r-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes r-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes r-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* Reduced motion: nothing moves; steps and sheets still crossfade so nothing hard-cuts. */
+@media (prefers-reduced-motion: reduce) {
+  .r-screen *,
+  .r-screen *::before,
+  .r-screen *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .r-screen .r-swap {
+    animation: r-fade-in 160ms linear both !important;
+  }
+}

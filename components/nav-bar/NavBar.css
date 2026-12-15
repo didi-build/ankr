@@ -1,0 +1,59 @@
+/* Bottom nav (Rhythm, DECIDED 2026-12-14): an icon-only segmented capsule. The white thumb slides
+   under the active icon with a small spring. */
+.r-nav {
+  width: 100%;
+  height: 84px;
+  padding-top: 6px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  font-family: var(--r-font);
+}
+.r-nav-capsule {
+  position: relative;
+  width: 236px;
+  height: 58px;
+  border-radius: 29px;
+  background: #e2e2dd;
+  padding: 5px;
+}
+.r-nav-thumb {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 74px;
+  height: 48px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 6px 14px -6px rgba(0, 0, 0, 0.25);
+  transition: transform 260ms var(--r-ease-spring);
+}
+.r-nav-tabs {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+.r-nav-tab {
+  width: 75px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--r-ink-muted);
+  transition: color 160ms var(--r-ease-out);
+}
+.r-nav-tab[aria-current="page"] {
+  color: var(--r-ink);
+}
+.r-nav-tab:focus-visible {
+  outline: 2px solid var(--r-accent-text);
+  outline-offset: 2px;
+  border-radius: 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-nav-thumb,
+  .r-nav-tab {
+    transition: none;
+  }
+}

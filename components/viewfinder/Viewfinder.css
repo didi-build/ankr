@@ -1,0 +1,87 @@
+/* Add, first step (Viewfinder layout, picked 2026-12-14): a dark camera-like frame holds the time;
+   the shutter row sits under it with the photo library on the left and the Orbit camera centred. */
+.r-vf {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 58px 16px 18px;
+}
+.r-vf-frame {
+  flex: 1;
+  min-height: 0;
+  border-radius: 30px;
+  background: var(--r-ink);
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 26px;
+}
+.r-vf-corner {
+  position: absolute;
+  top: 24px;
+  width: 26px;
+  height: 26px;
+  border-top: 2px solid rgba(255, 255, 255, 0.33);
+}
+.r-vf-corner--l {
+  left: 24px;
+  border-left: 2px solid rgba(255, 255, 255, 0.33);
+  border-radius: 8px 0 0 0;
+}
+.r-vf-corner--r {
+  right: 24px;
+  border-right: 2px solid rgba(255, 255, 255, 0.33);
+  border-radius: 0 8px 0 0;
+}
+.r-vf-ask {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.67);
+}
+.r-vf-time {
+  font-size: 76px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  margin-top: 8px;
+  animation-delay: 40ms;
+}
+.r-vf-time small {
+  font-size: 24px;
+  letter-spacing: 0;
+  margin-left: 4px;
+}
+.r-vf-date {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  margin-top: 6px;
+  animation-delay: 80ms;
+}
+.r-vf-shutter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  flex-shrink: 0;
+}
+.r-vf-library {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.r-vf-balance {
+  width: 56px;
+}

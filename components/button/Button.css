@@ -1,0 +1,54 @@
+/* Rhythm buttons: pills. Ink for the main step when accent is taken, outline for the second
+   choice, accent for a main step without the Orbit, quiet for "Not now". */
+.r-btn {
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.r-btn--ink {
+  background: var(--r-ink);
+  color: #ffffff;
+}
+.r-btn--outline {
+  background: var(--r-surface);
+  border: 1px solid var(--r-line);
+  color: var(--r-ink);
+}
+.r-btn--accent {
+  background: var(--r-accent);
+  color: var(--r-on-accent);
+  font-weight: 800;
+}
+.r-btn--quiet {
+  background: none;
+  color: var(--r-ink);
+}
+.r-btn--lg {
+  height: 50px;
+  font-size: 16px;
+}
+.r-btn--xl {
+  height: 56px;
+  font-size: 17px;
+}
+.r-btn--quiet.r-btn--xl {
+  height: 48px;
+  font-size: 16px;
+}
+.r-btn--full {
+  width: 100%;
+}
+.r-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

@@ -1,0 +1,80 @@
+/* The bottom sheet on Days: one entry's photos, name, time and note. */
+.r-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: rgba(13, 13, 13, 0.32);
+  animation: r-fade-in 240ms var(--r-ease-out) both;
+}
+.r-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  border-radius: 28px 28px 0 0;
+  background: var(--r-surface);
+  padding: 12px 24px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overscroll-behavior: contain;
+  animation: r-sheet-in 360ms var(--r-ease-sheet) both;
+  box-shadow: 0 -20px 50px -24px rgba(0, 0, 0, 0.4);
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-sheet-grip {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--r-line);
+}
+.r-sheet-photos {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px 6px;
+}
+.r-sheet-photo {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.r-sheet-photo .r-ph {
+  height: 180px;
+  border-radius: 18px;
+}
+.r-sheet-photo-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.r-sheet-title {
+  font-size: 26px;
+  line-height: 1.05;
+  font-weight: 800;
+}
+.r-sheet-meta {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-sheet-note {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-sheet-scrim,
+  .r-sheet {
+    animation: r-fade-in 160ms linear both !important;
+  }
+}

@@ -1,0 +1,116 @@
+/* Days → Trends summaries as a small bento: time between logs, first and last log, logs a day. */
+.r-trend {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-trend-tile {
+  border-radius: 20px;
+  background: var(--r-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.r-trend-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--r-ink-muted);
+}
+.r-trend-gap {
+  grid-column: span 2;
+  background: var(--r-accent-soft);
+  gap: 10px;
+}
+.r-trend-gap .r-trend-label,
+.r-trend-gap-foot {
+  color: var(--r-accent-soft-text);
+}
+.r-trend-gap-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.r-trend-gap-value {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--r-on-accent);
+}
+.r-trend-gap-art {
+  display: flex;
+  align-items: center;
+  padding-bottom: 6px;
+}
+.r-trend-gap-art .n {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--r-accent);
+}
+.r-trend-gap-art .l {
+  width: 34px;
+  height: 2px;
+  background: #f0a07e;
+}
+.r-trend-gap-foot {
+  font-size: 13px;
+  font-weight: 600;
+}
+.r-trend-first {
+  grid-row: span 2;
+  gap: 8px;
+}
+.r-trend-first-value {
+  margin-top: auto;
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 800;
+}
+.r-trend-foot {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-trend-last-value {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 800;
+}
+.r-trend-last-value small {
+  font-size: 15px;
+  font-weight: 700;
+}
+.r-trend-count {
+  background: var(--r-ink);
+  color: #ffffff;
+  gap: 8px;
+}
+.r-trend-count .r-trend-label {
+  color: #bdbdb6;
+}
+.r-trend-count-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.r-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+.r-trend-bars span {
+  width: 5px;
+  border-radius: 2px;
+  background: var(--r-accent);
+}
+.r-trend-bars span.is-today {
+  background: var(--r-ink-muted);
+}

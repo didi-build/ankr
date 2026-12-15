@@ -1,0 +1,22 @@
+/* Rhythm toast: ink, one line, arrives in 360ms. Announced politely. */
+.r-toast {
+  border-radius: 16px;
+  background: var(--r-ink);
+  color: #ffffff;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--r-font);
+  font-size: 15px;
+  font-weight: 600;
+  animation: r-toast 360ms var(--r-ease-out) both;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+}
+.r-toast-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--r-accent);
+}

@@ -1,0 +1,53 @@
+/* Days → Trends: one row per day, a dot at each log's time, 6 am to 2 am. */
+.r-week {
+  flex-shrink: 0;
+  border-radius: 20px;
+  background: var(--r-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-week-row {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: center;
+}
+.r-week-axis {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--r-ink-muted);
+}
+.r-week-axis-track {
+  position: relative;
+  height: 14px;
+}
+.r-week-axis-track span {
+  position: absolute;
+}
+.r-week-day {
+  font-size: 13px;
+  font-weight: 700;
+}
+.r-week-track {
+  position: relative;
+  height: 26px;
+}
+.r-week-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 12px;
+  height: 2px;
+  background: var(--r-line-soft);
+}
+.r-week-dot {
+  position: absolute;
+  top: 7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--r-accent);
+}

@@ -1,0 +1,70 @@
+/* Photo tiles and stacks (Rhythm "Photo stack"). Depth shows how many photos, up to three layers. */
+.r-ph {
+  border-radius: 12px;
+  background-color: #e9e6e0;
+  background-size: cover;
+  background-position: center;
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.04),
+    0 6px 14px -8px rgba(0, 0, 0, 0.35);
+  border: 2px solid #ffffff;
+}
+.r-ph-1 {
+  background:
+    radial-gradient(circle at 42% 46%, #c9ae86 0 17%, transparent 18%),
+    radial-gradient(circle at 60% 58%, #9da588 0 14%, transparent 15%),
+    radial-gradient(circle at 50% 52%, #f4f2ee 0 38%, #dcd8d1 39% 43%, #cfcac2 44%);
+}
+.r-ph-2 {
+  background:
+    radial-gradient(circle at 55% 45%, #d7b98c 0 22%, transparent 23%),
+    radial-gradient(circle at 40% 60%, #b48b66 0 12%, transparent 13%),
+    radial-gradient(circle at 50% 50%, #f1efea 0 40%, #d6d1c9 41% 45%, #c4beb4 46%);
+}
+.r-ph-3 {
+  background:
+    radial-gradient(circle at 48% 50%, #a9b394 0 20%, transparent 21%),
+    radial-gradient(circle at 62% 40%, #e2c79b 0 10%, transparent 11%),
+    radial-gradient(circle at 50% 50%, #f3f1ed 0 39%, #dad6cf 40% 44%, #cbc6bd 45%);
+}
+.r-stk {
+  position: relative;
+  flex-shrink: 0;
+}
+.r-stk > .r-ph {
+  position: absolute;
+  inset: 0;
+}
+.r-stk > .r-stk-b1 {
+  transform: rotate(-7deg) translate(-3px, 1px);
+}
+.r-stk > .r-stk-b2 {
+  transform: rotate(6deg) translate(3px, 0);
+}
+.r-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--r-ink);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+}
+.r-stk--small > .r-ph {
+  border-radius: 9px;
+}
+.r-stk--small > .r-badge {
+  min-width: 16px;
+  height: 16px;
+  font-size: 10px;
+  right: -6px;
+  bottom: -4px;
+}

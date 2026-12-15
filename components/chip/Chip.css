@@ -1,0 +1,62 @@
+/* Rhythm chips: small pills for status, counts and values. Sentence case. */
+.r-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.r-chip--sm {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+  gap: 5px;
+}
+.r-chip--md {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+.r-chip--lg {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.r-chip--value {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.r-chip--soft {
+  background: var(--r-accent-soft);
+  color: var(--r-accent-soft-text);
+}
+.r-chip--plain {
+  background: var(--r-surface);
+  color: var(--r-ink);
+}
+.r-chip--ground {
+  background: var(--r-ground);
+  color: var(--r-ink);
+}
+.r-chip--muted {
+  background: var(--r-ground);
+  color: var(--r-ink-muted);
+}
+.r-chip--ink {
+  background: var(--r-ink);
+  color: #ffffff;
+}
+.r-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--r-accent);
+}
+.r-chip--md .r-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+}
