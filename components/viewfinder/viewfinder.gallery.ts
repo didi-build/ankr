@@ -10,5 +10,14 @@ export const viewfinderGallery: GalleryEntry = {
       name: "Afternoon",
       props: { time: "3:12", period: "pm", dateLabel: "Monday, Dec 14" },
     },
+    {
+      name: "Extra photo for the review",
+      props: {
+        time: "3:12",
+        period: "pm",
+        dateLabel: "Monday, Dec 14",
+        onCancel: () => {},
+      },
+    },
   ],
 };

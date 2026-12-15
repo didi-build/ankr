@@ -7,6 +7,7 @@ export const reviewStackGallery: GalleryEntry = {
   component: ReviewStack as GalleryEntry["component"],
   variants: [
     { name: "One new photo", props: { photos: [{ tone: 2 }] } },
+    { name: "No photo", props: { photos: [] } },
     {
       name: "Joining lunch",
       props: {

@@ -2,20 +2,29 @@ import "../../components/rhythm-base/rhythm.css";
 import "../app-frame.css";
 import "./AddScreen.css";
 import { Button } from "../../components/button/Button.js";
-import { Chip } from "../../components/chip/Chip.js";
 import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
 import { OrbitButton } from "../../components/orbit-button/OrbitButton.js";
 import {
   ReviewStack,
   type ReviewPhoto,
 } from "../../components/review-stack/ReviewStack.js";
-import { CheckIcon, LinkIcon, PlusIcon } from "../../components/rhythm-base/icons.js";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  LinkIcon,
+  PlusIcon,
+} from "../../components/rhythm-base/icons.js";
 import { Toast } from "../../components/toast/Toast.js";
 import { Viewfinder } from "../../components/viewfinder/Viewfinder.js";
 
 export type AddReview = {
-  /** "3:12 pm" */
+  /** "3:12 pm": when it was eaten. It starts as the first photo's time (or now, with no photo). */
   stamp: string;
+  /**
+   * The same time as "15:12" for the phone's time picker. Tapping the stamp opens the picker, so
+   * it can be set to when it was really eaten; the name and the countdown follow it.
+   */
+  timeValue?: string;
   /** The name from the time of day, or the joined entry's name. */
   name: string;
   photos: ReviewPhoto[];
@@ -59,6 +68,10 @@ export type AddScreenHandlers = {
   onAddPhoto?: () => void;
   onToggleJoin?: () => void;
   onNoteChange?: (note: string) => void;
+  /** A time picked for the entry, as "HH:MM". */
+  onTimeChange?: (value: string) => void;
+  /** "No photo" on the viewfinder. */
+  onNoPhoto?: () => void;
   onSave?: () => void;
   onSeeDay?: () => void;
   onAddAnother?: () => void;
@@ -70,6 +83,15 @@ export type AddScreenHandlers = {
   nav?: boolean;
 };
 
+/** The small × on the "With 12:10 lunch" chip. */
+function CloseIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
 function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
   const { recent } = review;
   const joined = recent?.joined === true;
@@ -77,28 +99,53 @@ function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
   return (
     <div className="r-add-review r-swap">
       <div className="r-add-title">
-        <span className="r-add-stamp r-tn">{review.stamp} · named from the time</span>
         <h1 className="r-headline r-rise">{review.name}</h1>
-        {recent !== undefined && (
-          <div className="r-add-join">
-            {joined ? (
-              <Chip tone="soft" size="md" icon={<LinkIcon size={14} />}>
-                Part of your {recent.time} {meal}
-              </Chip>
+        <div className="r-add-meta">
+          <label className="r-add-time r-tn">
+            at <span className="r-add-time-value">{review.stamp}</span>
+            <ChevronDownIcon size={14} />
+            {/* The phone's own time picker, opened by tapping anywhere on the time. */}
+            <input
+              type="time"
+              className="r-add-time-input"
+              aria-label={`When you ate: ${review.stamp}`}
+              value={review.timeValue ?? ""}
+              onChange={(e) => h.onTimeChange?.(e.target.value)}
+              onClick={(e) => {
+                // Desktop browsers only open the picker from its own icon; ask for it directly.
+                try {
+                  e.currentTarget.showPicker?.();
+                } catch {
+                  // Already open, or not allowed here: the field still works by typing.
+                }
+              }}
+            />
+          </label>
+          {recent !== undefined &&
+            (joined ? (
+              <span className="r-add-joined r-tn">
+                <LinkIcon size={14} />
+                With {recent.time} {meal}
+                <button
+                  type="button"
+                  className="r-add-unjoin r-press"
+                  aria-label={`Make it separate from ${recent.time} ${meal}`}
+                  onClick={h.onToggleJoin}
+                >
+                  <CloseIcon />
+                </button>
+              </span>
             ) : (
-              <Chip tone="plain" size="md" icon={<PlusIcon size={14} />}>
-                New entry
-              </Chip>
-            )}
-            <button
-              type="button"
-              className="r-add-toggle r-press r-tn"
-              onClick={h.onToggleJoin}
-            >
-              {joined ? "Make it separate" : `Add to ${recent.time} ${meal}`}
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                className="r-add-rejoin r-press r-tn"
+                onClick={h.onToggleJoin}
+              >
+                <PlusIcon size={14} />
+                Add to {recent.time} {meal}
+              </button>
+            ))}
+        </div>
       </div>
       <ReviewStack
         photos={review.photos}
@@ -133,7 +180,8 @@ function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
 }
 
 /**
- * Add: Viewfinder, then review (auto name, join the last entry or not, photos, note), then saved.
+ * Add: Viewfinder (or "No photo"), then review (time you can change, auto name, join the last
+ * entry or not, photos, note), then saved.
  * The home-screen shortcut opens it directly.
  */
 export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
@@ -150,6 +198,7 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
           onCancel={props.cancellable ? props.onCancelPhoto : undefined}
           onTakePhoto={props.onTakePhoto}
           onChoosePhoto={props.onChoosePhoto}
+          onNoPhoto={props.onNoPhoto}
         />
       )}
       {props.step === "review" && <Review review={props.review} h={props} />}
