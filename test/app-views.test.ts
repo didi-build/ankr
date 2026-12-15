@@ -12,6 +12,7 @@ import type { Clock } from "../src/core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
 import { cameraProblem } from "../src/app/camera.ts";
+import { swipeCommits, swipeLayout } from "../src/app/swipe.ts";
 import { showsNav, swipeTarget, transitionFor } from "../src/app/transitions.ts";
 import {
   buildSheet,
@@ -294,6 +295,32 @@ describe("swipeTarget", () => {
     expect(swipeTarget("/days", "left")).toBeNull();
     expect(swipeTarget("/add", "right")).toBeNull();
     expect(swipeTarget("/settings", "right")).toBeNull();
+  });
+});
+
+describe("page swipe", () => {
+  it("moves both pages with the finger, blurring the one leaving and sharpening the one arriving", () => {
+    expect(swipeLayout(-100, 400)).toEqual({
+      current: {
+        transform: "translateX(-100px)",
+        filter: "blur(2.00px)",
+        opacity: 0.9,
+      },
+      next: { transform: "translateX(300px)", filter: "blur(6.00px)", opacity: 0.7 },
+    });
+    // Swiping right brings the page on the left in.
+    expect(swipeLayout(400, 400).next).toMatchObject({
+      transform: "translateX(0px)",
+      filter: "blur(0.00px)",
+    });
+  });
+
+  it("lands on the next page past a third of the width, or on a flick its way", () => {
+    expect(swipeCommits(-140, 400, 0)).toBe(true);
+    expect(swipeCommits(-120, 400, 0.1)).toBe(false);
+    expect(swipeCommits(-60, 400, -0.8)).toBe(true);
+    expect(swipeCommits(-60, 400, 0.8)).toBe(false);
+    expect(swipeCommits(-10, 400, -2)).toBe(false);
   });
 });
 

@@ -12,7 +12,7 @@
 // Before the signed-in pages show, the shell reads the settings (`GET /api/settings`), which also
 // proves the session: a 401 goes to sign-in. On the first run the phone's time zone is saved.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
   Route,
@@ -50,20 +50,22 @@ function useStage(): Stage {
   });
   if (location.key !== stage.current.key) {
     const moved = location.pathname !== stage.current.pathname;
+    // A swipe has already moved the pages into place: arrive without another transition.
+    const swiped = (location.state as { swiped?: boolean } | null)?.swiped === true;
     setStage(
-      moved
+      moved && !swiped
         ? {
             current: location,
             previous: stage.current,
             anim: transitionFor(stage.current.pathname, location.pathname),
           }
-        : { ...stage, current: location },
+        : { current: location, previous: null, anim: moved ? null : stage.anim },
     );
   }
   useEffect(() => {
     if (stage.previous === null) return;
     const timer = setTimeout(
-      () => setStage((s) => ({ ...s, previous: null })),
+      () => setStage((s) => ({ ...s, previous: null, anim: null })),
       EXIT_MS,
     );
     return () => clearTimeout(timer);
@@ -94,6 +96,8 @@ function SignedIn({ api }: { api: AnkrApi }) {
   const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const [cutoff, setCutoff] = useState<number | null>(null);
 
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   useEffect(() => {
     let live = true;
     api.settings().then(
@@ -106,7 +110,8 @@ function SignedIn({ api }: { api: AnkrApi }) {
       },
       (error: unknown) => {
         if (!live) return;
-        if (error instanceof SignedOutError) navigate("/signin/", { replace: true });
+        if (error instanceof SignedOutError)
+          navigateRef.current("/signin/", { replace: true });
         // Offline or a server hiccup: carry on with the default cutoff.
         else setCutoff(DEFAULT_DAY_CUTOFF_MINUTES);
       },
@@ -114,23 +119,33 @@ function SignedIn({ api }: { api: AnkrApi }) {
     return () => {
       live = false;
     };
-  }, [api, tz, navigate]);
+    // Once per sign-in: `navigate` changes on every page change, so it is read through a ref.
+  }, [api, tz]);
 
   const env: AppEnv = useMemo(
     () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES }),
     [api, tz, cutoff],
   );
-  const swipe = usePageSwipe(current.pathname, !overlay, (path) => navigate(path));
+  const swipe = usePageSwipe(current.pathname, !overlay && previous === null, (path) =>
+    navigate(path, { state: { swiped: true } }),
+  );
+  const peek = useMemo<Location | null>(
+    () =>
+      swipe.next === null
+        ? null
+        : { pathname: swipe.next, search: "", hash: "", state: null, key: "swipe" },
+    [swipe.next],
+  );
   if (cutoff === null) return <div className="r-screen" />;
-  const tab = TAB_OF[current.pathname];
+  const tab = TAB_OF[swipe.landing ?? current.pathname];
   return (
     <AppContext.Provider value={env}>
       <OverlayContext.Provider value={setOverlay}>
         <div className="app-stage">
           {previous !== null && (
-            // The same key as when it was the current page, so React keeps it as it was.
+            // The same key (its path) as when it was the current page, so React keeps it as it was.
             <div
-              key={previous.key}
+              key={previous.pathname}
               className={`app-scr out-${anim}`}
               aria-hidden="true"
               inert
@@ -138,10 +153,23 @@ function SignedIn({ api }: { api: AnkrApi }) {
               <Pages location={previous} />
             </div>
           )}
+          {peek !== null && (
+            // Keyed by its path, like the current page, so when the swipe lands React keeps this
+            // page as it is (data loaded, scroll kept) instead of mounting it again.
+            <div
+              key={peek.pathname}
+              className="app-scr"
+              style={swipe.nextStyle}
+              aria-hidden="true"
+              inert
+            >
+              <Pages location={peek} />
+            </div>
+          )}
           <div
-            key={current.key}
+            key={current.pathname}
             className={anim ? `app-scr in-${anim}` : "app-scr"}
-            style={swipe.style}
+            style={swipe.currentStyle}
             {...swipe.handlers}
           >
             <Pages location={current} />
