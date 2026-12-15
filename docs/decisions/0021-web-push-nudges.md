@@ -20,8 +20,8 @@ Ankr is a PWA. A web page can't schedule its own notifications reliably, so they
 
 ## Decision
 
-1. **Rules in `src/core/nudges.ts` (pure).** `nudgeAt(day, now, state)` takes the day's entries, the closed day, the snooze and what was last sent. It answers the nudge due now, if any: its kind (morning, window, follow-up, long gap with its hour), title, body and buttons. It also answers when the next one is due. Today uses the same function for "next nudge at 1:30", and the server uses it to decide what to send. The rules are tested as plain functions, like the day rules (ADR 0011).
-2. **A cron trigger every 5 minutes** (`triggers.crons` in `wrangler.jsonc`, a `scheduled` handler in the Worker). For each user with a push subscription and nudges on, it runs `nudgeAt`. When a nudge is due that hasn't been sent, it sends a push and records it. A nudge can be up to 5 minutes late. That is fine for "about 3 hours".
+1. **Rules in `src/core/nudges.ts` (pure).** `planNudges(...)` takes the day's entries, the closed day, the snooze and what was last sent. It answers the nudge due now, if any: its kind (morning, window, follow-up, long gap with its hour), title, body and buttons. It also answers when the next one is due. Today uses the same function for "next nudge at 1:30", and the server uses it to decide what to send. The rules are tested as plain functions, like the day rules (ADR 0011).
+2. **A cron trigger every 5 minutes** (`triggers.crons` in `wrangler.jsonc`, a `scheduled` handler in the Worker). For each user with a push subscription and nudges on, it runs `planNudges`. When a nudge is due that hasn't been sent, it sends a push and records it. A nudge can be up to 5 minutes late. That is fine for "about 3 hours".
 3. **Push with no payload.** The Worker signs a VAPID token (ES256, WebCrypto) and posts an empty message to the subscription's endpoint. The service worker wakes, fetches `GET /api/nudges/current` with the session cookie, and shows the answer. It uses `tag: "ankr-nudge"` and `renotify: true`, so a new nudge replaces the old one and buzzes once. With no payload, nothing about meals passes through the push service, and there is no payload encryption to write.
 4. **Taps, handled in the service worker:**
    - The notification body opens `/` (Today).
@@ -29,7 +29,7 @@ Ankr is a PWA. A web page can't schedule its own notifications reliably, so they
    - In 30 min calls `POST /api/nudges/snooze`, which is refused if this nudge was already snoozed.
    - Going to bed calls `POST /api/days/{day}/close`.
 
-   Saving an entry closes the open nudge on the phone (`getNotifications({ tag })`). The server needs no change for that, because `nudgeAt` already counts from the new entry.
+   Saving an entry closes the open nudge on the phone (`getNotifications({ tag })`). The server needs no change for that, because `planNudges` already counts from the new entry.
 
 5. **Storage (new migration):**
    - `push_subscriptions`: user, endpoint, keys, created_at. Removed when the push service answers 404 or 410, at sign-out on that phone, and at Delete account.
