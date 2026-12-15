@@ -50,7 +50,7 @@ export function SignInScreen({ step, notice, ...h }: SignInScreenProps) {
         <>
           <div className="r-signin-body r-swap">
             <span className="r-signin-key r-rise">
-              <FingerprintIcon size={44} stroke="#B8400D" />
+              <FingerprintIcon size={44} stroke="#0D6B63" />
             </span>
             <h1 className="r-headline r-rise">Next time, just a glance</h1>
             <p className="r-signin-text">

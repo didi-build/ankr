@@ -1,7 +1,9 @@
 import "../../components/rhythm-base/rhythm.css";
 import "./SettingsScreen.css";
 import { BackIcon } from "../../components/rhythm-base/icons.js";
+import { Button } from "../../components/button/Button.js";
 import {
+  SettingsLinkRow,
   SettingsSection,
   SettingsStepperRow,
   SettingsSwitchRow,
@@ -27,7 +29,21 @@ export type SettingsScreenProps = {
   onWindowOpens?: (delta: -1 | 1) => void;
   onWindowCloses?: (delta: -1 | 1) => void;
   onToggleNudges?: () => void;
+  // Your data (ADR 0020).
+  /** The privacy notice (the landing page's privacy section). */
+  privacyHref?: string;
+  /** The export download. */
+  exportHref?: string;
+  /** Delete account: the row, then a confirmation, then waiting for the server. */
+  deleteStep?: DeleteStep;
+  /** Why the last delete didn't go through, in plain words. */
+  deleteNotice?: string;
+  onDeleteStart?: () => void;
+  onDeleteConfirm?: () => void;
+  onDeleteCancel?: () => void;
 };
+
+export type DeleteStep = "idle" | "confirm" | "deleting";
 
 /** My rhythm: pushed from Today's sliders button; back returns to Today. */
 export function SettingsScreen(p: SettingsScreenProps) {
@@ -89,6 +105,48 @@ export function SettingsScreen(p: SettingsScreenProps) {
           />
           <SettingsValueRow label="Stop nudges at" value={p.stopNudgesAt} />
           <SettingsValueRow label="New day starts at" value={p.newDayAt} />
+        </SettingsSection>
+        <SettingsSection
+          title="Your data"
+          footnote="Export gives you a zip of every entry and photo, any time."
+        >
+          <SettingsLinkRow label="Privacy" href={p.privacyHref ?? "/privacy"} />
+          <SettingsLinkRow label="Export my data" href={p.exportHref} download />
+          {(p.deleteStep ?? "idle") === "idle" ? (
+            <SettingsLinkRow label="Delete account" onClick={p.onDeleteStart} />
+          ) : (
+            <div className="r-settings-delete" role="group" aria-label="Delete account">
+              <p className="r-settings-delete-title">Delete everything?</p>
+              <p className="r-settings-delete-body">
+                Every entry, photo and setting leaves Ankr for good. Export first if
+                you’d like a copy. Your passkey stays in your phone’s password manager;
+                you can remove it there.
+              </p>
+              {p.deleteNotice && (
+                <p className="r-settings-delete-notice" role="alert">
+                  {p.deleteNotice}
+                </p>
+              )}
+              <div className="r-settings-delete-actions">
+                <Button
+                  variant="ink"
+                  full
+                  disabled={p.deleteStep === "deleting"}
+                  onClick={p.onDeleteConfirm}
+                >
+                  {p.deleteStep === "deleting" ? "Deleting…" : "Delete everything"}
+                </Button>
+                <Button
+                  variant="quiet"
+                  full
+                  disabled={p.deleteStep === "deleting"}
+                  onClick={p.onDeleteCancel}
+                >
+                  Keep my account
+                </Button>
+              </div>
+            </div>
+          )}
         </SettingsSection>
       </main>
     </div>

@@ -287,6 +287,61 @@ export function entryRepoContract(
         expect(await repo.getSettings(b)).toBeNull();
       });
 
+      it("lists everything of a user's for Export, and deletes it all, leaving others' rows", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        const later = entryFor(a, { startedAt: T0 + 60 * MIN, day: "2026-12-14" });
+        const first = entryFor(a, { day: "2026-12-13", startedAt: T0 - 24 * 60 * MIN });
+        const other = entryFor(b);
+        for (const e of [later, first]) await repo.putEntry(a, e);
+        await repo.putEntry(b, other);
+        const photos = [
+          photoFor(a, later.id, { position: 1 }),
+          photoFor(a, later.id, { position: 0 }),
+          photoFor(a, first.id),
+        ];
+        for (const p of photos) await repo.putPhoto(a, p);
+        const otherPhoto = photoFor(b, other.id);
+        await repo.putPhoto(b, otherPhoto);
+        const closed = {
+          userId: a,
+          day: "2026-12-13",
+          closedAt: T0,
+          closedBy: "bed" as const,
+        };
+        await repo.closeDay(a, closed);
+        await repo.closeDay(b, { ...closed, userId: b });
+        await repo.putSettings(a, {
+          userId: a,
+          tz: "America/Toronto",
+          dayCutoffMinutes: 300,
+        });
+        await repo.putSettings(b, {
+          userId: b,
+          tz: "Europe/Paris",
+          dayCutoffMinutes: 240,
+        });
+
+        expect(await repo.listAllEntries(a)).toEqual([first, later]);
+        const listed = await repo.listAllPhotos(a);
+        expect(listed).toHaveLength(3);
+        expect(
+          listed.filter((p) => p.entryId === later.id).map((p) => p.position),
+        ).toEqual([0, 1]);
+        expect(await repo.listClosedDays(a)).toEqual([closed]);
+
+        await repo.deleteAll(a);
+
+        expect(await repo.listAllEntries(a)).toEqual([]);
+        expect(await repo.listAllPhotos(a)).toEqual([]);
+        expect(await repo.listClosedDays(a)).toEqual([]);
+        expect(await repo.getSettings(a)).toBeNull();
+        expect(await repo.listAllEntries(b)).toEqual([other]);
+        expect(await repo.listAllPhotos(b)).toEqual([otherPhoto]);
+        expect(await repo.listClosedDays(b)).toHaveLength(1);
+        expect(await repo.getSettings(b)).not.toBeNull();
+      });
+
       it("doesn't let user B change user A's rows", async () => {
         const { repo, newUser } = await setUp();
         const [a, b] = [await newUser(), await newUser()];

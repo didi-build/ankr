@@ -1,44 +1,49 @@
 # Account deletion runbook
 
-Use this runbook when a user requests account deletion or when you must remove personal data from production systems.
+Use this runbook when someone asks for their Ankr account and data to be deleted, or when you must remove one user's personal data by hand. How deletion works is decided in [ADR 0020](../decisions/0020-export-delete-and-session-purge.md).
 
-## 1. Preconditions
+## 1. The normal way: the user deletes it themselves
 
-- Confirm the request is authorized and record the request ID and timestamp.
-- Identify the account identifiers used across systems (user ID, email, session tokens).
+In the app, **Settings › Your data › Delete account**, then **Delete everything**. The Worker (`DELETE /api/account`, `src/worker/account.ts`) removes, in this order:
 
-## 2. Block sign-in and end sessions
+1. every R2 object under `users/{user_id}/` (photos, including any file whose row was lost);
+2. the user's `photos`, `entries`, `days` and `settings` rows;
+3. their `passkeys`, `sessions` and `users` rows.
 
-- Disable authentication for the account.
-- Revoke active sessions and API tokens tied to the account.
+Then it clears the session cookie, and the phone forgets its passkey flag and cached pages. If it fails part way, the user can still sign in, because sign-in data goes last. They can then press Delete again to remove the rest.
 
-## 3. Delete or anonymize by store
+Suggest they press **Export my data** first if they want a copy.
 
-Use `docs/privacy/data-map.yml` as the checklist of stores. For each row that holds this user's data, record what you did.
+## 2. By hand: when the user can't reach the app
 
-| Map location (table, item id, or binding) | Action taken | Verified by |
-| ----------------------------------------- | ------------ | ----------- |
-|                                           |              |             |
+1. **Confirm the request.** Make sure it comes from the account's owner, through the email on the account. Record the date and how it was confirmed. Don't record what they logged.
+2. **Find the user id.** In the Cloudflare dashboard, open D1 › `ankr-staging` › Console and run `SELECT id FROM users WHERE email = '<their email>';`.
+3. **Delete the photos.** In R2 › `ankr-staging`, delete every object under the prefix `users/<id>/`. With Wrangler you can list them with `wrangler r2 object list ankr-staging --prefix users/<id>/` and delete each one.
+4. **Delete the rows**, in one go, in the D1 console:
 
-## 4. Stored objects and integrations
+   ```sql
+   DELETE FROM photos WHERE entry_id IN (SELECT id FROM entries WHERE user_id = '<id>');
+   DELETE FROM entries WHERE user_id = '<id>';
+   DELETE FROM days WHERE user_id = '<id>';
+   DELETE FROM settings WHERE user_id = '<id>';
+   DELETE FROM passkeys WHERE user_id = '<id>';
+   DELETE FROM sessions WHERE user_id = '<id>';
+   DELETE FROM users WHERE id = '<id>';
+   ```
 
-- Remove or anonymize objects in object storage, queues, and third-party integrations listed in the map.
-- Cancel or complete async jobs that would recreate the user's data.
+5. **Verify.** Each table should answer 0 for `SELECT COUNT(*) … WHERE user_id = '<id>'` (and `id` for `users`). The R2 prefix should list nothing.
+6. **Tell the person** it's done, and that:
+   - database backups (D1 Time Travel) keep a copy for up to 30 days, then it is gone;
+   - their passkey stays in their phone's password manager until they remove it.
 
-## 5. Tombstone and legal holds
+## 3. What is kept, and why
 
-- Note any fields or records you must retain (fraud prevention, billing, legal hold) and why.
-- Document what was blanked versus deleted.
+Nothing. Ankr has no billing, no legal hold and no fraud records. `docs/privacy/data-map.yml` lists every store. If a new store is added, add it to the delete code and to this runbook in the same pull request.
 
-## 6. Verify
+## 4. Related
 
-- Spot-check application UI, support tools, and logs for leftover identifiers.
-- Run `nodrift check` after schema or binding changes related to deletion.
+- `docs/privacy/data-map.yml` and `docs/privacy/subprocessors.yml`
+- `src/worker/account.ts`, `src/worker/export.ts`
+- The landing page's privacy section (`screens/landing/LandingScreen.tsx`), which tells users how this works.
 
-## 7. Related links
-
-- `docs/privacy/data-map.yml`
-- `docs/privacy/subprocessors.yml`
-- Vendor deletion or data-processing tickets (if any)
-
-_This document is a starting skeleton, not legal advice. Review it with qualified counsel before relying on it._
+_This document is a working runbook, not legal advice._

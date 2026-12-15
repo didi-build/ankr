@@ -77,6 +77,27 @@ export class MemoryAuthStore implements AuthStore {
   async deleteSession(userId: string, idHash: string): Promise<void> {
     if (this.#sessions.get(idHash)?.userId === userId) this.#sessions.delete(idHash);
   }
+
+  async deleteUser(userId: string): Promise<void> {
+    for (const [id, passkey] of this.#passkeys) {
+      if (passkey.userId === userId) this.#passkeys.delete(id);
+    }
+    for (const [hash, session] of this.#sessions) {
+      if (session.userId === userId) this.#sessions.delete(hash);
+    }
+    this.#users.delete(userId);
+  }
+
+  async purgeExpiredSessions(now: number): Promise<number> {
+    let gone = 0;
+    for (const [hash, session] of this.#sessions) {
+      if (session.expiresAt <= now) {
+        this.#sessions.delete(hash);
+        gone++;
+      }
+    }
+    return gone;
+  }
 }
 
 function copyPasskey(passkey: Passkey): Passkey {

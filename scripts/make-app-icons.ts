@@ -3,13 +3,13 @@
 //
 //   node scripts/make-app-icons.ts
 //
-// The look follows Rhythm (design/BRIEF.md): the Tangerine accent `#FF5B1F` as the ground and the
-// near-black on-accent `#160A04` for the mark, set in Hanken Grotesk 800 from the bundled font file.
+// The look follows Rhythm (design/BRIEF.md): the Sea glass accent `#14B8A6` as the ground and the
+// dark on-accent `#042F2B` for the mark, a ship's anchor (ADR 0019). The plus is Rhythm's PlusIcon.
 // Every mark stays inside the middle 80% circle, so Android's round or squircle mask (purpose
 // "maskable") never cuts it, and the same files serve purpose "any".
 //
 // It uses the Chromium that playwright-core finds. Set CHROMIUM_PATH to use another build.
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,17 +17,16 @@ import { chromium } from "playwright-core";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const outDir = join(root, "public", "icons");
-const font = readFileSync(
-  join(root, "components/rhythm-base/fonts/hanken-grotesk-latin-800-normal.woff2"),
-).toString("base64");
 
-const ACCENT = "#FF5B1F";
-const ON_ACCENT = "#160A04";
+const ACCENT = "#14B8A6";
+const ON_ACCENT = "#042F2B";
 
-/** The app icon: a bold "A" for Ankr. */
+/** The app icon: a ship's anchor, the same mark as the landing page's logo. */
 const appMark = (size: number) =>
-  `<span style="font: 800 ${Math.round(size * 0.5)}px/1 'Hanken Grotesk'; letter-spacing: -0.02em;
-    transform: translateY(-2%)">A</span>`;
+  `<svg width="${size * 0.52}" height="${size * 0.52}" viewBox="0 0 24 24" fill="none"
+    stroke="${ON_ACCENT}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="5" r="3"/><path d="M12 22V8"/><path d="M8 11h8"/>
+    <path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`;
 
 /** The Log food shortcut: Rhythm's plus (components/rhythm-base/icons.tsx PlusIcon). */
 const plusMark = (size: number) =>
@@ -42,8 +41,6 @@ const icons: { file: string; size: number; mark: (size: number) => string }[] = 
 ];
 
 const page = (size: number, mark: string) => `<!doctype html><html><head><style>
-  @font-face { font-family: "Hanken Grotesk"; font-weight: 800;
-    src: url(data:font/woff2;base64,${font}) format("woff2"); }
   html, body { margin: 0; }
   body { width: ${size}px; height: ${size}px; background: ${ACCENT}; color: ${ON_ACCENT};
     display: grid; place-items: center; overflow: hidden; }
@@ -58,7 +55,6 @@ try {
       deviceScaleFactor: 1,
     });
     await tab.setContent(page(icon.size, icon.mark(icon.size)));
-    await tab.evaluate(() => document.fonts.ready);
     await tab.screenshot({ path: join(outDir, icon.file), omitBackground: false });
     await tab.close();
     console.log(`public/icons/${icon.file}`);

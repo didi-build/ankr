@@ -30,6 +30,17 @@ export class MemoryPhotoStore implements PhotoStore {
     this.#files.delete(key);
   }
 
+  async deleteUnder(prefix: string): Promise<number> {
+    let gone = 0;
+    for (const key of [...this.#files.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.#files.delete(key);
+        gone++;
+      }
+    }
+    return gone;
+  }
+
   /** The keys stored now, sorted. For tests. */
   keys(): string[] {
     return [...this.#files.keys()].sort();

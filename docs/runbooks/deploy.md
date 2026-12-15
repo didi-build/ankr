@@ -28,7 +28,7 @@ npx wrangler d1 migrations apply DB --local     # the local database, under .wra
 npx wrangler dev                                # the Worker and the site on http://localhost:8787
 ```
 
-The data routes (`/api/entries`, `/api/days`, `/api/settings`) need a session, so a local run needs sign-in too. Put the four secrets in `.dev.vars` (git-ignored; names in `.env.example`) and add `http://localhost:8787/api/auth/google/callback` as a redirect URI on the Google OAuth client, then open `http://localhost:8787/signin/`. Passkeys made on `localhost` work only there. Sign-in answers 503 until all four are set.
+The data routes (`/api/entries`, `/api/days`, `/api/settings`) need a session, so a local run needs sign-in too. Put the four secrets in `.dev.vars` (git-ignored; names in `.env.example`) and add `http://localhost:8787/api/auth/google/callback` as a redirect URI on the Google OAuth client, then open `http://localhost:8787/signin/`. Passkeys made on `localhost` work only there. Sign-in answers 503 until all four are set. `PRIVACY_CONTACT` is the address the landing page's privacy section shows for questions; it is a secret only so the address stays out of the code.
 
 ## The preview check in CI
 

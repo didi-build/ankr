@@ -13,6 +13,11 @@ export interface R2ObjectBody {
   httpMetadata?: R2HttpMetadata;
 }
 
+export interface R2Objects {
+  objects: { key: string }[];
+  truncated: boolean;
+}
+
 export interface R2Bucket {
   put(
     key: string,
@@ -20,5 +25,7 @@ export interface R2Bucket {
     options?: { httpMetadata?: R2HttpMetadata },
   ): Promise<unknown>;
   get(key: string): Promise<R2ObjectBody | null>;
-  delete(key: string): Promise<void>;
+  /** `keys` may be one key or up to 1,000. */
+  delete(keys: string | string[]): Promise<void>;
+  list(options: { prefix: string; limit?: number }): Promise<R2Objects>;
 }

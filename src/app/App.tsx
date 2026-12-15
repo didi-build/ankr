@@ -3,14 +3,15 @@
 // while the new one enters, tabs slide, Settings pushes and pops, and the nav stays put with its
 // thumb sliding between tabs.
 //
-//   /            Today (what opening the app shows)
+//   /            Today when signed in; the landing page when signed out (./signed-out.ts)
 //   /add         Add (the Log food shortcut opens it directly)
 //   /days        Days
 //   /settings    My rhythm
 //   /signin/     Sign-in (the Google routes send the phone back here)
+//   /privacy     The landing page at its privacy section, signed in or not
 //
 // Before the signed-in pages show, the shell reads the settings (`GET /api/settings`), which also
-// proves the session: a 401 goes to sign-in. On the first run the phone's time zone is saved.
+// proves the session: a 401 shows the landing page at / and goes to sign-in anywhere else. On the first run the phone's time zone is saved.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,10 +28,12 @@ import { AnkrApi, SignedOutError } from "./api.ts";
 import { AppContext, OverlayContext, type AppEnv } from "./context.tsx";
 import { AddPage } from "./pages/AddPage.tsx";
 import { DaysPage } from "./pages/DaysPage.tsx";
+import { LandingPage } from "./pages/LandingPage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
 import { tabPath } from "./pages/tabs.ts";
+import { signedOutView } from "./signed-out.ts";
 import { usePageSwipe } from "./swipe.ts";
 import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
 import "./app.css";
@@ -95,6 +98,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
   const setOverlay = useCallback((open: boolean) => setOverlayState(open), []);
   const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const [cutoff, setCutoff] = useState<number | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
 
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -110,10 +114,13 @@ function SignedIn({ api }: { api: AnkrApi }) {
       },
       (error: unknown) => {
         if (!live) return;
-        if (error instanceof SignedOutError)
-          navigateRef.current("/signin/", { replace: true });
+        if (error instanceof SignedOutError) {
+          if (signedOutView(window.location.pathname) === "landing") setSignedOut(true);
+          else navigateRef.current("/signin/", { replace: true });
+          return;
+        }
         // Offline or a server hiccup: carry on with the default cutoff.
-        else setCutoff(DEFAULT_DAY_CUTOFF_MINUTES);
+        setCutoff(DEFAULT_DAY_CUTOFF_MINUTES);
       },
     );
     return () => {
@@ -136,6 +143,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
         : { pathname: swipe.next, search: "", hash: "", state: null, key: "swipe" },
     [swipe.next],
   );
+  if (signedOut) return <LandingPage />;
   if (cutoff === null) return <div className="r-screen" />;
   const tab = TAB_OF[swipe.landing ?? current.pathname];
   return (
@@ -207,6 +215,7 @@ export function App() {
           </AppContext.Provider>
         }
       />
+      <Route path="/privacy" element={<LandingPage focus="privacy" />} />
       <Route path="*" element={<SignedIn api={api} />} />
     </Routes>
   );

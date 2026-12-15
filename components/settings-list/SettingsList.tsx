@@ -2,6 +2,7 @@ import "../rhythm-base/rhythm.css";
 import "./SettingsList.css";
 import type { ReactNode } from "react";
 import { Chip } from "../chip/Chip.js";
+import { ChevronRightIcon } from "../rhythm-base/icons.js";
 
 export type SettingsSectionProps = {
   title: string;
@@ -26,6 +27,43 @@ export function SettingsValueRow({ label, value }: { label: string; value: strin
       <span className="r-set-label">{label}</span>
       <Chip size="value">{value}</Chip>
     </div>
+  );
+}
+
+export type SettingsLinkRowProps = {
+  label: string;
+  /** A link (a page, or a file with `download`); without it the row is a button. */
+  href?: string;
+  download?: boolean;
+  onClick?: () => void;
+};
+
+/** A row that goes somewhere or starts something, with a chevron. */
+export function SettingsLinkRow({
+  label,
+  href,
+  download,
+  onClick,
+}: SettingsLinkRowProps) {
+  const inner = (
+    <>
+      <span className="r-set-label">{label}</span>
+      <ChevronRightIcon size={16} />
+    </>
+  );
+  return href !== undefined ? (
+    <a
+      className="r-set-row r-set-link"
+      href={href}
+      download={download}
+      onClick={onClick}
+    >
+      {inner}
+    </a>
+  ) : (
+    <button type="button" className="r-set-row r-set-link" onClick={onClick}>
+      {inner}
+    </button>
   );
 }
 

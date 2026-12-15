@@ -12,8 +12,11 @@
 //   Outside `/api` there is no site to fall back to: Foreman binds only `DB` and `BUCKET` on staging, no
 //   `ASSETS`, and such a request is not a page load (a script's fetch of a missing file, say).
 //
+// - `GET /api/privacy/contact` answers the privacy contact address, signed in or not (./privacy.ts).
 // - Paths under `/api/auth/` are sign-in (./auth-routes.ts, ADR 0012 and ADR 0018): Google once,
 //   then passkeys, on hashed session cookies (./session.ts).
+// - `/api/account` and `/api/account/export` are Delete account and Export (./account.ts,
+//   ADR 0020).
 // - Every other path under `/api/` goes to the data routes in ./api.ts (entries, photos, days,
 //   settings), wired here to D1 (`DB`), R2 (`BUCKET`) and the session cookie: no session, no data
 //   (401).
@@ -29,11 +32,13 @@ import type { D1Database } from "../adapters/d1/d1.ts";
 import { R2PhotoStore } from "../adapters/r2/photo-store.ts";
 import type { R2Bucket } from "../adapters/r2/r2.ts";
 import type { Clock, IdSource } from "../core/ports.ts";
+import { createAccountRoutes } from "./account.ts";
 import { createApi } from "./api.ts";
 import { createAuthRoutes, type AuthSecrets } from "./auth-routes.ts";
 import { withCookies } from "./cookies.ts";
-import { json } from "./http.ts";
-import { SessionAuthenticator } from "./session.ts";
+import { ApiError, json } from "./http.ts";
+import { PRIVACY_CONTACT_PATH, privacyContact } from "./privacy.ts";
+import { SESSION_COOKIE, SessionAuthenticator } from "./session.ts";
 
 /**
  * What the Worker is given. Foreman sets the bindings on staging and takes none from the build.
@@ -54,6 +59,8 @@ export interface Env extends AuthSecrets {
   // Secrets, from `AuthSecrets` (./auth-routes.ts), listed in ./required-secrets.json:
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, ALLOWED_EMAIL. Locally they come from
   // `.dev.vars` (git-ignored). Sign-in answers 503 until all four are set.
+  /** Where to write with privacy questions (./privacy.ts); shown on the landing page. */
+  PRIVACY_CONTACT?: string;
 }
 
 /** The health answer Foreman's staging check requires. */
@@ -71,9 +78,19 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
     return json({ status: "ok" }, 200);
   }
+  if (pathname === PRIVACY_CONTACT_PATH) {
+    try {
+      return privacyContact(request, env.PRIVACY_CONTACT);
+    } catch (error) {
+      if (error instanceof ApiError) return error.toResponse();
+      throw error;
+    }
+  }
   if (pathname.startsWith("/api/")) {
     const store = new D1AuthStore(env.DB);
     const session = new SessionAuthenticator(store, systemClock);
+    const repo = new D1EntryRepo(env.DB);
+    const photos = new R2PhotoStore(env.BUCKET);
     const handler = pathname.startsWith("/api/auth/")
       ? createAuthRoutes({
           store,
@@ -83,14 +100,20 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           session,
           fetch: (input, init) => fetch(input, init),
         })
-      : createApi({
-          repo: new D1EntryRepo(env.DB),
-          photos: new R2PhotoStore(env.BUCKET),
-          clock: systemClock,
-          auth: session,
-        });
+      : pathname === "/api/account" || pathname.startsWith("/api/account/")
+        ? createAccountRoutes({
+            repo,
+            photos,
+            store,
+            clock: systemClock,
+            auth: session,
+          })
+        : createApi({ repo, photos, clock: systemClock, auth: session });
     const answer = await handler(request);
-    return session.refreshCookie
+    // An answer that sets the session cookie itself (Delete account clears it) keeps its own.
+    const setsSession =
+      answer.headers.get("set-cookie")?.includes(SESSION_COOKIE) ?? false;
+    return session.refreshCookie && !setsSession
       ? withCookies(answer, [session.refreshCookie])
       : answer;
   }

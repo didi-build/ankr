@@ -21,6 +21,8 @@ export async function startSession(
   now: number,
 ): Promise<string> {
   const token = randomToken();
+  // The retention purge (ADR 0020): ended sessions, everyone's, go whenever someone signs in.
+  await store.purgeExpiredSessions(now);
   await store.createSession(userId, {
     idHash: await sha256Hex(token),
     userId,

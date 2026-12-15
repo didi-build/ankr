@@ -28,7 +28,7 @@ export function OrbitButton({
     >
       <span className="r-orb-arc" aria-hidden="true" />
       <span className="r-orb-face">
-        {shape === "camera" ? <CameraIcon size={38} stroke="#160A04" /> : label}
+        {shape === "camera" ? <CameraIcon size={38} stroke="#042F2B" /> : label}
       </span>
     </button>
   );

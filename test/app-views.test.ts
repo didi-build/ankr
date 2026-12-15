@@ -12,6 +12,7 @@ import type { Clock } from "../src/core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
 import { cameraProblem } from "../src/app/camera.ts";
+import { signedOutView } from "../src/app/signed-out.ts";
 import { swipeCommits, swipeLayout } from "../src/app/swipe.ts";
 import { showsNav, swipeTarget, transitionFor } from "../src/app/transitions.ts";
 import {
@@ -332,5 +333,17 @@ describe("cameraProblem", () => {
     expect(cameraProblem(named("NotFoundError"))).toBe("missing");
     expect(cameraProblem(named("TypeError"))).toBe("unsupported");
     expect(cameraProblem("nope")).toBe("unsupported");
+  });
+});
+
+// Unit seam: the pure rule for where a signed-out visitor lands (src/app/signed-out.ts).
+describe("signedOutView", () => {
+  it("shows the landing page at the front door", () => {
+    expect(signedOutView("/")).toBe("landing");
+  });
+  it("sends every app page, such as the Log food shortcut, to sign-in", () => {
+    expect(signedOutView("/add")).toBe("signin");
+    expect(signedOutView("/days")).toBe("signin");
+    expect(signedOutView("/settings")).toBe("signin");
   });
 });

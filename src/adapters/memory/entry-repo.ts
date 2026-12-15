@@ -90,6 +90,45 @@ export class MemoryEntryRepo implements EntryRepo {
     return copy(this.#settings.get(userId));
   }
 
+  async listAllEntries(userId: string): Promise<Entry[]> {
+    return [...this.#entries.values()]
+      .filter((e) => e.userId === userId)
+      .sort(byStartThenId)
+      .map((e) => ({ ...e }));
+  }
+
+  async listAllPhotos(userId: string): Promise<Photo[]> {
+    return [...this.#photos.values()]
+      .filter((p) => this.#ownEntry(userId, p.entryId))
+      .sort(
+        (a, b) =>
+          compare(a.entryId, b.entryId) ||
+          a.position - b.position ||
+          compare(a.id, b.id),
+      )
+      .map((p) => ({ ...p }));
+  }
+
+  async listClosedDays(userId: string): Promise<ClosedDay[]> {
+    return [...this.#closedDays.values()]
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => compare(a.day, b.day))
+      .map((d) => ({ ...d }));
+  }
+
+  async deleteAll(userId: string): Promise<void> {
+    for (const [id, photo] of this.#photos) {
+      if (this.#ownEntry(userId, photo.entryId)) this.#photos.delete(id);
+    }
+    for (const [id, entry] of this.#entries) {
+      if (entry.userId === userId) this.#entries.delete(id);
+    }
+    for (const [key, closed] of this.#closedDays) {
+      if (closed.userId === userId) this.#closedDays.delete(key);
+    }
+    this.#settings.delete(userId);
+  }
+
   async putSettings(userId: string, settings: Settings): Promise<void> {
     assertOwnedBy(userId, settings);
     this.#settings.set(userId, { ...settings });
@@ -104,6 +143,10 @@ export class MemoryEntryRepo implements EntryRepo {
     const photo = this.#photos.get(photoId);
     return photo && this.#ownEntry(userId, photo.entryId) ? photo : undefined;
   }
+}
+
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function dayKey(userId: string, day: DayKey): string {

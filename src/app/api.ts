@@ -142,6 +142,13 @@ export class AnkrApi {
     await this.call("/api/settings", this.sendJson("PUT", settings));
   }
 
+  // --- Your data (ADR 0020) -----------------------------------------------------------------
+
+  /** Delete account: every entry, photo, setting, passkey and session on the server. */
+  async deleteAccount(): Promise<void> {
+    await this.call("/api/account", this.sendJson("DELETE", { confirm: true }));
+  }
+
   // --- Sign-in (never 401) ------------------------------------------------------------------
 
   session(): Promise<SessionView> {
@@ -162,6 +169,9 @@ export class AnkrApi {
     return answer.ok;
   }
 }
+
+/** The export download: a link the phone saves, not a fetch (ADR 0020). */
+export const EXPORT_URL = "/api/account/export";
 
 /** Where the Google sign-in starts: a page navigation, not a fetch. */
 export const GOOGLE_START = "/api/auth/google/start";

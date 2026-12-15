@@ -214,6 +214,50 @@ export class D1EntryRepo implements EntryRepo {
       .bind(userId, settings.tz, settings.dayCutoffMinutes)
       .run();
   }
+
+  async listAllEntries(userId: string): Promise<Entry[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${ENTRY_COLUMNS} FROM entries WHERE user_id = ? ORDER BY started_at, id`,
+      )
+      .bind(userId)
+      .all<EntryRow>();
+    return results.map(toEntry);
+  }
+
+  async listAllPhotos(userId: string): Promise<Photo[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${PHOTO_COLUMNS} FROM ${OWN_PHOTOS} ORDER BY p.entry_id, p.position, p.id`,
+      )
+      .bind(userId)
+      .all<PhotoRow>();
+    return results.map(toPhoto);
+  }
+
+  async listClosedDays(userId: string): Promise<ClosedDay[]> {
+    const { results } = await this.#db
+      .prepare(
+        "SELECT user_id, day, closed_at, closed_by FROM days WHERE user_id = ? ORDER BY day",
+      )
+      .bind(userId)
+      .all<DayRow>();
+    return results.map(toClosedDay);
+  }
+
+  async deleteAll(userId: string): Promise<void> {
+    // One batch, so it all goes or none does. Photos first: they reach the user through entries.
+    await this.#db.batch([
+      this.#db
+        .prepare(
+          "DELETE FROM photos WHERE entry_id IN (SELECT id FROM entries WHERE user_id = ?)",
+        )
+        .bind(userId),
+      this.#db.prepare("DELETE FROM entries WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM days WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM settings WHERE user_id = ?").bind(userId),
+    ]);
+  }
 }
 
 function toEntry(row: EntryRow): Entry {

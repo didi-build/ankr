@@ -156,7 +156,7 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
       {props.step === "saved" && (
         <div className="r-add-done r-swap">
           <span className="r-add-check">
-            <CheckIcon size={34} stroke="#160A04" />
+            <CheckIcon size={34} stroke="#042F2B" />
           </span>
           <h1 className="r-headline r-rise">{props.title}</h1>
           <p className="r-add-done-next r-tn r-rise">{props.next}</p>
