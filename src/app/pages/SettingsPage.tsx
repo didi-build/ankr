@@ -5,6 +5,10 @@
 // Your data (ADR 0020): Privacy opens /privacy, Export is a download link, and Delete account asks
 // once more, then deletes on the server, forgets this phone's passkey flag and cached pages, and
 // goes to the landing page.
+//
+// Sign out (This phone): ends the session on the server, then opens the landing page. It keeps
+// the passkey flag, so the next sign-in offers the fingerprint first; the cached app page holds no
+// personal data, so it stays.
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -43,6 +47,24 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const [deleteStep, setDeleteStep] = useState<DeleteStep>("idle");
   const [deleteNotice, setDeleteNotice] = useState<string>();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutNotice, setSignOutNotice] = useState<string>();
+
+  const signOut = async () => {
+    setSigningOut(true);
+    setSignOutNotice(undefined);
+    try {
+      await api.signOut();
+    } catch (error) {
+      // Already signed out (a 401) is the outcome we wanted; anything else is worth retrying.
+      if (!(error instanceof SignedOutError)) {
+        setSigningOut(false);
+        setSignOutNotice("Couldn’t sign out just now. Please try again.");
+        return;
+      }
+    }
+    window.location.replace("/");
+  };
 
   const confirmDelete = async () => {
     setDeleteStep("deleting");
@@ -84,6 +106,9 @@ export function SettingsPage() {
         setDeleteNotice(undefined);
       }}
       onDeleteConfirm={() => void confirmDelete()}
+      signingOut={signingOut}
+      signOutNotice={signOutNotice}
+      onSignOut={() => void signOut()}
     />
   );
 }

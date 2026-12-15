@@ -155,6 +155,11 @@ export class AnkrApi {
     return this.json("/api/auth/session");
   }
 
+  /** Sign out: ends this phone's session on the server. Entries and passkeys stay. */
+  async signOut(): Promise<void> {
+    await this.call("/api/auth/sign-out", { method: "POST" });
+  }
+
   /** WebAuthn options from one of the passkey routes. */
   passkeyOptions<T>(flow: "login" | "register"): Promise<T> {
     return this.json(`/api/auth/passkey/${flow}/options`, this.sendJson("POST", {}));

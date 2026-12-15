@@ -61,3 +61,12 @@
   flex-direction: column;
   gap: 8px;
 }
+
+/* Sign out (This phone): a failed attempt says so under the row, like Delete account's notice. */
+.r-settings-signout-notice {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--r-ink);
+  font-weight: 600;
+}
