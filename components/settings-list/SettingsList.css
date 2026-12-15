@@ -86,3 +86,7 @@
 .r-switch[aria-checked="true"] .r-switch-knob {
   transform: translateX(22px);
 }
+.r-stepper button:disabled,
+.r-switch:disabled {
+  cursor: default;
+}

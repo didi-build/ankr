@@ -21,6 +21,8 @@ export type SettingsScreenProps = {
   bedOfferAfter: string;
   stopNudgesAt: string;
   newDayAt: string;
+  /** The steppers and switch show their values but do not change them (nudges are not built yet). */
+  readOnly?: boolean;
   onBack?: () => void;
   onWindowOpens?: (delta: -1 | 1) => void;
   onWindowCloses?: (delta: -1 | 1) => void;
@@ -60,15 +62,22 @@ export function SettingsScreen(p: SettingsScreenProps) {
             value={p.windowOpens}
             onLess={() => p.onWindowOpens?.(-1)}
             onMore={() => p.onWindowOpens?.(1)}
+            disabled={p.readOnly}
           />
           <SettingsStepperRow
             label="Soft reminder at"
             value={p.windowCloses}
             onLess={() => p.onWindowCloses?.(-1)}
             onMore={() => p.onWindowCloses?.(1)}
+            disabled={p.readOnly}
           />
           <SettingsValueRow label="Gentle aim" value={p.gentleAim} />
-          <SettingsSwitchRow label="Nudges" on={p.nudges} onToggle={p.onToggleNudges} />
+          <SettingsSwitchRow
+            label="Nudges"
+            on={p.nudges}
+            onToggle={p.onToggleNudges}
+            disabled={p.readOnly}
+          />
         </SettingsSection>
         <SettingsSection
           title="Evening"

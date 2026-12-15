@@ -7,6 +7,8 @@ export type SignInStep = "first" | "passkey" | "returning";
 
 export type SignInScreenProps = {
   step: SignInStep;
+  /** A short message in place of the step's quiet line, for example why Google sign-in failed. */
+  notice?: string;
   onGoogle?: () => void;
   onSavePasskey?: () => void;
   onNotNow?: () => void;
@@ -15,7 +17,7 @@ export type SignInScreenProps = {
 };
 
 /** Google the first time on a phone (ADR 0012), then the passkey offer, then "Welcome back". */
-export function SignInScreen({ step, ...h }: SignInScreenProps) {
+export function SignInScreen({ step, notice, ...h }: SignInScreenProps) {
   return (
     <div className="r-screen r-signin">
       {step === "first" && (
@@ -38,7 +40,9 @@ export function SignInScreen({ step, ...h }: SignInScreenProps) {
               </span>
               Continue with Google
             </Button>
-            <p className="r-signin-hint">Only needed the first time on this phone.</p>
+            <p className="r-signin-hint" role={notice ? "status" : undefined}>
+              {notice ?? "Only needed the first time on this phone."}
+            </p>
           </div>
         </>
       )}
@@ -69,7 +73,9 @@ export function SignInScreen({ step, ...h }: SignInScreenProps) {
           <div className="r-signin-body r-swap">
             <span className="r-signin-spin" aria-hidden="true" />
             <h1 className="r-headline r-rise">Welcome back</h1>
-            <p className="r-signin-text">Opening with your passkey…</p>
+            <p className="r-signin-text" role={notice ? "status" : undefined}>
+              {notice ?? "Opening with your passkey…"}
+            </p>
           </div>
           <div className="r-signin-foot">
             <Button size="xl" full onClick={h.onContinue}>

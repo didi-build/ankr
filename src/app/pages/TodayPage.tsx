@@ -1,0 +1,60 @@
+// Today wired to data: the day a log right now counts for, refreshed when the phone comes back to
+// the app, re-shaped each minute so the countdown moves.
+
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { TodayScreen } from "../../../screens/today/TodayScreen.js";
+import { dayFor } from "../../core/day-rules.ts";
+import { useApp, useMinuteClock } from "../context.tsx";
+import { useLoad, useSignedOutGuard } from "../use-load.ts";
+import { buildToday } from "../view/today.ts";
+import { tabPath } from "./tabs.ts";
+
+export function TodayPage() {
+  const { api, tz, cutoffMinutes } = useApp();
+  const clock = useMinuteClock();
+  const navigate = useNavigate();
+  const guard = useSignedOutGuard();
+  const day = dayFor(clock.now(), tz, cutoffMinutes);
+  const [loaded, reload] = useLoad(() => api.day(day), [day]);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  if (loaded.state !== "ready") {
+    return (
+      <TodayScreen
+        dateLabel=""
+        headline={loaded.state === "loading" ? "" : "Can’t reach Ankr"}
+        sub={
+          loaded.state === "failed"
+            ? "Check your connection. Ankr tries again when you come back to it."
+            : undefined
+        }
+        rows={[]}
+        onNav={(tab) => navigate(tabPath(tab))}
+        onSettings={() => navigate("/settings")}
+      />
+    );
+  }
+
+  const view = buildToday(loaded.data, tz, cutoffMinutes, clock);
+  const startIndex = view.pages.findIndex((p) => p.id === openId);
+  return (
+    <TodayScreen
+      dateLabel={view.dateLabel}
+      headline={view.headline}
+      countdown={view.countdown}
+      sub={view.sub}
+      showBed={view.showBed}
+      rows={view.rows}
+      pager={startIndex >= 0 ? { entries: view.pages, startIndex } : undefined}
+      onOpenEntry={setOpenId}
+      onClosePager={() => setOpenId(null)}
+      onLogFood={() => navigate("/add")}
+      onGoingToBed={() => {
+        api.closeDay(day).then(reload, guard);
+      }}
+      onSettings={() => navigate("/settings")}
+      onNav={(tab) => navigate(tabPath(tab))}
+    />
+  );
+}

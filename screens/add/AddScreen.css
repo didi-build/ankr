@@ -102,3 +102,10 @@
     stroke-dashoffset: 0;
   }
 }
+.r-add-toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 100px;
+  z-index: 20;
+}

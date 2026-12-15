@@ -34,6 +34,8 @@ export type SettingsStepperRowProps = {
   value: string;
   onLess?: () => void;
   onMore?: () => void;
+  /** Shows the value without letting it change. */
+  disabled?: boolean;
 };
 
 /** A setting changed in steps with − and +. */
@@ -73,9 +75,15 @@ export type SettingsSwitchRowProps = {
   label: string;
   on: boolean;
   onToggle?: () => void;
+  disabled?: boolean;
 };
 
-export function SettingsSwitchRow({ label, on, onToggle }: SettingsSwitchRowProps) {
+export function SettingsSwitchRow({
+  label,
+  on,
+  onToggle,
+  disabled = false,
+}: SettingsSwitchRowProps) {
   return (
     <div className="r-set-row r-set-row--switch">
       <span className="r-set-label">{label}</span>
@@ -85,6 +93,7 @@ export function SettingsSwitchRow({ label, on, onToggle }: SettingsSwitchRowProp
         aria-checked={on}
         aria-label={label}
         className="r-switch"
+        disabled={disabled}
         onClick={onToggle}
       >
         <span className="r-switch-knob" />

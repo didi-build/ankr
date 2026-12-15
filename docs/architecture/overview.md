@@ -283,8 +283,8 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 4. Data layer: first migration, data map entries, `EntryRepo` with D1 and memory adapters.
 5. Entry and day API without photos, behind a temporary dev-only auth guard.
 6. Sign-in: Google, then passkey; sessions; remove the dev guard (done, [ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)).
-7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone (`src/app/photo-prep.ts`), metadata strip shared in `src/core/jpeg.ts`, and a temporary `/photo-check/` page for the staging check (ticket 8 deletes it).
-8. Wire the screens to data.
+7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone (`src/app/photo-prep.ts`), metadata strip shared in `src/core/jpeg.ts`, and a temporary `/photo-check/` page for the staging check (deleted in ticket 8).
+8. Wire the screens to data: one React app at `/` (`src/app/App.tsx`, pages in `src/app/pages`, view models in `src/app/view`) replaces the temporary `/signin/` and `/photo-check/` pages.
 9. Offline queue and installable app (service worker, manifest with the Log food shortcut, caching).
 10. Privacy (PIPEDA), built on nodrift.
 11. Hardening: auto-close at midnight, empty and error states, accessibility, README.
