@@ -22,12 +22,12 @@
   margin: -300px 0 0 -300px;
   background: conic-gradient(
     from 0deg,
-    #ff5b1f 0deg,
-    #ff5b1f 250deg,
-    #ffd2bf 300deg,
+    #14b8a6 0deg,
+    #14b8a6 250deg,
+    #b4ece5 300deg,
     #ffffff 320deg,
-    #ffd2bf 340deg,
-    #ff5b1f 360deg
+    #b4ece5 340deg,
+    #14b8a6 360deg
   );
   animation: r-spin 3.8s linear infinite;
   pointer-events: none;

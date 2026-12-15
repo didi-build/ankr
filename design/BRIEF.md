@@ -19,11 +19,11 @@ Bold, calm, gentle. Not clinical, not gamified, not judging.
 
 All **Locked**.
 
-- Colours: monochrome base plus one accent, Tangerine. Tokens are CSS variables in `components/rhythm-base/rhythm.css`:
+- Colours: monochrome base plus one accent, Sea glass (changed from Tangerine on 2026-12-15, ADR 0019). Tokens are CSS variables in `components/rhythm-base/rhythm.css`:
   - `ground` `#F4F4F2` (screen), `surface` `#FFFFFF` (cards, sheets), `ink` `#0D0D0D`, `ink-muted` `#6B6B65`, `line` `#E2E2DE`.
-  - `accent` `#FF5B1F`, fills only: camera and Save buttons, live timeline segment, next-window node, switch on.
-  - `accent-text` `#C2410C` for orange words and numbers; `on-accent` `#160A04` for text on orange (never white: 3.1:1).
-  - `accent-soft` `#FFE6DB` with `accent-soft-text` `#B8400D` for quiet accent chips and tiles.
+  - `accent` `#14B8A6`, fills only: camera and Save buttons, live timeline segment, next-window node, switch on.
+  - `accent-text` `#0F766E` for accent words and numbers; `on-accent` `#042F2B` for text on the accent (never white: 2.5:1).
+  - `accent-soft` `#D5F5F1` with `accent-soft-text` `#0D6B63` for quiet accent chips and tiles.
   - Never two colours together. States use weight, ink and the accent, never red or green.
 - Type: Hanken Grotesk only, weights 500, 600, 700 and 800, as font files in `components/rhythm-base/fonts/` (SIL OFL, `LICENSES/hanken-grotesk-OFL.txt`). Headline 40px/800; the screen's one big number up to 76 to 88px/800; times in tabular numerals.
 - Spacing: 4px base. Screen side padding 24px (16px around card lists).

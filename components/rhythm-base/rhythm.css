@@ -34,7 +34,7 @@
 }
 
 :root {
-  /* Colour tokens (Rhythm, light theme). One accent: Tangerine. */
+  /* Colour tokens (Rhythm, light theme). One accent: Sea glass (ADR 0019). */
   --r-ground: #f4f4f2;
   --r-surface: #ffffff;
   --r-ink: #0d0d0d;
@@ -42,11 +42,11 @@
   --r-line: #e2e2de;
   --r-line-soft: #f0f0ec;
   --r-rail: #d6d6d1;
-  --r-accent: #ff5b1f;
-  --r-accent-text: #c2410c;
-  --r-on-accent: #160a04;
-  --r-accent-soft: #ffe6db;
-  --r-accent-soft-text: #b8400d;
+  --r-accent: #14b8a6;
+  --r-accent-text: #0f766e;
+  --r-on-accent: #042f2b;
+  --r-accent-soft: #d5f5f1;
+  --r-accent-soft-text: #0d6b63;
   --r-font: "Hanken Grotesk", system-ui, sans-serif;
   /* Motion curves (design/BRIEF.md section 6). */
   --r-ease-out: cubic-bezier(0.23, 1, 0.32, 1);

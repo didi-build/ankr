@@ -27,3 +27,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0016](./0016-privacy-by-design-pipeda-on-nodrift.md)                                      | Design for PIPEDA from day one, built on nodrift                     |
 | [0017](./0017-v1-scope-routine-not-nutrition.md)                                           | Scope v1 to logging and routine, not nutrition                       |
 | [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies  |
+| [0019](./0019-sea-glass-accent-and-anchor-mark.md)                                         | Use Sea glass as the one accent and a ship's anchor as the mark      |
