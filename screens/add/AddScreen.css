@@ -1,12 +1,19 @@
 .r-add-review {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 54px 24px 20px;
+}
+/* Scroll only where the review can't fit. A scroll container gets its own layer, and Chromium's
+   rounded-corner edges in it vary by one shade between renders, which fails CI's
+   render-determinism check at the 812 px render height. */
+@media (max-height: 760px) {
+  .r-add-review {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 .r-add-title {
   display: flex;
