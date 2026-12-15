@@ -20,23 +20,37 @@
   flex-direction: column;
   gap: 6px;
 }
+/* Under the name (the chip wraps below on narrow phones or long names): "at 1:57 pm ⌄" (tap for the phone's time picker), then, within an hour of the
+   last entry, the join chip: "With 12:10 lunch ×" while joined, "+ Add to 12:10 lunch" when not. */
+.r-add-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+}
 .r-add-time {
   position: relative;
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 44px;
-  box-sizing: border-box;
-  padding: 0 14px;
-  border-radius: 22px;
-  border: 1px solid var(--r-accent);
-  background: var(--r-accent-soft);
-  color: var(--r-accent-soft-text);
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--r-ink-muted);
+  white-space: nowrap;
   cursor: pointer;
 }
-/* Invisible over the chip, so a tap anywhere on it opens the phone's time picker. */
+.r-add-time-value {
+  color: var(--r-ink);
+  border-bottom: 2px dotted var(--r-accent);
+}
+.r-add-time > svg {
+  color: var(--r-accent);
+  stroke: currentColor;
+}
+/* Invisible over the time, so a tap anywhere on it opens the phone's time picker. */
 .r-add-time-input {
   position: absolute;
   inset: 0;
@@ -47,24 +61,55 @@
   padding: 0;
   cursor: pointer;
 }
-.r-add-join {
-  display: flex;
+.r-add-joined,
+.r-add-rejoin {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  flex-wrap: wrap;
-}
-.r-add-toggle {
-  height: 44px;
-  padding: 0 8px;
-  border: none;
-  background: none;
-  color: var(--r-ink-muted);
+  gap: 6px;
+  height: 28px;
+  box-sizing: border-box;
+  border-radius: 999px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--r-accent-soft-text);
+  white-space: nowrap;
+}
+.r-add-joined {
+  padding: 0 5px 0 11px;
+  background: var(--r-accent-soft);
+}
+.r-add-unjoin {
+  /* A bigger tap target than it looks. */
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: var(--r-surface);
+  color: var(--r-accent-soft-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.r-add-unjoin::after {
+  content: "";
+  position: absolute;
+  inset: -13px;
+}
+.r-add-unjoin svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.r-add-rejoin {
+  padding: 0 11px;
+  border: 1px dashed var(--r-accent);
+  background: var(--r-surface);
   cursor: pointer;
 }
 .r-add-note-label {
