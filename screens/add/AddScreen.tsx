@@ -10,6 +10,7 @@ import {
   type ReviewPhoto,
 } from "../../components/review-stack/ReviewStack.js";
 import { CheckIcon, LinkIcon, PlusIcon } from "../../components/rhythm-base/icons.js";
+import { Toast } from "../../components/toast/Toast.js";
 import { Viewfinder } from "../../components/viewfinder/Viewfinder.js";
 
 export type AddReview = {
@@ -25,6 +26,8 @@ export type AddReview = {
   recent?: { time: string; name: string; joined: boolean };
   /** The note in the box: the joined entry's note, or empty. */
   note: string;
+  /** True while saving: Save reads "Saving…" and does nothing. */
+  saving?: boolean;
 };
 
 export type AddScreenProps =
@@ -38,6 +41,8 @@ export type AddScreenProps =
   | { step: "saved"; title: string; next: string };
 
 export type AddScreenHandlers = {
+  /** A short message over the nav, for example when a save failed. */
+  toast?: string;
   onTakePhoto?: () => void;
   onChoosePhoto?: () => void;
   onRetake?: (index: number) => void;
@@ -86,15 +91,13 @@ function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
         onAddPhoto={h.onAddPhoto}
       />
       {joined ? (
-        <label className="r-add-note-label r-swap">
+        <div className="r-add-note-label r-swap">
           <span className="r-tn">Note on this {meal}</span>
-          <textarea
-            className="r-add-note"
-            placeholder="Add a note, if you like"
-            value={review.note}
-            onChange={(e) => h.onNoteChange?.(e.target.value)}
-          />
-        </label>
+          {/* The joined entry's note: entries are not edited in v1, so it shows as plain text. */}
+          <p className={`r-add-note${review.note ? "" : " r-add-note--empty"}`}>
+            {review.note || "No note"}
+          </p>
+        </div>
       ) : (
         <textarea
           className="r-add-note r-swap"
@@ -104,7 +107,12 @@ function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
           onChange={(e) => h.onNoteChange?.(e.target.value)}
         />
       )}
-      <OrbitButton shape="wide" label="Save" onClick={h.onSave} />
+      <OrbitButton
+        shape="wide"
+        label={review.saving ? "Saving…" : "Save"}
+        disabled={review.saving}
+        onClick={h.onSave}
+      />
     </div>
   );
 }
@@ -141,6 +149,11 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
               Add another
             </Button>
           </div>
+        </div>
+      )}
+      {props.toast !== undefined && (
+        <div className="r-add-toast">
+          <Toast message={props.toast} />
         </div>
       )}
       <div className="r-nav-space" aria-hidden="true" />

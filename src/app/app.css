@@ -1,0 +1,74 @@
+/* The app page: the phone's whole screen, no page scroll (each screen scrolls its own list). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #f4f4f2;
+  overscroll-behavior: none;
+}
+#root {
+  height: 100%;
+}
+.app-page {
+  height: 100%;
+}
+
+/* Enter animations between pages (transform and opacity only). */
+.app-tab-r {
+  animation: app-tab-r 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.app-tab-l {
+  animation: app-tab-l 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.app-push {
+  animation: app-push 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.app-pop {
+  animation: app-pop 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.app-open {
+  animation: app-open 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes app-tab-r {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes app-tab-l {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes app-push {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes app-pop {
+  from {
+    opacity: 0.5;
+    transform: translateX(-28%);
+  }
+}
+@keyframes app-open {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tab-r,
+  .app-tab-l,
+  .app-push,
+  .app-pop,
+  .app-open {
+    animation: app-fade 160ms linear both;
+  }
+}
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}

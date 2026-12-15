@@ -20,6 +20,7 @@ export default tseslint.config(
     // screens/ and in exploration option folders, with the option's own components (ADR 0120).
     files: [
       "gallery/**/*.{ts,tsx}",
+      "src/app/**/*.{ts,tsx}",
       "components/**/*.{ts,tsx}",
       "screens/**/*.{ts,tsx}",
       "design/*/*/options/*/**/*.{ts,tsx}",
