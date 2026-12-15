@@ -152,6 +152,23 @@ export class D1AuthStore implements AuthStore {
       .bind(idHash, userId)
       .run();
   }
+
+  async deleteUser(userId: string): Promise<void> {
+    // One batch: the user row goes last, after the rows that point at it.
+    await this.#db.batch([
+      this.#db.prepare("DELETE FROM passkeys WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM users WHERE id = ?").bind(userId),
+    ]);
+  }
+
+  async purgeExpiredSessions(now: number): Promise<number> {
+    const result = await this.#db
+      .prepare("DELETE FROM sessions WHERE expires_at <= ?")
+      .bind(now)
+      .run();
+    return result.meta.changes;
+  }
 }
 
 function toUser(row: UserRow): User {

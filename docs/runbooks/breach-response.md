@@ -2,6 +2,21 @@
 
 Use this runbook when you suspect or confirm unauthorized access to, loss of, or disclosure of personal information.
 
+## Ankr at a glance
+
+- **What Ankr holds** (`docs/privacy/data-map.yml`): meal photos (location stripped), times, time zones, notes (which may mention health or mood), closed days, settings, the account's Google email and subject id, passkey public keys and hashed session ids. Notes and photos are the sensitive part.
+- **Where:** Cloudflare D1 (`ankr-staging`) and R2 (`ankr-staging`), reached only through the Worker after sign-in. Google is used for sign-in alone; Ankr keeps no Google tokens.
+- **Who can reach it:** the signed-in user, and the operator through the Cloudflare dashboard.
+
+### First moves for Ankr
+
+1. **End every session:** in the D1 console, run `DELETE FROM sessions;`. Everyone has to sign in again.
+2. **Rotate secrets** with Foreman's "Set project secret": `SESSION_SECRET` (this voids sign-in flow cookies) and, if the Google client may be exposed, `GOOGLE_CLIENT_SECRET` (make a new one in Google Cloud first). Then redeploy.
+3. **If a passkey may be compromised,** delete its row from `passkeys`. The user signs in with Google again and makes a new passkey.
+4. **Check Cloudflare's audit log** (Manage account › Audit log) for dashboard or API access you don't recognise.
+
+Then follow the general steps below.
+
 ## 1. Contain and document
 
 - Stop ongoing unauthorized access or disclosure where you can do so safely.

@@ -32,4 +32,18 @@ export class R2PhotoStore implements PhotoStore {
   async delete(key: string): Promise<void> {
     await this.#bucket.delete(key);
   }
+
+  async deleteUnder(prefix: string): Promise<number> {
+    // R2 lists at most 1,000 keys a page and deletes up to 1,000 at once. Each page is deleted,
+    // then the prefix is listed again from the start, so no cursor outlives the keys it pointed at.
+    let gone = 0;
+    for (;;) {
+      const page = await this.#bucket.list({ prefix, limit: 1000 });
+      const keys = page.objects.map((o) => o.key);
+      if (keys.length === 0) break;
+      await this.#bucket.delete(keys);
+      gone += keys.length;
+    }
+    return gone;
+  }
 }

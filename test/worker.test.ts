@@ -23,6 +23,7 @@ const untouchedBucket: R2Bucket = {
   put: () => Promise.reject(new Error("the bucket was used")),
   get: () => Promise.reject(new Error("the bucket was used")),
   delete: () => Promise.reject(new Error("the bucket was used")),
+  list: () => Promise.reject(new Error("the bucket was used")),
 };
 const env = { DB: untouchedDb, BUCKET: untouchedBucket };
 const call = (path: string, method = "GET") =>

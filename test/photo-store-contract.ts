@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { photoKey, type PhotoStore } from "../src/core/ports.ts";
+import { photoKey, userPrefix, type PhotoStore } from "../src/core/ports.ts";
 import { fakeJpeg } from "./jpeg-fixture.ts";
 
 const newKey = () => photoKey(randomUUID(), randomUUID(), randomUUID());
@@ -52,6 +52,21 @@ export function photoStoreContract(
       await store.delete(key);
       expect(await store.get(key)).toBeNull();
       await expect(store.delete(newKey())).resolves.toBeUndefined();
+    });
+
+    it("deletes every file under a user's prefix, and no one else's", async () => {
+      const store = await open();
+      const [alice, bob] = [randomUUID(), randomUUID()];
+      const aliceKeys = [randomUUID(), randomUUID(), randomUUID()].map((id) =>
+        photoKey(alice, randomUUID(), id),
+      );
+      const bobKey = photoKey(bob, randomUUID(), randomUUID());
+      for (const key of [...aliceKeys, bobKey])
+        await store.put(key, fakeJpeg(), "image/jpeg");
+      expect(await store.deleteUnder(userPrefix(alice))).toBe(3);
+      for (const key of aliceKeys) expect(await store.get(key)).toBeNull();
+      expect(await store.get(bobKey)).not.toBeNull();
+      expect(await store.deleteUnder(userPrefix(alice))).toBe(0);
     });
 
     it("keeps files under different keys apart", async () => {

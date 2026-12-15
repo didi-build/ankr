@@ -28,3 +28,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0017](./0017-v1-scope-routine-not-nutrition.md)                                           | Scope v1 to logging and routine, not nutrition                       |
 | [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies  |
 | [0019](./0019-sea-glass-accent-and-anchor-mark.md)                                         | Use Sea glass as the one accent and a ship's anchor as the mark      |
+| [0020](./0020-export-delete-and-session-purge.md)                                          | Export as a streamed zip, delete in place, purge sessions at sign-in |

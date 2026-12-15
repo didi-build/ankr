@@ -152,6 +152,44 @@ export function authStoreContract(name: string, makeStore: () => Promise<AuthSto
           UserMismatchError,
         );
       });
+
+      it("purges sessions that have ended, for every user, and keeps live ones", async () => {
+        const store = await makeStore();
+        const alice = await store.signInWithGoogle(userFor());
+        const bob = await store.signInWithGoogle(userFor());
+        const ended = sessionFor(alice.id, { expiresAt: T0 - 2 * DAY });
+        const endedBob = sessionFor(bob.id, { expiresAt: T0 - 3 * DAY });
+        const live = sessionFor(alice.id);
+        for (const s of [ended, endedBob, live]) await store.createSession(s.userId, s);
+        expect(await store.purgeExpiredSessions(T0 - DAY)).toBeGreaterThanOrEqual(2);
+        expect(await store.findSession(ended.idHash)).toBeNull();
+        expect(await store.findSession(endedBob.idHash)).toBeNull();
+        expect(await store.findSession(live.idHash)).toEqual(live);
+      });
+    });
+
+    describe("deleting a user (Delete account)", () => {
+      it("removes the user, their passkeys and sessions, and no one else's", async () => {
+        const store = await makeStore();
+        const alice = await store.signInWithGoogle(userFor());
+        const bob = await store.signInWithGoogle(userFor());
+        const [aliceKey, bobKey] = [passkeyFor(alice.id), passkeyFor(bob.id)];
+        const [aliceSession, bobSession] = [sessionFor(alice.id), sessionFor(bob.id)];
+        await store.addPasskey(alice.id, aliceKey);
+        await store.addPasskey(bob.id, bobKey);
+        await store.createSession(alice.id, aliceSession);
+        await store.createSession(bob.id, bobSession);
+
+        await store.deleteUser(alice.id);
+
+        expect(await store.getUser(alice.id)).toBeNull();
+        expect(await store.listPasskeys(alice.id)).toEqual([]);
+        expect(await store.findPasskey(aliceKey.credentialId)).toBeNull();
+        expect(await store.findSession(aliceSession.idHash)).toBeNull();
+        expect(await store.getUser(bob.id)).toEqual(bob);
+        expect(await store.findPasskey(bobKey.credentialId)).toEqual(bobKey);
+        expect(await store.findSession(bobSession.idHash)).toEqual(bobSession);
+      });
     });
   });
 }

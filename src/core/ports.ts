@@ -73,6 +73,16 @@ export interface EntryRepo {
   getSettings(userId: string): Promise<Settings | null>;
   /** Creates or replaces the user's settings. */
   putSettings(userId: string, settings: Settings): Promise<void>;
+
+  // Export and Delete account (ADR 0020).
+  /** Every entry of the user's, oldest first. */
+  listAllEntries(userId: string): Promise<Entry[]>;
+  /** Every photo of the user's, by entry id, then `position`. */
+  listAllPhotos(userId: string): Promise<Photo[]>;
+  /** Every day the user closed, oldest first. */
+  listClosedDays(userId: string): Promise<ClosedDay[]>;
+  /** Removes the user's entries, photo records, closed days and settings. Other users' stay. */
+  deleteAll(userId: string): Promise<void>;
 }
 
 /**
@@ -110,6 +120,14 @@ export interface AuthStore {
   /** Moves a session's end later (sessions are refreshed on use). */
   extendSession(userId: string, idHash: string, expiresAt: number): Promise<void>;
   deleteSession(userId: string, idHash: string): Promise<void>;
+
+  /** Removes the user's passkeys, sessions and user row (Delete account, ADR 0020). */
+  deleteUser(userId: string): Promise<void>;
+  /**
+   * Removes every user's sessions that ended at or before `now` (the retention purge, ADR 0020);
+   * answers how many went.
+   */
+  purgeExpiredSessions(now: number): Promise<number>;
 }
 
 /** A record passed to `EntryRepo` belongs to a different user than the `userId` argument. */
@@ -154,9 +172,19 @@ export interface PhotoStore {
   get(key: string): Promise<StoredPhoto | null>;
   /** Removes the file at `key`; a missing key is not an error. */
   delete(key: string): Promise<void>;
+  /**
+   * Removes every file whose key starts with `prefix` (Delete account, ADR 0020), however many,
+   * and answers how many went. `prefix` comes from `userPrefix`.
+   */
+  deleteUnder(prefix: string): Promise<number>;
+}
+
+/** The start of every storage key of one user's: `users/{user_id}/` (ADR 0013). */
+export function userPrefix(userId: string): string {
+  return `users/${userId}/`;
 }
 
 /** The storage key for a photo: `users/{user_id}/entries/{entry_id}/{photo_id}.jpg` (ADR 0013). */
 export function photoKey(userId: string, entryId: string, photoId: string): string {
-  return `users/${userId}/entries/${entryId}/${photoId}.jpg`;
+  return `${userPrefix(userId)}entries/${entryId}/${photoId}.jpg`;
 }
