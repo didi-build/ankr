@@ -1,5 +1,6 @@
 // Seam: the `/api` data routes, src/worker/api.ts (unit: `createApi` called with plain Requests, on
-// the in-memory EntryRepo, a fixed Clock and a stub Authenticator; ticket 5). The memory repo passes
+// the in-memory EntryRepo, a fixed Clock and a stub Authenticator, test/api-harness.ts; ticket 5).
+// Photo routes are in test/worker-api-photos.test.ts. The memory repo passes
 // the same contract as the D1 one (test/entry-repo-contract.ts), so these answers hold on D1 too.
 // The session-cookie authenticator is tested in test/worker-auth.test.ts; that the deployed wiring
 // answers 401 without a session is in test/worker.test.ts.
@@ -7,49 +8,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
-import type { EntryRepo } from "../src/core/ports.ts";
-import { createApi, MAX_RANGE_DAYS } from "../src/worker/api.ts";
-import type { Authenticator } from "../src/worker/auth.ts";
-
-const TZ = "America/Toronto"; // UTC-5 in December
-/** 2026-12-14 20:00 in Toronto. */
-const NOW = Date.parse("2026-12-15T01:00:00Z");
-const at = (iso: string) => Date.parse(iso);
-/** 2026-12-15 6:00 AM in Toronto, the next morning. */
-const LATER = Date.parse("2026-12-15T11:00:00Z");
-
-const ALICE = randomUUID();
-const BOB = randomUUID();
-
-/** Signs in whoever the test names in the `x-test-user` header; no header is nobody. */
-const headerAuth: Authenticator = {
-  userIdFor: async (request) => request.headers.get("x-test-user"),
-};
-
-function setup(repo: EntryRepo = new MemoryEntryRepo(), now = NOW) {
-  const api = createApi({ repo, clock: { now: () => now }, auth: headerAuth });
-  const call = (
-    method: string,
-    path: string,
-    options: { user?: string | null; body?: unknown } = {},
-  ) => {
-    const headers: Record<string, string> = {};
-    const user = options.user === undefined ? ALICE : options.user;
-    if (user) headers["x-test-user"] = user;
-    let body: string | undefined;
-    if (options.body !== undefined) {
-      headers["content-type"] = "application/json";
-      body =
-        typeof options.body === "string" ? options.body : JSON.stringify(options.body);
-    }
-    return api(
-      new Request(`https://ankr.didi.build${path}`, { method, headers, body }),
-    );
-  };
-  const putEntry = (id: string, body: unknown, user?: string | null) =>
-    call("PUT", `/api/entries/${id}`, { body, user });
-  return { repo, call, putEntry };
-}
+import { MAX_RANGE_DAYS } from "../src/worker/api.ts";
+import { ALICE, at, BOB, LATER, NOW, setup, TZ } from "./api-harness.ts";
 
 describe("auth on the data routes", () => {
   it("answers 401 with no user, before validating anything", async () => {

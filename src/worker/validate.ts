@@ -1,5 +1,6 @@
 // Request validation for the `/api` routes (ADR 0010, consequences). The Worker trusts only two
-// things from the phone: ids, and each log's capture time with its time zone. Everything derived
+// things from the phone: ids, and each log's capture time with its time zone (and, for a photo,
+// its bytes, which src/core/jpeg.ts checks and cleans). Everything derived
 // (the stored `day`, names, gaps) is computed here by src/core, never taken from the client.
 //
 // Each parser returns a clean value or throws `ApiError` (400) naming the field at fault.
@@ -74,15 +75,51 @@ export function parseEntryInput(
   now: number,
 ): EntryInput {
   const { startedAt, tz, note } = body;
+  return {
+    startedAt: parseLogTime(startedAt, now, "startedAt"),
+    tz: parseTimeZone(tz),
+    note: parseNote(note),
+  };
+}
+
+/**
+ * A capture time from the phone, in UTC ms: a whole number from 2020 on, at most
+ * `CLOCK_SKEW_ALLOWED_MS` ahead of `now`. A string of digits (from a query) is read as a number.
+ */
+export function parseLogTime(value: unknown, now: number, field: string): number {
+  const time =
+    typeof value === "string" && /^\d{1,16}$/.test(value) ? Number(value) : value;
   if (
-    typeof startedAt !== "number" ||
-    !Number.isSafeInteger(startedAt) ||
-    startedAt < EARLIEST_LOG_MS ||
-    startedAt > now + CLOCK_SKEW_ALLOWED_MS
+    typeof time !== "number" ||
+    !Number.isSafeInteger(time) ||
+    time < EARLIEST_LOG_MS ||
+    time > now + CLOCK_SKEW_ALLOWED_MS
   ) {
-    throw invalid("startedAt");
+    throw invalid(field);
   }
-  return { startedAt, tz: parseTimeZone(tz), note: parseNote(note) };
+  return time;
+}
+
+/** The largest photo upload accepted, in bytes. The phone sends about 300 KB (ADR 0009, rule 6). */
+export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+
+/** The only photo type stored: the phone re-encodes every photo as JPEG. */
+export const PHOTO_CONTENT_TYPE = "image/jpeg";
+
+/**
+ * The body of `PUT /api/entries/{id}/photos/{photoId}`: the photo's bytes, sent as `image/jpeg`.
+ * 415 for another type, 413 past `MAX_PHOTO_BYTES`, 400 (`photo`) when empty. Whether the bytes
+ * are a usable JPEG is checked by `cleanJpeg` (src/core/jpeg.ts).
+ */
+export async function readPhotoBody(request: Request): Promise<Uint8Array> {
+  const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (type !== PHOTO_CONTENT_TYPE) throw new ApiError(415, "unsupported_media_type");
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > MAX_PHOTO_BYTES) throw new ApiError(413, "photo_too_large");
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.length > MAX_PHOTO_BYTES) throw new ApiError(413, "photo_too_large");
+  if (bytes.length === 0) throw invalid("photo");
+  return bytes;
 }
 
 function parseNote(value: unknown): string | null {

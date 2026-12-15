@@ -1,28 +1,39 @@
 // The Worker's data routes under `/api` (docs/architecture/overview.md, "Inbound: the API"):
-// entries, days and settings, without photos (ticket 5; photos come in ticket 7).
+// entries, photos, days and settings (tickets 5 and 7).
 //
 //   PUT  /api/entries/{id}        create an entry; the same id again is the same entry (ADR 0010)
-//   GET  /api/days/{day}          one day's entries with names, gaps and night logs (ADR 0011)
+//   PUT  /api/entries/{id}/photos/{photoId}
+//                                 upload one photo (JPEG bytes, `?takenAt=`); idempotent (ADR 0009)
+//   GET  /api/photos/{photoId}    the photo's file, after the ownership check, cached privately
+//   GET  /api/days/{day}          one day's entries with names, gaps, night logs and photos
 //   GET  /api/days?from=&to=      the days in a range that have entries, each as above
 //   POST /api/days/{day}/close    Going to bed; a day already closed keeps its first close
 //   GET  /api/settings            time zone and cutoff (`tz` is null until the phone sets it)
 //   PUT  /api/settings            replace them
 //
-// Handlers depend only on ports (`EntryRepo`, `Clock`) and an `Authenticator`; src/worker/index.ts
-// wires them to D1 and the session cookie. Each request goes: match the route, check the method (405),
+// Handlers depend only on ports (`EntryRepo`, `PhotoStore`, `Clock`) and an `Authenticator`;
+// src/worker/index.ts wires them to D1, R2 and the session cookie. Each request goes: match the route, check the method (405),
 // find the user (401), validate (400), then act. Unknown paths answer 404 before any auth check.
 //
 // Names, gaps, the stored `day` and "during the night" all come from src/core, never from the
-// client. Nothing here logs request data.
+// client, and so do a photo's width, height, size and position. Nothing here logs request data,
+// photo bytes or storage keys.
 
 import { dayFor, goToBed } from "../core/day-rules.ts";
 import { describeDay } from "../core/entry-rules.ts";
+import { cleanJpeg, NotAJpegError, type CleanJpeg } from "../core/jpeg.ts";
 import { addDays, toDayKey, type DayKey } from "../core/local-time.ts";
-import type { Clock, EntryRepo } from "../core/ports.ts";
+import {
+  photoKey,
+  type Clock,
+  type EntryRepo,
+  type PhotoStore,
+} from "../core/ports.ts";
 import {
   DEFAULT_DAY_CUTOFF_MINUTES,
   type ClosedDay,
   type Entry,
+  type Photo,
   type Settings,
 } from "../core/types.ts";
 import type { Authenticator } from "./auth.ts";
@@ -31,18 +42,28 @@ import {
   parseDay,
   parseEntryInput,
   parseId,
+  parseLogTime,
   parseSettingsInput,
+  PHOTO_CONTENT_TYPE,
   readJsonObject,
+  readPhotoBody,
 } from "./validate.ts";
 
 export interface ApiDeps {
   repo: EntryRepo;
+  photos: PhotoStore;
   clock: Clock;
   auth: Authenticator;
 }
 
 /** The longest range `GET /api/days` answers, in days (about a quarter). */
 export const MAX_RANGE_DAYS = 92;
+
+/**
+ * How a photo's file is cached: by the phone only (`private`, never by Cloudflare or a proxy), for
+ * a year, since a photo id's bytes never change once uploaded (create-once PUT, ADR 0010).
+ */
+export const PHOTO_CACHE_CONTROL = "private, max-age=31536000, immutable";
 
 /** What a handler is given: the request, the caller, the path's parameters and the deps. */
 interface Call extends ApiDeps {
@@ -62,6 +83,8 @@ interface Route {
 
 const ROUTES: Route[] = [
   { path: ["entries", "*"], methods: { PUT: putEntry } },
+  { path: ["entries", "*", "photos", "*"], methods: { PUT: putPhoto } },
+  { path: ["photos", "*"], methods: { GET: getPhoto } },
   { path: ["days"], methods: { GET: getDayRange } },
   { path: ["days", "*"], methods: { GET: getDay } },
   { path: ["days", "*", "close"], methods: { POST: closeDay } },
@@ -163,6 +186,107 @@ async function putEntry({
   return json(entryView(stored), 200);
 }
 
+// --- Photos ----------------------------------------------------------------------------------
+
+/**
+ * `PUT /api/entries/{id}/photos/{photoId}?takenAt=`: stores one photo of one of the caller's
+ * entries. The body is the JPEG (`image/jpeg`); the Worker strips its metadata again and reads its
+ * size from it (src/core/jpeg.ts). The photo's row is written first (claiming the id), then the
+ * file goes to R2, then `uploaded_at` is set (ADR 0009, consequences), so a retry after any step
+ * finishes the upload.
+ *
+ * 201 with the photo when the id is new; 200 when it was already stored for this entry (a finished
+ * upload answers at once, without reading the body); 404 when the entry is not the caller's; 409
+ * when the photo id belongs to another entry or another user.
+ */
+async function putPhoto({
+  request,
+  url,
+  params,
+  userId,
+  repo,
+  photos,
+  clock,
+}: Call): Promise<Response> {
+  const entryId = parseId(params[0]!, "entryId");
+  const photoId = parseId(params[1]!, "photoId");
+  const takenAt = parseLogTime(url.searchParams.get("takenAt"), clock.now(), "takenAt");
+
+  const existing = await repo.getPhoto(userId, photoId);
+  if (existing && existing.entryId !== entryId) {
+    throw new ApiError(409, "id_taken", { field: "photoId" });
+  }
+  if (existing?.uploadedAt != null) return json(photoView(existing), 200);
+  if (!existing && !(await repo.getEntry(userId, entryId))) {
+    throw new ApiError(404, "entry_not_found");
+  }
+
+  const jpeg = readJpeg(await readPhotoBody(request));
+  let photo = existing;
+  let created = false;
+  if (!photo) {
+    // Photos arrive in order (ADR 0010, rule 4), so the next position is the count so far.
+    const position = (await repo.listPhotos(userId, entryId)).length;
+    const fresh: Photo = {
+      id: photoId,
+      entryId,
+      takenAt,
+      position,
+      r2Key: photoKey(userId, entryId, photoId),
+      width: jpeg.width,
+      height: jpeg.height,
+      bytes: jpeg.bytes.length,
+      uploadedAt: null,
+    };
+    ({ created } = await repo.putPhoto(userId, fresh));
+    photo = created ? fresh : await repo.getPhoto(userId, photoId);
+    // Not created and not ours: the id belongs to another user (ids are global, ADR 0010).
+    if (!photo || photo.entryId !== entryId) {
+      throw new ApiError(409, "id_taken", { field: "photoId" });
+    }
+  }
+
+  await photos.put(photo.r2Key, jpeg.bytes, PHOTO_CONTENT_TYPE);
+  const now = clock.now();
+  await repo.markPhotoUploaded(userId, photoId, now);
+  return json(
+    photoView({ ...photo, uploadedAt: photo.uploadedAt ?? now }),
+    created ? 201 : 200,
+  );
+}
+
+/** The cleaned JPEG, or 400 (`photo`) when the bytes are not a usable JPEG. */
+function readJpeg(bytes: Uint8Array): CleanJpeg {
+  try {
+    return cleanJpeg(bytes);
+  } catch (error) {
+    if (error instanceof NotAJpegError) throw invalid("photo");
+    throw error;
+  }
+}
+
+/**
+ * `GET /api/photos/{photoId}`: streams the photo's file from R2. 404 when the photo is not the
+ * caller's, is not uploaded yet, or its file is missing; the three look the same, so the answer
+ * never tells whether another user's photo exists.
+ */
+async function getPhoto({ params, userId, repo, photos }: Call): Promise<Response> {
+  const photoId = parseId(params[0]!, "photoId");
+  const photo = await repo.getPhoto(userId, photoId);
+  if (!photo || photo.uploadedAt === null) throw new ApiError(404, "not_found");
+  const file = await photos.get(photo.r2Key);
+  if (!file) throw new ApiError(404, "not_found");
+  return new Response(file.body, {
+    status: 200,
+    headers: {
+      "content-type": file.contentType,
+      "content-length": String(file.size),
+      "cache-control": PHOTO_CACHE_CONTROL,
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
 // --- Days ------------------------------------------------------------------------------------
 
 /** `GET /api/days/{day}`: the day's entries oldest first, each with name, gap and night flag. */
@@ -173,7 +297,8 @@ async function getDay({ params, userId, repo }: Call): Promise<Response> {
     repo.getClosedDay(userId, day),
     settingsOrDefault(repo, userId),
   ]);
-  return json(dayView(day, entries, closed, settings.dayCutoffMinutes));
+  const photosOf = await photosByEntry(repo, userId, entries);
+  return json(dayView(day, entries, photosOf, closed, settings.dayCutoffMinutes));
 }
 
 /**
@@ -188,6 +313,7 @@ async function getDayRange({ url, userId, repo }: Call): Promise<Response> {
     repo.listRange(userId, from, to),
     settingsOrDefault(repo, userId),
   ]);
+  const photosOf = await photosByEntry(repo, userId, entries);
   const byDay = new Map<DayKey, Entry[]>();
   for (const entry of entries) {
     byDay.set(entry.day, [...(byDay.get(entry.day) ?? []), entry]);
@@ -195,7 +321,7 @@ async function getDayRange({ url, userId, repo }: Call): Promise<Response> {
   const days = await Promise.all(
     [...byDay.keys()].sort().map(async (day) => {
       const closed = await repo.getClosedDay(userId, day);
-      return dayView(day, byDay.get(day)!, closed, settings.dayCutoffMinutes);
+      return dayView(day, byDay.get(day)!, photosOf, closed, settings.dayCutoffMinutes);
     }),
   );
   return json({ from, to, days });
@@ -239,6 +365,20 @@ async function putSettings({ request, userId, repo }: Call): Promise<Response> {
   return json(settingsView(settings));
 }
 
+/** Each entry's photos in position order. */
+async function photosByEntry(
+  repo: EntryRepo,
+  userId: string,
+  entries: Entry[],
+): Promise<Map<string, Photo[]>> {
+  const lists = await Promise.all(
+    entries.map(
+      async (entry) => [entry.id, await repo.listPhotos(userId, entry.id)] as const,
+    ),
+  );
+  return new Map(lists);
+}
+
 async function settingsOrDefault(
   repo: EntryRepo,
   userId: string,
@@ -248,11 +388,29 @@ async function settingsOrDefault(
   );
 }
 
-// --- Views: what the phone receives (never `userId`) -----------------------------------------
+// --- Views: what the phone receives (never `userId` or a storage key) ------------------------
 
 function entryView(entry: Entry) {
   const { id, startedAt, tz, day, note, createdAt } = entry;
   return { id, startedAt, tz, day, note, createdAt };
+}
+
+/**
+ * A photo as the phone sees it. `url` is where to load it from, and null until the file is
+ * uploaded (the screens show a placeholder until then, ADR 0009).
+ */
+function photoView(photo: Photo) {
+  const { id, entryId, takenAt, position, width, height, uploadedAt } = photo;
+  return {
+    id,
+    entryId,
+    takenAt,
+    position,
+    width,
+    height,
+    uploadedAt,
+    url: uploadedAt === null ? null : `/api/photos/${id}`,
+  };
 }
 
 function closedView(closed: ClosedDay) {
@@ -268,6 +426,7 @@ function settingsView(settings: Settings) {
 function dayView(
   day: DayKey,
   entries: Entry[],
+  photosOf: Map<string, Photo[]>,
   closed: ClosedDay | null,
   cutoffMinutes: number,
 ) {
@@ -279,6 +438,7 @@ function dayView(
       name: item.name,
       gapMs: item.gapMs,
       duringTheNight: item.duringTheNight,
+      photos: (photosOf.get(item.entry.id) ?? []).map(photoView),
     })),
   };
 }

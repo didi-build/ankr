@@ -91,20 +91,20 @@ Principles:
 
 JSON routes under `/api`. Every route except health and sign-in needs the session cookie. The two `PUT` routes are the ones the offline queue uses ([ADR 0010](../decisions/0010-offline-first-with-phone-made-ids.md)).
 
-| Method and path                                                  | Does                                                                      | Touches    |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- |
-| `GET /api/health`                                                | Template health check, unchanged                                          | —          |
-| `GET /api/auth/google/start`, `GET /api/auth/google/callback`    | First sign-in with Google; checks `ALLOWED_EMAIL`, creates user + session | Google, D1 |
-| `POST /api/auth/passkey/register/options`, `.../register/verify` | Adds a passkey after Google sign-in                                       | D1         |
-| `POST /api/auth/passkey/login/options`, `.../login/verify`       | Daily sign-in with the passkey                                            | D1         |
-| `GET /api/auth/session`, `POST /api/auth/sign-out`               | Whether the phone is signed in and has a passkey; sign out                | D1         |
-| `PUT /api/entries/{id}`                                          | Create an entry; the same id twice is one entry                           | D1         |
-| `PUT /api/entries/{id}/photos/{photoId}`                         | Upload one resized photo; writes R2, sets `uploaded_at` (idempotent)      | R2, D1     |
-| `GET /api/days/{day}`                                            | One day's entries with photo links, names and gaps                        | D1         |
-| `GET /api/days?from=&to=`                                        | Range summary for Days (Photos and Trends)                                | D1         |
-| `POST /api/days/{day}/close`                                     | Going to bed                                                              | D1         |
-| `GET /api/photos/{photoId}`                                      | Streams a photo from R2 after an auth check, long private caching         | R2         |
-| `GET`, `PUT /api/settings`                                       | Time zone and cutoff                                                      | D1         |
+| Method and path                                                  | Does                                                                                                                                                                 | Touches    |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `GET /api/health`                                                | Template health check, unchanged                                                                                                                                     | —          |
+| `GET /api/auth/google/start`, `GET /api/auth/google/callback`    | First sign-in with Google; checks `ALLOWED_EMAIL`, creates user + session                                                                                            | Google, D1 |
+| `POST /api/auth/passkey/register/options`, `.../register/verify` | Adds a passkey after Google sign-in                                                                                                                                  | D1         |
+| `POST /api/auth/passkey/login/options`, `.../login/verify`       | Daily sign-in with the passkey                                                                                                                                       | D1         |
+| `GET /api/auth/session`, `POST /api/auth/sign-out`               | Whether the phone is signed in and has a passkey; sign out                                                                                                           | D1         |
+| `PUT /api/entries/{id}`                                          | Create an entry; the same id twice is one entry                                                                                                                      | D1         |
+| `PUT /api/entries/{id}/photos/{photoId}`                         | Upload one resized photo (JPEG body, `?takenAt=`); idempotent. Strips metadata again, reads the size from the file, writes the row, then R2, then sets `uploaded_at` | R2, D1     |
+| `GET /api/days/{day}`                                            | One day's entries with photo links, names and gaps                                                                                                                   | D1         |
+| `GET /api/days?from=&to=`                                        | Range summary for Days (Photos and Trends)                                                                                                                           | D1         |
+| `POST /api/days/{day}/close`                                     | Going to bed                                                                                                                                                         | D1         |
+| `GET /api/photos/{photoId}`                                      | Streams a photo from R2 after an auth check, long private caching                                                                                                    | R2         |
+| `GET`, `PUT /api/settings`                                       | Time zone and cutoff                                                                                                                                                 | D1         |
 
 Privacy routes for Export and Delete account are added by the privacy ticket ([ADR 0016](../decisions/0016-privacy-by-design-pipeda-on-nodrift.md)).
 
@@ -283,7 +283,7 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 4. Data layer: first migration, data map entries, `EntryRepo` with D1 and memory adapters.
 5. Entry and day API without photos, behind a temporary dev-only auth guard.
 6. Sign-in: Google, then passkey; sessions; remove the dev guard (done, [ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)).
-7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone.
+7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone (`src/app/photo-prep.ts`), metadata strip shared in `src/core/jpeg.ts`, and a temporary `/photo-check/` page for the staging check (ticket 8 deletes it).
 8. Wire the screens to data.
 9. Offline queue and installable app (service worker, manifest with the Log food shortcut, caching).
 10. Privacy (PIPEDA), built on nodrift.
