@@ -48,6 +48,15 @@ describe("AnkrApi", () => {
     });
   });
 
+  it("signs out with a POST to the sign-out route", async () => {
+    const { api, calls } = fake(ok({ signedIn: false }));
+    await api.signOut();
+    expect(calls[0]).toMatchObject({
+      path: "/api/auth/sign-out",
+      init: { method: "POST" },
+    });
+  });
+
   it("turns a 401 into SignedOutError and any other failure into ApiFailure", async () => {
     await expect(
       fake(() => new Response(null, { status: 401 })).api.settings(),

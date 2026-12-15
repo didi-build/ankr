@@ -41,6 +41,11 @@ export type SettingsScreenProps = {
   onDeleteStart?: () => void;
   onDeleteConfirm?: () => void;
   onDeleteCancel?: () => void;
+  /** Sign out of this phone. True while the server is ending the session. */
+  signingOut?: boolean;
+  /** Why the last sign out didn't go through, in plain words. */
+  signOutNotice?: string;
+  onSignOut?: () => void;
 };
 
 export type DeleteStep = "idle" | "confirm" | "deleting";
@@ -146,6 +151,20 @@ export function SettingsScreen(p: SettingsScreenProps) {
                 </Button>
               </div>
             </div>
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title="This phone"
+          footnote="Your entries stay. Sign back in with your fingerprint or Google."
+        >
+          <SettingsLinkRow
+            label={p.signingOut ? "Signing out…" : "Sign out"}
+            onClick={p.signingOut ? undefined : p.onSignOut}
+          />
+          {p.signOutNotice && (
+            <p className="r-settings-signout-notice" role="alert">
+              {p.signOutNotice}
+            </p>
           )}
         </SettingsSection>
       </main>
