@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Ankr prototype</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #e2e2de;
+      }
+      #frame {
+        position: fixed;
+        inset: 0;
+        transform: translateZ(0);
+        overflow: hidden;
+        background: #f4f4f2;
+      }
+      #root {
+        position: absolute;
+        inset: 0;
+      }
+      @media (min-width: 560px) and (min-height: 700px) {
+        #frame {
+          inset: auto;
+          left: 50%;
+          top: 50%;
+          width: 390px;
+          height: 844px;
+          margin: -422px 0 0 -195px;
+          border-radius: 44px;
+          box-shadow:
+            0 0 0 10px #0d0d0d,
+            0 30px 80px -20px rgba(0, 0, 0, 0.45);
+        }
+        @media (max-height: 880px) {
+          #frame {
+            transform: translateZ(0) scale(0.9);
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="frame"><div id="root"></div></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
