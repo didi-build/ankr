@@ -13,3 +13,9 @@ createRoot(document.getElementById("root")!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// The service worker (./sw.ts): opens the app offline, and lets Chrome offer to install it.
+// Production builds only, so the dev server never serves stale files.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js");
+}

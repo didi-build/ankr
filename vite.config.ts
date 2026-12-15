@@ -40,6 +40,13 @@ export default defineConfig({
       input: {
         index: resolve(root, "index.html"),
         gallery: resolve(root, "gallery/index.html"),
+        // The service worker (src/app/sw.ts) must sit at the site's root, under a fixed name, to
+        // control every page; it is never long-cached, so a new version is picked up.
+        sw: resolve(root, "src/app/sw.ts"),
+      },
+      output: {
+        entryFileNames: (chunk) =>
+          chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js",
       },
     },
   },
