@@ -91,16 +91,13 @@ function Review({ review, h }: { review: AddReview; h: AddScreenHandlers }) {
         onAddPhoto={h.onAddPhoto}
       />
       {joined ? (
-        <label className="r-add-note-label r-swap">
+        <div className="r-add-note-label r-swap">
           <span className="r-tn">Note on this {meal}</span>
-          {/* The joined entry's note: entries are not edited in v1, so it shows as it is. */}
-          <textarea
-            className="r-add-note"
-            placeholder="No note"
-            value={review.note}
-            readOnly
-          />
-        </label>
+          {/* The joined entry's note: entries are not edited in v1, so it shows as plain text. */}
+          <p className={`r-add-note${review.note ? "" : " r-add-note--empty"}`}>
+            {review.note || "No note"}
+          </p>
+        </div>
       ) : (
         <textarea
           className="r-add-note r-swap"

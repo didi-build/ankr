@@ -96,9 +96,11 @@ html.gallery-shot-mode body {
   background: #fff;
 }
 
-html.gallery-shot-mode *,
-html.gallery-shot-mode *::before,
-html.gallery-shot-mode *::after {
+/* `:root` lifts the selector above a component's own reduced-motion rules (for example Rhythm's
+   crossfade on `.r-screen .r-swap`), so nothing is caught mid-fade. */
+html.gallery-shot-mode:root *,
+html.gallery-shot-mode:root *::before,
+html.gallery-shot-mode:root *::after {
   animation: none !important;
   transition: none !important;
   caret-color: transparent !important;

@@ -62,6 +62,13 @@
   color: var(--r-ink);
   outline-color: var(--r-accent-text);
 }
+.r-add-note--empty {
+  color: var(--r-ink-muted);
+}
+p.r-add-note {
+  margin: 0;
+  overflow: hidden;
+}
 .r-add-done {
   flex: 1;
   display: flex;
