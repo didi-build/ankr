@@ -12,6 +12,16 @@
     />
     <meta name="theme-color" content="#F4F4F2" />
     <meta name="color-scheme" content="light" />
+    <!--
+      Installing on the phone (public/manifest.webmanifest): the home-screen icon opens Today at /,
+      and a long-press on it offers Log food, which opens Add at /add. The icons are drawn by
+      scripts/make-app-icons.ts.
+    -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ankr" />
     <title>Ankr</title>
     <!--
       The app (src/app/main.tsx): Today at /, Add at /add, Days, Settings and Sign-in. Cloudflare

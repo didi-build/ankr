@@ -69,15 +69,16 @@ flowchart LR
   worker -->|wires up| adapters
 ```
 
-| Layer          | Path                                         | Holds                                                                                                                                                     |
-| -------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules          | `src/core/`                                  | Pure TypeScript: which day a log belongs to, entry names, gaps, next window, whether a new photo joins the last entry                                     |
-| Ports          | `src/core/ports.ts`                          | Interfaces: `EntryRepo`, `PhotoStore`, `Clock`, `IdSource`                                                                                                |
-| Adapters       | `src/adapters/`                              | `d1/` (EntryRepo on D1), `r2/` (PhotoStore on the `BUCKET` binding), `memory/` (in-memory fakes for tests and local runs)                                 |
-| Backend        | `src/worker/`                                | Routes, auth middleware, request validation; wires adapters to the env bindings                                                                           |
-| App            | `src/app/`                                   | The Rhythm screens wired to data: Today, Add, Days, Settings, Sign-in, Offline; router; offline queue client                                              |
-| Service worker | `src/app/sw.ts`                              | Precaches the app shell, holds the upload queue, retries with Background Sync                                                                             |
-| Design         | `components/`, `screens/`, `design/BRIEF.md` | The Rhythm prototype ported as the already-picked design; screens pixel-locked by Foreman ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)) |
+| Layer          | Path                                           | Holds                                                                                                                                                     |
+| -------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules          | `src/core/`                                    | Pure TypeScript: which day a log belongs to, entry names, gaps, next window, whether a new photo joins the last entry                                     |
+| Ports          | `src/core/ports.ts`                            | Interfaces: `EntryRepo`, `PhotoStore`, `Clock`, `IdSource`                                                                                                |
+| Adapters       | `src/adapters/`                                | `d1/` (EntryRepo on D1), `r2/` (PhotoStore on the `BUCKET` binding), `memory/` (in-memory fakes for tests and local runs)                                 |
+| Backend        | `src/worker/`                                  | Routes, auth middleware, request validation; wires adapters to the env bindings                                                                           |
+| App            | `src/app/`                                     | The Rhythm screens wired to data: Today, Add, Days, Settings, Sign-in, Offline; router; offline queue client                                              |
+| Service worker | `src/app/sw.ts`                                | Precaches the app shell, holds the upload queue, retries with Background Sync                                                                             |
+| Install        | `public/manifest.webmanifest`, `public/icons/` | Installed app: opens on Today, long-press Log food shortcut opens Add ([install runbook](../runbooks/install-on-phone.md))                                |
+| Design         | `components/`, `screens/`, `design/BRIEF.md`   | The Rhythm prototype ported as the already-picked design; screens pixel-locked by Foreman ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)) |
 
 Principles:
 
@@ -285,13 +286,13 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 6. Sign-in: Google, then passkey; sessions; remove the dev guard (done, [ADR 0018](../decisions/0018-simplewebauthn-and-signed-flow-cookies.md)).
 7. Photos: `PhotoStore` on `BUCKET`, upload and serve routes, resize on the phone (`src/app/photo-prep.ts`), metadata strip shared in `src/core/jpeg.ts`, and a temporary `/photo-check/` page for the staging check (deleted in ticket 8).
 8. Wire the screens to data: one React app at `/` (`src/app/App.tsx`, pages in `src/app/pages`, view models in `src/app/view`) replaces the temporary `/signin/` and `/photo-check/` pages.
-9. Offline queue and installable app (service worker, manifest with the Log food shortcut, caching).
+9. Offline queue and installable app (service worker, manifest with the Log food shortcut, caching). The install part ships first, on its own: manifest, icons and the Log food shortcut ([install runbook](../runbooks/install-on-phone.md)).
 10. Privacy (PIPEDA), built on nodrift.
 11. Hardening: auto-close at midnight, empty and error states, accessibility, README.
 
 ## Open questions
 
-- **Home-screen widget (before ticket 9):** an Android web app gets a long-press Log food shortcut, not a true widget. A real widget needs a small native wrapper. Is the shortcut enough for v1?
+- **Home-screen widget:** an Android web app gets a long-press Log food shortcut, not a true widget. A real widget needs a small native wrapper. v1 ships the shortcut unless Didi decides otherwise (Linear DIDI-1324).
 - **Single-option design item (before ticket 2):** confirm Foreman accepts a design item that ports an already-picked design with no second option ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)).
 - **Naming windows:** a first guess; tune once real days are logged.
 
