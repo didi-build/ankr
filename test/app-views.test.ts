@@ -12,7 +12,7 @@ import type { Clock } from "../src/core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
 import { cameraProblem } from "../src/app/camera.ts";
-import { showsNav, transitionFor } from "../src/app/transitions.ts";
+import { showsNav, swipeTarget, transitionFor } from "../src/app/transitions.ts";
 import {
   buildSheet,
   buildStrips,
@@ -268,7 +268,8 @@ describe("Days", () => {
 describe("transitionFor", () => {
   it("slides tabs toward their side, pushes and pops Settings, opens the rest", () => {
     expect(transitionFor("/", "/days")).toBe("tab-r");
-    expect(transitionFor("/days", "/add")).toBe("tab-l");
+    expect(transitionFor("/days", "/add")).toBe("tab-r");
+    expect(transitionFor("/add", "/")).toBe("tab-l");
     expect(transitionFor("/", "/settings")).toBe("push");
     expect(transitionFor("/settings", "/")).toBe("pop");
     expect(transitionFor("/signin/", "/")).toBe("open");
@@ -282,6 +283,17 @@ describe("transitionFor", () => {
     ]);
     expect(showsNav("/settings", false)).toBe(false);
     expect(showsNav("/", true)).toBe(false);
+  });
+});
+
+describe("swipeTarget", () => {
+  it("swipes between Today and Days only; Add stays a button", () => {
+    expect(swipeTarget("/", "left")).toBe("/days");
+    expect(swipeTarget("/days", "right")).toBe("/");
+    expect(swipeTarget("/", "right")).toBeNull();
+    expect(swipeTarget("/days", "left")).toBeNull();
+    expect(swipeTarget("/add", "right")).toBeNull();
+    expect(swipeTarget("/settings", "right")).toBeNull();
   });
 });
 

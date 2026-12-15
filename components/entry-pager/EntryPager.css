@@ -10,15 +10,14 @@
   font-family: var(--r-font);
   color: var(--r-ink);
 }
-/* The pager's content fades in as it grows from the card, and out as it shrinks back. */
+/* The pager's content fades in as it grows from the card; on close the whole sheet slides down. */
 .r-pager-body {
   height: 100%;
   display: flex;
   flex-direction: column;
   transition: opacity 260ms var(--r-ease-out);
 }
-.r-pager.is-card .r-pager-body,
-.r-pager.is-closing .r-pager-body {
+.r-pager.is-card .r-pager-body {
   opacity: 0;
   transition-duration: 120ms;
 }

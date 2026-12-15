@@ -31,6 +31,7 @@ import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
 import { tabPath } from "./pages/tabs.ts";
+import { usePageSwipe } from "./swipe.ts";
 import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
 import "./app.css";
 
@@ -119,6 +120,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
     () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES }),
     [api, tz, cutoff],
   );
+  const swipe = usePageSwipe(current.pathname, !overlay, (path) => navigate(path));
   if (cutoff === null) return <div className="r-screen" />;
   const tab = TAB_OF[current.pathname];
   return (
@@ -136,7 +138,12 @@ function SignedIn({ api }: { api: AnkrApi }) {
               <Pages location={previous} />
             </div>
           )}
-          <div key={current.key} className={anim ? `app-scr in-${anim}` : "app-scr"}>
+          <div
+            key={current.key}
+            className={anim ? `app-scr in-${anim}` : "app-scr"}
+            style={swipe.style}
+            {...swipe.handlers}
+          >
             <Pages location={current} />
           </div>
           <div

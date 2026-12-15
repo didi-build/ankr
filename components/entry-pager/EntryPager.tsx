@@ -28,14 +28,14 @@ export type EntryPagerProps = {
   /** The entry shown first. */
   startIndex?: number;
   /**
-   * Grow from the tapped card and shrink back into the current entry's card on close. The cards
-   * are the elements with `data-entry-id` in the pager's parent (Timeline sets it). Off in the
-   * gallery's still screens.
+   * Grow from the tapped card, and slide down like a sheet on close (Didi, 2026-12-15: the
+   * shrink back into the card didn't feel right). The cards are the elements with `data-entry-id`
+   * in the pager's parent (Timeline sets it). Off in the gallery's still screens.
    */
   animate?: boolean;
   /** The page moved to another entry (the screen hides that entry's card while open). */
   onChange?: (index: number) => void;
-  /** Closing started: the screen can bring its nav back while the pager shrinks. */
+  /** Closing started: the screen can bring its nav and the card back while the pager slides away. */
   onClosing?: () => void;
   /** Closing finished: unmount the pager. */
   onClose?: () => void;
@@ -53,9 +53,9 @@ function clipFor(card: Rect | null, box: Rect, radius: number): string {
   return `inset(${top}px ${right}px ${bottom}px ${left}px round 14px)`;
 }
 
-/** Close timings (Rhythm prototype, Today.dc.html): grow 420 ms, shrink 280 ms. */
+/** Grow from the card (Rhythm prototype, Today.dc.html), then close as a sheet (rhythm.css sheet curve). */
 const GROW_MS = 420;
-const SHRINK_MS = 280;
+const CLOSE_MS = 320;
 /** A downward drag past this, or a flick, closes; shorter drags spring back. */
 const CLOSE_DRAG_PX = 110;
 const CLOSE_FLICK_PX_PER_MS = 0.5;
@@ -172,7 +172,7 @@ export function EntryPager({
       return;
     }
     setPhase("closing");
-    closeTimer.current = setTimeout(() => onClose?.(), SHRINK_MS + 20);
+    closeTimer.current = setTimeout(() => onClose?.(), CLOSE_MS + 20);
   };
 
   const go = (delta: number) => {
@@ -227,23 +227,27 @@ export function EntryPager({
   };
 
   const clip =
-    phase === "open"
-      ? clipFor(null, box(), drag.y > 0 ? 28 : 0)
-      : clipFor(cardRect(current), box(), 0);
+    phase === "card"
+      ? clipFor(cardRect(current), box(), 0)
+      : clipFor(null, box(), drag.y > 0 || phase === "closing" ? 28 : 0);
+  const transform =
+    phase === "closing" ? "translateY(100%)" : `translateY(${drag.y}px)`;
   const style = animate
     ? {
         clipPath: clip,
         WebkitClipPath: clip,
-        transform: `translateY(${drag.y}px)`,
+        transform,
         // No transition while placed on the card: measuring it resolves styles, which would
         // otherwise animate from full screen to the card before growing.
         transition:
           phase === "card"
             ? "none"
             : [
-                `clip-path ${phase === "open" ? GROW_MS : SHRINK_MS}ms var(--r-ease-move)`,
-                `-webkit-clip-path ${phase === "open" ? GROW_MS : SHRINK_MS}ms var(--r-ease-move)`,
-                `transform ${drag.live ? 0 : 320}ms var(--r-ease-out)`,
+                `clip-path ${GROW_MS}ms var(--r-ease-move)`,
+                `-webkit-clip-path ${GROW_MS}ms var(--r-ease-move)`,
+                phase === "closing"
+                  ? `transform ${CLOSE_MS}ms var(--r-ease-sheet)`
+                  : `transform ${drag.live ? 0 : 320}ms var(--r-ease-out)`,
               ].join(", "),
       }
     : undefined;
