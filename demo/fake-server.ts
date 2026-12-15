@@ -18,9 +18,24 @@ const PALETTES = [
   ["#EADFD3", "#9C6B4E", "#C8D39A"],
 ];
 
-async function fakePhoto(seed: number): Promise<Uint8Array> {
-  const c = new OffscreenCanvas(480, 480);
+/** Each look is drawn once and its bytes reused, so the sample week costs four encodes, not ~30. */
+const drawn = new Map<number, Promise<Uint8Array>>();
+function fakePhoto(seed: number): Promise<Uint8Array> {
+  const look = seed % LOOKS;
+  let made = drawn.get(look);
+  if (!made) {
+    made = drawPhoto(look);
+    drawn.set(look, made);
+  }
+  return made;
+}
+
+const LOOKS = 6;
+
+async function drawPhoto(seed: number): Promise<Uint8Array> {
+  const c = new OffscreenCanvas(320, 320);
   const g = c.getContext("2d")!;
+  g.scale(320 / 480, 320 / 480); // drawn in 480 units, stored small: thumbnails never need more
   const [bg, a, b] = PALETTES[seed % PALETTES.length]!;
   g.fillStyle = bg!;
   g.fillRect(0, 0, 480, 480);
