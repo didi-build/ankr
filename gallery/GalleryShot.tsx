@@ -3,7 +3,31 @@ import { galleryEntries } from "./registry.js";
 import { galleryScreens } from "./screens.js";
 import { SHOT_ATTRIBUTES, SHOT_MODE_CLASS } from "./shot-mode.js";
 
-/** Turns the render mode on for the page, and says when its fonts have loaded. */
+/**
+ * Stops every scroll container on the page from being user-scrollable, keeping where it is
+ * scrolled to. Chromium draws a user-scrollable box (`overflow: auto` or `scroll`) on a layer of
+ * its own, and rounded-corner edges on that layer come out one or two shades apart from one render
+ * to the next, which failed CI's render-determinism check at random (a different screen each run:
+ * Settings, the open entry, the Days sheet). `overflow: hidden` clips the same box at the same
+ * scroll position, and screenshots hide scrollbars anyway, so the picture is the same, drawn
+ * without that layer. Render mode only: the app itself still scrolls.
+ */
+function pinScrollers(root: HTMLElement): void {
+  const scrolls = (value: string) => value === "auto" || value === "scroll";
+  for (const el of root.querySelectorAll<HTMLElement>("*")) {
+    const style = getComputedStyle(el);
+    if (!scrolls(style.overflowX) && !scrolls(style.overflowY)) continue;
+    const { scrollLeft, scrollTop } = el;
+    el.style.setProperty("overflow", "hidden", "important");
+    el.scrollLeft = scrollLeft;
+    el.scrollTop = scrollTop;
+  }
+}
+
+/**
+ * Turns the render mode on for the page, and says when its fonts have loaded and its scroll
+ * containers are pinned (`pinScrollers`).
+ */
 function useShotMode(): boolean {
   const [ready, setReady] = useState(false);
 
@@ -11,7 +35,13 @@ function useShotMode(): boolean {
     let live = true;
     document.documentElement.classList.add(SHOT_MODE_CLASS);
     void document.fonts.ready.then(() => {
-      if (live) setReady(true);
+      // One frame later, so the components' own effects (such as the pager scrolling to the open
+      // entry) have run before the scroll positions are kept.
+      requestAnimationFrame(() => {
+        if (!live) return;
+        pinScrollers(document.body);
+        setReady(true);
+      });
     });
     return () => {
       live = false;
