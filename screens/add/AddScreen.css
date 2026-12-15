@@ -173,11 +173,6 @@ p.r-add-note {
   color: var(--r-ink-muted);
   animation-delay: 60ms;
 }
-.r-add-done-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
 @media (prefers-reduced-motion: reduce) {
   .r-add-check .r-check-path {
     stroke-dashoffset: 0;

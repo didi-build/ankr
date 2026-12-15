@@ -1,7 +1,6 @@
 import "../../components/rhythm-base/rhythm.css";
 import "../app-frame.css";
 import "./AddScreen.css";
-import { Button } from "../../components/button/Button.js";
 import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
 import { OrbitButton } from "../../components/orbit-button/OrbitButton.js";
 import {
@@ -73,8 +72,8 @@ export type AddScreenHandlers = {
   /** "No photo" on the viewfinder. */
   onNoPhoto?: () => void;
   onSave?: () => void;
+  /** A tap on the "saved" screen: go to the day now instead of waiting for it to close itself. */
   onSeeDay?: () => void;
-  onAddAnother?: () => void;
   onNav?: (tab: Tab) => void;
   /**
    * Draws the screen's own bottom nav (default). The app passes false and draws one shared nav,
@@ -203,20 +202,14 @@ export function AddScreen(props: AddScreenProps & AddScreenHandlers) {
       )}
       {props.step === "review" && <Review review={props.review} h={props} />}
       {props.step === "saved" && (
-        <div className="r-add-done r-swap">
+        // Shown for a moment, then the app moves on to Today by itself (no buttons).
+        // A tap anywhere skips the wait.
+        <div className="r-add-done r-swap" role="status" onClick={props.onSeeDay}>
           <span className="r-add-check">
             <CheckIcon size={34} stroke="#042F2B" />
           </span>
           <h1 className="r-headline r-rise">{props.title}</h1>
           <p className="r-add-done-next r-tn r-rise">{props.next}</p>
-          <div className="r-add-done-actions">
-            <Button size="lg" onClick={props.onSeeDay}>
-              See your day
-            </Button>
-            <Button size="lg" variant="outline" onClick={props.onAddAnother}>
-              Add another
-            </Button>
-          </div>
         </div>
       )}
       {props.toast !== undefined && (

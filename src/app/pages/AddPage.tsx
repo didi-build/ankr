@@ -61,6 +61,9 @@ function cameraNote(state: CameraState): string | undefined {
   return undefined;
 }
 
+/** How long the "saved" screen stays before the app goes back to Today. */
+const SAVED_SCREEN_MS = 2500;
+
 export function AddPage() {
   const { api, tz, cutoffMinutes } = useApp();
   const clock = useMinuteClock();
@@ -88,6 +91,13 @@ export function AddPage() {
   const showCamera = !saved && ((shots.length === 0 && !noPhoto) || capturing !== null);
   const camera = useCamera(showCamera);
   const guard = useSignedOutGuard(() => setToast(SAVE_FAILED));
+
+  // The "saved" screen is a moment, not a stop: it returns to Today by itself.
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => navigate("/"), SAVED_SCREEN_MS);
+    return () => clearTimeout(timer);
+  }, [saved, navigate]);
 
   // Free the previews when leaving the page.
   const shotsRef = useRef(shots);
@@ -229,19 +239,6 @@ export function AddPage() {
     }
   };
 
-  const reset = () => {
-    shots.forEach((s) => URL.revokeObjectURL(s.preview));
-    setShots([]);
-    setJoinChoice(true);
-    setNoPhoto(false);
-    setChosenAt(null);
-    setNote("");
-    setSaved(undefined);
-    setToast(undefined);
-    setCapturing(null);
-    entryId.current = crypto.randomUUID();
-  };
-
   let screen: AddScreenProps;
   if (saved) {
     screen = { step: "saved", ...saved };
@@ -301,7 +298,6 @@ export function AddPage() {
         }}
         onSave={() => void save()}
         onSeeDay={() => navigate("/")}
-        onAddAnother={reset}
         onNav={(tab) => navigate(tabPath(tab))}
       />
       <input
