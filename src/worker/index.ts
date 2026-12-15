@@ -12,6 +12,7 @@
 //   Outside `/api` there is no site to fall back to: Foreman binds only `DB` and `BUCKET` on staging, no
 //   `ASSETS`, and such a request is not a page load (a script's fetch of a missing file, say).
 //
+// - `GET /api/privacy/contact` answers the privacy contact address, signed in or not (./privacy.ts).
 // - Paths under `/api/auth/` are sign-in (./auth-routes.ts, ADR 0012 and ADR 0018): Google once,
 //   then passkeys, on hashed session cookies (./session.ts).
 // - `/api/account` and `/api/account/export` are Delete account and Export (./account.ts,
@@ -35,7 +36,8 @@ import { createAccountRoutes } from "./account.ts";
 import { createApi } from "./api.ts";
 import { createAuthRoutes, type AuthSecrets } from "./auth-routes.ts";
 import { withCookies } from "./cookies.ts";
-import { json } from "./http.ts";
+import { ApiError, json } from "./http.ts";
+import { PRIVACY_CONTACT_PATH, privacyContact } from "./privacy.ts";
 import { SESSION_COOKIE, SessionAuthenticator } from "./session.ts";
 
 /**
@@ -57,6 +59,8 @@ export interface Env extends AuthSecrets {
   // Secrets, from `AuthSecrets` (./auth-routes.ts), listed in ./required-secrets.json:
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, ALLOWED_EMAIL. Locally they come from
   // `.dev.vars` (git-ignored). Sign-in answers 503 until all four are set.
+  /** Where to write with privacy questions (./privacy.ts); shown on the landing page. */
+  PRIVACY_CONTACT?: string;
 }
 
 /** The health answer Foreman's staging check requires. */
@@ -73,6 +77,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
     }
     return json({ status: "ok" }, 200);
+  }
+  if (pathname === PRIVACY_CONTACT_PATH) {
+    try {
+      return privacyContact(request, env.PRIVACY_CONTACT);
+    } catch (error) {
+      if (error instanceof ApiError) return error.toResponse();
+      throw error;
+    }
   }
   if (pathname.startsWith("/api/")) {
     const store = new D1AuthStore(env.DB);

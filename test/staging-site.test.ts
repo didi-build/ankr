@@ -286,7 +286,7 @@ describe("the manifest's rules (unit: Foreman's O-159)", () => {
 });
 
 describe("the template's own configuration (unit: what CI copies into the manifest)", () => {
-  it("has a date and flags Foreman allows, and the sign-in secrets as its required secrets", () => {
+  it("has a date and flags Foreman allows, and the sign-in secrets plus the privacy contact as its required secrets", () => {
     const compatibility = readCompatibility(readFileSync("wrangler.jsonc", "utf8"));
     expect(compatibility.compatibilityFlags).toEqual([]);
     expect(compatibility.compatibilityDate >= "2025-04-01").toBe(true);
@@ -297,6 +297,7 @@ describe("the template's own configuration (unit: what CI copies into the manife
       "GOOGLE_CLIENT_SECRET",
       "SESSION_SECRET",
       "ALLOWED_EMAIL",
+      "PRIVACY_CONTACT",
     ]);
   });
 });

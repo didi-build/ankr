@@ -152,3 +152,27 @@ describe("the Worker's configuration (unit: repo guard, ADR 0007)", () => {
     }
   });
 });
+
+// Seam: unit, the public privacy contact route (src/worker/privacy.ts) through the Worker's handler.
+describe("GET /api/privacy/contact", () => {
+  const contact = (value: string | undefined, method = "GET") =>
+    worker.fetch(
+      new Request("https://ankr.didi.build/api/privacy/contact", { method }),
+      { ...env, PRIVACY_CONTACT: value },
+    );
+
+  it("answers the address from the PRIVACY_CONTACT secret, with no session or database", async () => {
+    const answer = await contact(" hello@example.test ");
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ email: "hello@example.test" });
+  });
+
+  it("answers null when the secret is unset or not an address", async () => {
+    expect(await (await contact(undefined)).json()).toEqual({ email: null });
+    expect(await (await contact("not an email")).json()).toEqual({ email: null });
+  });
+
+  it("answers 405 for another method", async () => {
+    expect((await contact("hello@example.test", "POST")).status).toBe(405);
+  });
+});
