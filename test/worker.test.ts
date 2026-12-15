@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseWranglerJsonc } from "../scripts/lib/parse-wrangler-jsonc.mjs";
 import type { D1Database } from "../src/adapters/d1/d1.ts";
+import type { R2Bucket } from "../src/adapters/r2/r2.ts";
 import worker from "../src/worker/index.js";
 
 /** A DB binding that fails if touched: health and 404s must not need the database. */
@@ -17,7 +18,13 @@ const untouchedDb: D1Database = {
   },
   batch: () => Promise.reject(new Error("the database was used")),
 };
-const env = { DB: untouchedDb };
+/** A BUCKET binding that fails if touched: no photo is read or written without a session. */
+const untouchedBucket: R2Bucket = {
+  put: () => Promise.reject(new Error("the bucket was used")),
+  get: () => Promise.reject(new Error("the bucket was used")),
+  delete: () => Promise.reject(new Error("the bucket was used")),
+};
+const env = { DB: untouchedDb, BUCKET: untouchedBucket };
 const call = (path: string, method = "GET") =>
   worker.fetch(new Request(`https://my-app.didi.build${path}`, { method }), env);
 
@@ -62,11 +69,14 @@ describe("the Worker (unit: its fetch handler)", () => {
     }
   });
 
-  it("answers the data routes with 401 without a session cookie, before touching the database", async () => {
+  it("answers the data routes with 401 without a session cookie, before touching the database or bucket", async () => {
+    const id = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
     for (const [path, method] of [
       ["/api/days/2026-12-14", "GET"],
       ["/api/settings", "GET"],
-      ["/api/entries/1b4e28ba-2fa1-41d2-883f-0016d3cca427", "PUT"],
+      [`/api/entries/${id}`, "PUT"],
+      [`/api/entries/${id}/photos/${id}`, "PUT"],
+      [`/api/photos/${id}`, "GET"],
     ] as const) {
       for (const host of ["ankr.didi.build", "localhost:8787"]) {
         const answer = await worker.fetch(
@@ -101,6 +111,7 @@ describe("the Worker's configuration (unit: repo guard, ADR 0007)", () => {
     main: string;
     assets: Record<string, unknown>;
     d1_databases: Record<string, string>[];
+    r2_buckets: Record<string, string>[];
   };
 
   it("runs src/worker/index.ts for /api only, beside the site's assets", () => {
@@ -122,6 +133,12 @@ describe("the Worker's configuration (unit: repo guard, ADR 0007)", () => {
       },
     ]);
     expect(existsSync("migrations")).toBe(true);
+  });
+
+  it("binds one private R2 bucket, BUCKET, for photos (ADR 0009)", () => {
+    expect(config.r2_buckets).toEqual([
+      { binding: "BUCKET", bucket_name: `${config.name}-staging` },
+    ]);
   });
 
   it("has no hosted preview: no preview Worker config and no preview workflow (D-446)", () => {

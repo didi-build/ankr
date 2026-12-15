@@ -3,8 +3,8 @@
 // runs. src/core itself never imports an adapter, a browser API or a Workers API (ADR 0011).
 //
 // `EntryRepo` is implemented by src/adapters/d1 and src/adapters/memory, which pass the same
-// contract tests (test/entry-repo-contract.ts). The photos ticket may still refine `PhotoStore`
-// when it adds the R2 adapter; the day rules depend only on `Clock`.
+// contract tests (test/entry-repo-contract.ts); `PhotoStore` by src/adapters/r2 and
+// src/adapters/memory (test/photo-store-contract.ts). The day rules depend only on `Clock`.
 
 import type { DayKey } from "./local-time.ts";
 import type {
@@ -133,10 +133,26 @@ export function assertOwnedBy(userId: string, record: { userId: string }): void 
   if (record.userId !== userId) throw new UserMismatchError();
 }
 
-/** Photo bytes (R2 `BUCKET` in the Worker; ADR 0009). Keys come from `photoKey`. */
+/** A stored photo file, as `PhotoStore.get` answers it: a stream, so the Worker never buffers it. */
+export interface StoredPhoto {
+  body: ReadableStream<Uint8Array>;
+  /** Bytes. */
+  size: number;
+  contentType: string;
+}
+
+/**
+ * Photo files (R2 `BUCKET` in the Worker, ADR 0009; src/adapters/r2 and src/adapters/memory pass
+ * the same contract, test/photo-store-contract.ts). Keys come from `photoKey`, so every key sits
+ * under its user's prefix (ADR 0013). The store knows nothing about users: the Worker checks
+ * ownership in `EntryRepo` before it reads or writes a key.
+ */
 export interface PhotoStore {
+  /** Stores the file, replacing any file at `key`. */
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
-  get(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
+  /** The file at `key`, or null when there is none. */
+  get(key: string): Promise<StoredPhoto | null>;
+  /** Removes the file at `key`; a missing key is not an error. */
   delete(key: string): Promise<void>;
 }
 

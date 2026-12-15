@@ -9,13 +9,14 @@
 //   reads it after each deploy of a build with a Worker, and Foreman's placeholder Worker answers
 //   the same before the first build (its O-159 and O-160). Another method answers a JSON 405.
 // - Every other path answers a JSON 404, `{"error":"not_found"}`, inside `/api` and outside it.
-//   Outside `/api` there is no site to fall back to: Foreman binds only `DB` on staging, no
+//   Outside `/api` there is no site to fall back to: Foreman binds only `DB` and `BUCKET` on staging, no
 //   `ASSETS`, and such a request is not a page load (a script's fetch of a missing file, say).
 //
 // - Paths under `/api/auth/` are sign-in (./auth-routes.ts, ADR 0012 and ADR 0018): Google once,
 //   then passkeys, on hashed session cookies (./session.ts).
-// - Every other path under `/api/` goes to the data routes in ./api.ts (entries, days, settings),
-//   wired here to D1 (`DB`) and the session cookie: no session, no data (401).
+// - Every other path under `/api/` goes to the data routes in ./api.ts (entries, photos, days,
+//   settings), wired here to D1 (`DB`), R2 (`BUCKET`) and the session cookie: no session, no data
+//   (401).
 // - When a request's session was refreshed, its answer re-sends the cookie with a fresh 30 days.
 //
 // Keep `/api/health` as it is. Bindings and secrets: see `Env` below and docs/runbooks/deploy.md.
@@ -25,6 +26,8 @@
 import { D1AuthStore } from "../adapters/d1/auth-store.ts";
 import { D1EntryRepo } from "../adapters/d1/entry-repo.ts";
 import type { D1Database } from "../adapters/d1/d1.ts";
+import { R2PhotoStore } from "../adapters/r2/photo-store.ts";
+import type { R2Bucket } from "../adapters/r2/r2.ts";
 import type { Clock, IdSource } from "../core/ports.ts";
 import { createApi } from "./api.ts";
 import { createAuthRoutes, type AuthSecrets } from "./auth-routes.ts";
@@ -43,6 +46,11 @@ export interface Env extends AuthSecrets {
    * `.wrangler/` in `wrangler dev`. Its tables come from `migrations/*.sql`.
    */
   DB: D1Database;
+  /**
+   * The project's private R2 bucket for photo files (ADR 0009): `<slug>-staging` on staging, a
+   * local bucket under `.wrangler/` in `wrangler dev`. Read and written only through ./api.ts.
+   */
+  BUCKET: R2Bucket;
   // Secrets, from `AuthSecrets` (./auth-routes.ts), listed in ./required-secrets.json:
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, ALLOWED_EMAIL. Locally they come from
   // `.dev.vars` (git-ignored). Sign-in answers 503 until all four are set.
@@ -75,7 +83,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           session,
           fetch: (input, init) => fetch(input, init),
         })
-      : createApi({ repo: new D1EntryRepo(env.DB), clock: systemClock, auth: session });
+      : createApi({
+          repo: new D1EntryRepo(env.DB),
+          photos: new R2PhotoStore(env.BUCKET),
+          clock: systemClock,
+          auth: session,
+        });
     const answer = await handler(request);
     return session.refreshCookie
       ? withCookies(answer, [session.refreshCookie])
