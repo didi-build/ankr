@@ -23,9 +23,14 @@ A web app can't schedule notifications on the phone. Web push from a server only
    - `daySchedule` lists every nudge still to come today, with its time, words and buttons, plus tomorrow's 9:30 morning nudge.
    - `planNudges` tells Today when the next nudge comes.
    - The Android app never computes a nudge itself. It only rings the list it was given, so the rules exist once.
-2. **The web app hands the list over after anything that changes it.** That means after a log is saved (offline too), when the day closes, and when the app opens. It sends `{ type: "ankr.nudges", version: 1, nudges, tomorrowMorning }` to the Android app with the TWA postMessage channel (androidx.browser 1.6+ and Chrome 115+, verified against the target origin through Digital Asset Links). In a plain browser, or the PWA, there is no channel, so nothing is sent.
+2. **The web app hands the list over after anything that changes it.** That means after a log is saved (offline too), when the day closes, and when the app opens. It sends `{ type: "ankr.nudges", version: 1, nudges, tomorrowMorning }` over the TWA postMessage channel (androidx.browser 1.6+ and Chrome 115+).
+   - The Android app opens the channel. The page gets a `message` event from the origin `android-app://build.didi.ankr`, checks that origin, and posts on the port it was given.
+   - The page keeps its last list, so a port that opens after a log still gets it.
+   - `assetlinks.json` lists the `delegate_permission/common.use_as_origin` relation for the app.
+   - In a plain browser, or the PWA, no port opens, so nothing is sent.
+   - Each nudge id is stable for its day, for example `2026-12-15:window:<entry id>`. A list that is sent again changes nothing and doesn't ring twice.
 3. **The Android app rings them.**
-   - Each new list replaces every alarm it had (`AlarmManager.setExactAndAllowWhileIdle`, rescheduled after a reboot).
+   - Each new list replaces every alarm it had (`AlarmManager.setExactAndAllowWhileIdle`, with `USE_EXACT_ALARM`). Alarms are re-armed after a reboot or an app update.
    - Each nudge shows in Ankr's own high-importance channel, with one notification id, so a new nudge replaces the old one.
    - **Log food** opens `/add`. Tapping the nudge opens `/`.
    - **In 30 min** re-rings that nudge 30 minutes later without the button. The phone keeps this, so it works offline.
@@ -43,5 +48,5 @@ A web app can't schedule notifications on the phone. Web push from a server only
 
 - Nudges only ring on the Android phone with the app installed. A browser or iPhone gets none. That is fine for one Android user, and web push could be added later for other devices.
 - The list is only as fresh as the last time Ankr ran. A log made on another device reaches this phone's list the next time the app opens here.
-- If the postMessage channel isn't open when a list is ready (the app was opened from the browser, not the Android app), the list waits until the next open in the app.
+- The channel exists only while Ankr is open in the Android app. A log made in plain Chrome reaches the alarms the next time Ankr opens in the app. That is accepted for v1.
 - The full-screen alarm style and its own vibration, Didi's earlier ask, can come later in the same Android code without changing the rules.
