@@ -1,15 +1,10 @@
-// Seam: unit, the pure nudge rules (src/core/nudges.ts, ADR 0021): which nudge is due at a given
-// moment, what it says, which buttons it has, and when the next one comes. The Worker's cron job and
-// Today both call these, so the cases follow a day on the nudges canvas.
+// Seam: unit, the pure nudge rules (src/core/nudges.ts, ADR 0022): which nudge is due at a given
+// moment, what it says, which buttons it has, when the next one comes, and the list the Android app
+// rings on the phone. The cases follow a day on the nudges canvas.
 import { describe, expect, it } from "vitest";
 
 import { HOUR_MS, MINUTE_MS, zonedTimeToUtc } from "../src/core/local-time.ts";
-import {
-  planNudges,
-  snoozeNudge,
-  SNOOZE_MS,
-  type NudgeInput,
-} from "../src/core/nudges.ts";
+import { daySchedule, planNudges, type NudgeInput } from "../src/core/nudges.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 
 const tz = "America/Toronto";
@@ -29,7 +24,6 @@ const plan = (over: Partial<NudgeInput>) =>
     closed: null,
     tz,
     cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
-    snooze: null,
     now: at(8),
     ...over,
   });
@@ -45,7 +39,6 @@ describe("planNudges: the morning", () => {
       kind: "morning",
       title: "Time for breakfast",
       actions: ["log", "snooze"],
-      sendId: "morning",
     });
   });
 
@@ -113,37 +106,6 @@ describe("planNudges: after a log", () => {
   });
 });
 
-describe("planNudges: snoozing", () => {
-  const breakfast = [entry("b", 9, 30)];
-  const id = "window:b";
-
-  it("allows one snooze of 30 minutes on the nudge showing", () => {
-    const shown = plan({ entries: breakfast, now: at(12, 32) });
-    expect(snoozeNudge(shown, id, at(12, 32))).toEqual({
-      nudgeId: id,
-      until: at(12, 32) + SNOOZE_MS,
-    });
-    expect(snoozeNudge(shown, "window:other", at(12, 32))).toBeNull();
-  });
-
-  it("hides the nudge until the snooze ends, then brings it back without In 30 min", () => {
-    const snooze = { nudgeId: id, until: at(13, 2) };
-    expect(plan({ entries: breakfast, snooze, now: at(12, 45) })).toEqual({
-      current: null,
-      nextAt: at(13, 2),
-    });
-    const back = plan({ entries: breakfast, snooze, now: at(13, 5) }).current!;
-    expect(back).toMatchObject({ id, actions: ["log"], sendId: `${id}:again` });
-    expect(snoozeNudge({ current: back, nextAt: null }, id, at(13, 5))).toBeNull();
-  });
-
-  it("never holds back the follow-up", () => {
-    const snooze = { nudgeId: id, until: at(13, 2) };
-    const later = plan({ entries: breakfast, snooze, now: at(13, 31) }).current!;
-    expect(later).toMatchObject({ kind: "follow-up", actions: ["log", "snooze"] });
-  });
-});
-
 describe("planNudges: the evening and the end of the day", () => {
   const day3 = [entry("b", 9, 30), entry("l", 12, 40), entry("d", 18, 50)];
 
@@ -172,5 +134,46 @@ describe("planNudges: the evening and the end of the day", () => {
       current: null,
       nextAt: null,
     });
+  });
+});
+
+describe("daySchedule: the list the Android app rings", () => {
+  it("lists every nudge still to come today, then tomorrow's 9:30", () => {
+    const { nudges, tomorrowMorning } = daySchedule(
+      {
+        day,
+        entries: [entry("d", 18, 50)],
+        closed: null,
+        tz,
+        cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
+        now: at(19),
+      },
+      "2026-12-16",
+    );
+    expect(nudges.map((n) => [n.id, n.at, n.actions])).toEqual([
+      [`${day}:window:d`, at(21, 50), ["log", "bed"]],
+      [`${day}:follow-up:d`, at(22, 50), ["log", "bed"]],
+      [`${day}:long-gap:d:5`, at(23, 50), ["log", "bed"]],
+    ]);
+    expect(nudges[0]!.title).toBe("Time for an evening snack?");
+    expect(tomorrowMorning).toMatchObject({
+      id: "2026-12-16:morning",
+      at: zonedTimeToUtc({ year: 2026, month: 12, day: 16, hour: 9, minute: 30 }, tz),
+      title: "Time for breakfast",
+    });
+  });
+
+  it("leaves out what has passed, and the whole day once it is closed", () => {
+    const input = {
+      day,
+      entries: [entry("b", 9, 30)],
+      closed: null,
+      tz,
+      cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
+      now: at(13, 45),
+    };
+    expect(daySchedule(input, "2026-12-16").nudges[0]!.id).toBe(`${day}:long-gap:b:5`);
+    const closed = { userId: "u", day, closedAt: at(13, 50), closedBy: "bed" as const };
+    expect(daySchedule({ ...input, closed }, "2026-12-16").nudges).toEqual([]);
   });
 });

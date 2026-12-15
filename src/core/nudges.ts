@@ -1,14 +1,15 @@
-// When Ankr nudges you to eat, and what the nudge says (ADR 0021). Shared by the Worker's cron
-// job, which sends the nudge that is due, and by Today, which shows when the next one comes, so the
-// two never disagree.
+// When Ankr nudges you to eat, and what the nudge says (ADR 0022). The web app hands the day's
+// whole list (`daySchedule`) to the Android app, which rings each one on the phone, offline too;
+// Today uses `planNudges` to say when the next one comes, so the two never disagree.
 //
 // The rules Didi settled on the nudges canvas (2026-12-15):
 // - Morning: one nudge at 9:30 if nothing is logged yet. The only nudge set by the clock.
 // - After a log: a nudge when the next window opens (+3 h), a follow-up at +4 h, then a long-gap
 //   nudge every hour from +5 h, firmer each time. Logging anything starts over from that log.
-// - Each nudge can be snoozed once, by 30 minutes; a snooze never holds back the next nudge.
+// - Each nudge can be snoozed once, by 30 minutes; a snooze never holds back the next nudge. The
+//   Android app keeps the snooze, so it works offline; it brings the nudge back without In 30 min.
 // - Buttons: Log food, plus In 30 min; Going to bed replaces In 30 min once the dinner window has
-//   ended (9:30 pm). A nudge already snoozed has no second In 30 min.
+//   ended (9:30 pm).
 // - No nudges once the day is closed (Going to bed, or its midnight auto-close).
 //
 // Pure: time comes in as UTC ms; no I/O.
@@ -43,8 +44,7 @@ export type NudgeAction = "log" | "snooze" | "bed";
 
 export interface Nudge {
   /**
-   * Names this nudge within its day, such as "window:<entry id>" or "long-gap:<entry id>:6". A
-   * snooze is recorded against it, and the sender sends each id once (see `sendId`).
+   * Names this nudge within its day, such as "window:<entry id>" or "long-gap:<entry id>:6".
    */
   id: string;
   kind: NudgeKind;
@@ -53,17 +53,6 @@ export interface Nudge {
   title: string;
   body: string;
   actions: NudgeAction[];
-  /**
-   * What the sender records as sent: the id, with ":again" when it comes back after its snooze.
-   * A new value means the phone should buzz.
-   */
-  sendId: string;
-}
-
-/** The one snooze the person used, if any: on which nudge, and until when. */
-export interface Snooze {
-  nudgeId: string;
-  until: number;
 }
 
 export interface NudgeInput {
@@ -74,14 +63,13 @@ export interface NudgeInput {
   /** The person's time zone now, for the morning nudge and the end of the day. */
   tz: string;
   cutoffMinutes: number;
-  snooze: Snooze | null;
   now: number;
 }
 
 export interface NudgePlan {
-  /** The nudge to show now, or null (none due, snoozed, or the day is over). */
+  /** The nudge due now, or null (none due yet, or the day is over). */
   current: Nudge | null;
-  /** UTC ms of the next time a nudge will show or come back, or null when none will today. */
+  /** UTC ms of the next nudge, or null when none will come today. */
   nextAt: number | null;
 }
 
@@ -150,20 +138,7 @@ export function planNudges(input: NudgeInput): NudgePlan {
   const all = slots(input, endsAt);
   const due = all.filter((slot) => slot.dueAt <= input.now).at(-1);
   const upcoming = all.find((slot) => slot.dueAt > input.now)?.dueAt ?? null;
-  const earliest = (...times: (number | null)[]) => {
-    const real = times.filter((t): t is number => t !== null && t < endsAt);
-    return real.length ? Math.min(...real) : null;
-  };
-  if (!due) return { current: null, nextAt: upcoming };
-
-  const snoozed = input.snooze?.nudgeId === due.id ? input.snooze : null;
-  if (snoozed && input.now < snoozed.until) {
-    return { current: null, nextAt: earliest(snoozed.until, upcoming) };
-  }
-  return {
-    current: worded(due, input, snoozed !== null),
-    nextAt: upcoming,
-  };
+  return { current: due ? worded(due, input) : null, nextAt: upcoming };
 }
 
 /** "lunch", "an afternoon snack": a name as it reads after "Time for". */
@@ -173,7 +148,7 @@ function asFood(name: EntryName): string {
   return /^[aeiou]/.test(lower) ? `an ${lower}` : `a ${lower}`;
 }
 
-function worded(slot: Slot, input: NudgeInput, wasSnoozed: boolean): Nudge {
+function worded(slot: Slot, input: NudgeInput): Nudge {
   const entries = sortEntries([...input.entries]);
   const names = nameEntries(entries, input.cutoffMinutes);
   const coming = nameEntries(
@@ -181,10 +156,11 @@ function worded(slot: Slot, input: NudgeInput, wasSnoozed: boolean): Nudge {
     input.cutoffMinutes,
   ).at(-1)!;
   const since = names.at(-1)?.toLowerCase() ?? "";
-  const evening = minutesIntoDay(input.now, input.tz, input.cutoffMinutes) >= DINNER.to;
+  // Going to bed is offered from the end of the dinner window, judged at the nudge's own time.
+  const evening =
+    minutesIntoDay(slot.dueAt, input.tz, input.cutoffMinutes) >= DINNER.to;
   const actions: NudgeAction[] = ["log"];
-  if (evening) actions.push("bed");
-  else if (!wasSnoozed) actions.push("snooze");
+  actions.push(evening ? "bed" : "snooze");
 
   let title: string;
   let body: string;
@@ -223,20 +199,50 @@ function worded(slot: Slot, input: NudgeInput, wasSnoozed: boolean): Nudge {
     title,
     body,
     actions,
-    sendId: wasSnoozed ? `${slot.id}:again` : slot.id,
   };
 }
 
+/** One nudge for the Android app to ring at `at` (UTC ms), as handed over by `daySchedule`. */
+export interface ScheduledNudge {
+  id: string;
+  at: number;
+  title: string;
+  body: string;
+  /** The buttons. "snooze" (In 30 min) works once: the nudge comes back with the others only. */
+  actions: NudgeAction[];
+}
+
 /**
- * Whether In 30 min may snooze `nudge` now: it is the nudge showing, and it hasn't been snoozed.
- * Returns the snooze to store, or null.
+ * Every nudge still to come for the day, earliest first: the phone schedules them all and needs
+ * nothing more until the next log, so they ring with no network. The day's nudges stop at its end;
+ * `tomorrowMorning` is the 9:30 nudge for the next day, rung only if nothing replaces the list first.
  */
-export function snoozeNudge(
-  plan: NudgePlan,
-  nudgeId: string,
-  now: number,
-): Snooze | null {
-  const nudge = plan.current;
-  if (!nudge || nudge.id !== nudgeId || !nudge.actions.includes("snooze")) return null;
-  return { nudgeId, until: now + SNOOZE_MS };
+export function daySchedule(
+  input: NudgeInput,
+  tomorrow: DayKey,
+): { nudges: ScheduledNudge[]; tomorrowMorning: ScheduledNudge } {
+  const full: NudgeInput = input;
+  const endsAt = input.closed
+    ? input.closed.closedAt
+    : autoCloseAt(input.day, input.tz);
+  const nudges =
+    input.now >= endsAt
+      ? []
+      : slots(full, endsAt)
+          .filter((slot) => slot.dueAt > input.now)
+          .map((slot) => toRingFor(slot, full, input.day));
+  const next: NudgeInput = { ...full, day: tomorrow, entries: [], closed: null };
+  const morning = slots(next, autoCloseAt(tomorrow, input.tz))[0]!;
+  return { nudges, tomorrowMorning: toRingFor(morning, next, tomorrow) };
+}
+
+function toRingFor(slot: Slot, input: NudgeInput, day: DayKey): ScheduledNudge {
+  const nudge = worded(slot, input);
+  return {
+    id: `${day}:${nudge.id}`,
+    at: slot.dueAt,
+    title: nudge.title,
+    body: nudge.body,
+    actions: nudge.actions,
+  };
 }
