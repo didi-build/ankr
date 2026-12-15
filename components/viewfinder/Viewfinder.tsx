@@ -116,9 +116,7 @@ export function Viewfinder({
           <span className="r-vf-balance" aria-hidden="true" />
         ) : (
           <button type="button" className="r-vf-nophoto r-press" onClick={onNoPhoto}>
-            No
-            <br />
-            photo
+            No photo
           </button>
         )}
       </div>

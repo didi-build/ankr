@@ -115,14 +115,16 @@
   margin-top: 6px;
   animation-delay: 80ms;
 }
+/* Three columns keep the camera centred whatever the widths beside it. */
 .r-vf-shutter {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   padding: 0 20px;
   flex-shrink: 0;
 }
 .r-vf-library {
+  justify-self: start;
   width: 56px;
   height: 56px;
   border-radius: 16px;
@@ -136,17 +138,18 @@
 .r-vf-balance {
   width: 56px;
 }
+/* A pill, the same look as the time chip on the review it leads to. */
 .r-vf-nophoto {
-  width: 56px;
-  min-height: 56px;
-  border-radius: 16px;
-  border: 2px solid var(--r-accent);
+  justify-self: end;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--r-accent);
   background: var(--r-accent-soft);
   color: var(--r-accent-soft-text);
   font: inherit;
-  font-size: 12px;
-  line-height: 14px;
+  font-size: 14px;
   font-weight: 800;
-  padding: 4px;
+  white-space: nowrap;
   cursor: pointer;
 }
