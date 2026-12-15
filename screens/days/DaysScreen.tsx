@@ -27,8 +27,15 @@ export type DaysScreenProps = {
   sheet?: Omit<EntrySheetProps, "onClose">;
   onView?: (view: DaysView) => void;
   onOpenLog?: (id: string) => void;
+  /** The sheet started closing (the app brings its nav back). */
+  onSheetClosing?: () => void;
   onCloseSheet?: () => void;
   onNav?: (tab: Tab) => void;
+  /**
+   * Draws the screen's own bottom nav (default). The app passes false and draws one shared nav,
+   * so its thumb slides between tabs and it stays put while pages change.
+   */
+  nav?: boolean;
 };
 
 /** Looking back: each day's logs as photos, or the week's rhythm as trends. */
@@ -56,11 +63,17 @@ export function DaysScreen(props: DaysScreenProps) {
       </main>
       <div className="r-nav-space" aria-hidden="true" />
       {sheet ? (
-        <EntrySheet {...sheet} onClose={props.onCloseSheet} />
+        <EntrySheet
+          {...sheet}
+          onClosing={props.onSheetClosing}
+          onClose={props.onCloseSheet}
+        />
       ) : (
-        <div className="r-app-nav">
-          <NavBar active="days" onGo={props.onNav} />
-        </div>
+        props.nav !== false && (
+          <div className="r-app-nav">
+            <NavBar active="days" onGo={props.onNav} />
+          </div>
+        )
       )}
     </div>
   );

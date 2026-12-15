@@ -1,6 +1,7 @@
 import "../rhythm-base/rhythm.css";
 import "../photo-stack/PhotoStack.css";
 import "./EntrySheet.css";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../button/Button.js";
 import { photoLook, type Photo } from "../photo-stack/photo.js";
 
@@ -15,15 +16,38 @@ export type EntrySheetProps = {
   meta: string;
   note: string;
   photos: SheetPhoto[];
+  /** Closing started (the scrim fades and the sheet slides down): the app brings its nav back. */
+  onClosing?: () => void;
+  /** Closing finished: unmount the sheet. */
   onClose?: () => void;
 };
 
-export function EntrySheet({ title, meta, note, photos, onClose }: EntrySheetProps) {
+/** The exit plays in reverse and faster than the entry (Rhythm prototype: 200 ms). */
+const EXIT_MS = 200;
+
+export function EntrySheet({
+  title,
+  meta,
+  note,
+  photos,
+  onClosing,
+  onClose,
+}: EntrySheetProps) {
   const width = photos.length > 1 ? 220 : 342;
+  const [closing, setClosing] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
+    onClosing?.();
+    timer.current = setTimeout(() => onClose?.(), EXIT_MS);
+  };
+  const out = closing ? " is-closing" : "";
   return (
     <>
-      <div className="r-sheet-scrim" onClick={onClose} />
-      <div role="dialog" aria-label={title} className="r-sheet">
+      <div className={`r-sheet-scrim${out}`} onClick={close} />
+      <div role="dialog" aria-label={title} className={`r-sheet${out}`}>
         <span className="r-sheet-grip" aria-hidden="true" />
         <div className="r-sheet-photos">
           {photos.map((photo, i) => {
@@ -41,7 +65,7 @@ export function EntrySheet({ title, meta, note, photos, onClose }: EntrySheetPro
           <span className="r-sheet-meta r-tn">{meta}</span>
         </div>
         <p className="r-sheet-note">{note}</p>
-        <Button size="lg" full onClick={onClose}>
+        <Button size="lg" full onClick={close}>
           Done
         </Button>
       </div>

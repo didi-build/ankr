@@ -1,6 +1,7 @@
 import "../../components/rhythm-base/rhythm.css";
 import "../app-frame.css";
 import "./TodayScreen.css";
+import { useState } from "react";
 import { Button } from "../../components/button/Button.js";
 import {
   EntryPager,
@@ -22,19 +23,33 @@ export type TodayScreenProps = {
   /** Offers "Going to bed" (after 9 pm). */
   showBed?: boolean;
   rows: TimelineRow[];
-  /** When set, the entry pager is open on these pages. */
-  pager?: { entries: PagerEntry[]; startIndex: number };
+  /**
+   * When set, the entry pager is open on these pages. `animate` grows it from the tapped card and
+   * shrinks it back into the current entry's card (the app; the gallery's stills leave it off).
+   */
+  pager?: { entries: PagerEntry[]; startIndex: number; animate?: boolean };
   onOpenEntry?: (id: string) => void;
+  /** The pager started closing (the app brings its nav back). */
+  onPagerClosing?: () => void;
+  /** The pager finished closing. */
   onClosePager?: () => void;
   onLogFood?: () => void;
   onGoingToBed?: () => void;
   onSettings?: () => void;
   onNav?: (tab: Tab) => void;
+  /**
+   * Draws the screen's own bottom nav (default). The app passes false and draws one shared nav,
+   * so its thumb slides between tabs and it stays put while pages change.
+   */
+  nav?: boolean;
 };
 
 /** Home: the day as a timeline, led by the one next step. */
 export function TodayScreen(props: TodayScreenProps) {
   const { dateLabel, headline, countdown, sub, showBed = false, rows, pager } = props;
+  // The entry the pager is on, so its card stays hidden while the pager covers it.
+  const [pagerAt, setPagerAt] = useState<number | null>(null);
+  const shownId = pager ? pager.entries[pagerAt ?? pager.startIndex]?.id : undefined;
   return (
     <div className="r-screen">
       <header className="r-today-head">
@@ -69,7 +84,7 @@ export function TodayScreen(props: TodayScreenProps) {
           rows={rows}
           onOpenEntry={props.onOpenEntry}
           onLogFood={props.onLogFood}
-          hiddenEntryId={pager ? pager.entries[pager.startIndex]?.id : undefined}
+          hiddenEntryId={shownId}
         />
       </main>
       <div className="r-nav-space" aria-hidden="true" />
@@ -77,12 +92,20 @@ export function TodayScreen(props: TodayScreenProps) {
         <EntryPager
           entries={pager.entries}
           startIndex={pager.startIndex}
-          onClose={props.onClosePager}
+          animate={pager.animate}
+          onChange={setPagerAt}
+          onClosing={props.onPagerClosing}
+          onClose={() => {
+            setPagerAt(null);
+            props.onClosePager?.();
+          }}
         />
       ) : (
-        <div className="r-app-nav">
-          <NavBar active="today" onGo={props.onNav} />
-        </div>
+        props.nav !== false && (
+          <div className="r-app-nav">
+            <NavBar active="today" onGo={props.onNav} />
+          </div>
+        )
       )}
     </div>
   );

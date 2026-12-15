@@ -1,7 +1,8 @@
 // Seam: the app's view models in src/app/view (unit: pure functions with a fixed Clock, fed the
 // Worker's day answers as fixtures). Proves what Today shows in each state of the day (no logs,
 // before the window, window open, after it, Going to bed, closed with a night log), the gap and
-// time formats, the Days strips, week and summaries, the entry sheet, and the page transitions.
+// time formats, the Days strips, week and summaries, the entry sheet, the page transitions and when
+// the shared nav shows, and how a camera failure is read.
 // How the screens look is checked by CI's screen renders, not here.
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +11,8 @@ import { HOUR_MS, MINUTE_MS } from "../src/core/local-time.ts";
 import type { Clock } from "../src/core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
-import { transitionFor } from "../src/app/transitions.ts";
+import { cameraProblem } from "../src/app/camera.ts";
+import { showsNav, transitionFor } from "../src/app/transitions.ts";
 import {
   buildSheet,
   buildStrips,
@@ -264,11 +266,32 @@ describe("Days", () => {
 });
 
 describe("transitionFor", () => {
-  it("slides tabs toward their side, pushes and pops Settings", () => {
-    expect(transitionFor("/", "/days")).toBe("app-tab-r");
-    expect(transitionFor("/days", "/add")).toBe("app-tab-l");
-    expect(transitionFor("/", "/settings")).toBe("app-push");
-    expect(transitionFor("/settings", "/")).toBe("app-pop");
-    expect(transitionFor("/signin/", "/")).toBe("app-open");
+  it("slides tabs toward their side, pushes and pops Settings, opens the rest", () => {
+    expect(transitionFor("/", "/days")).toBe("tab-r");
+    expect(transitionFor("/days", "/add")).toBe("tab-l");
+    expect(transitionFor("/", "/settings")).toBe("push");
+    expect(transitionFor("/settings", "/")).toBe("pop");
+    expect(transitionFor("/signin/", "/")).toBe("open");
+  });
+
+  it("shows the shared nav on the three tabs only, and never under an overlay", () => {
+    expect(["/", "/add", "/days"].map((p) => showsNav(p, false))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(showsNav("/settings", false)).toBe(false);
+    expect(showsNav("/", true)).toBe(false);
+  });
+});
+
+describe("cameraProblem", () => {
+  const named = (name: string) => Object.assign(new Error(name), { name });
+  it("tells a refused camera from a busy, missing or unsupported one", () => {
+    expect(cameraProblem(named("NotAllowedError"))).toBe("denied");
+    expect(cameraProblem(named("NotReadableError"))).toBe("busy");
+    expect(cameraProblem(named("NotFoundError"))).toBe("missing");
+    expect(cameraProblem(named("TypeError"))).toBe("unsupported");
+    expect(cameraProblem("nope")).toBe("unsupported");
   });
 });

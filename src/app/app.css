@@ -9,66 +9,170 @@ body {
 #root {
   height: 100%;
 }
-.app-page {
+
+/* ---- Shell (Rhythm prototype: Main.dc.html, rhythm.css "App shell") ----
+   During a page change both pages are on screen: the new one enters (.in-*) and the old one exits
+   (.out-*), then unmounts after EXIT_MS (./transitions.ts). Enters ease out (0.23, 1, 0.32, 1);
+   exits are shorter. Push and pop use the sheet curve (0.32, 0.72, 0, 1) so both pages move as one.
+   Only transform and opacity animate. */
+.app-stage {
+  position: relative;
   height: 100%;
+  overflow: hidden;
+  background: #f4f4f2;
+}
+.app-scr {
+  position: absolute;
+  inset: 0;
+}
+.app-scr[class*=" in-"] {
+  z-index: 2;
+  will-change: transform, opacity;
+}
+.app-scr[class*=" out-"] {
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.app-scr.out-pop {
+  z-index: 3;
 }
 
-/* Enter animations between pages (transform and opacity only). */
-.app-tab-r {
-  animation: app-tab-r 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+.in-tab-r {
+  animation: app-tab-in-r 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
-.app-tab-l {
-  animation: app-tab-l 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+.in-tab-l {
+  animation: app-tab-in-l 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
-.app-push {
-  animation: app-push 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
+.out-tab-r {
+  animation: app-tab-out-r 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
-.app-pop {
-  animation: app-pop 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+.out-tab-l {
+  animation: app-tab-out-l 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
-.app-open {
-  animation: app-open 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-@keyframes app-tab-r {
+@keyframes app-tab-in-r {
   from {
     opacity: 0;
     transform: translateX(28px);
   }
 }
-@keyframes app-tab-l {
+@keyframes app-tab-in-l {
   from {
     opacity: 0;
     transform: translateX(-28px);
   }
 }
-@keyframes app-push {
+@keyframes app-tab-out-r {
+  to {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+@keyframes app-tab-out-l {
+  to {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+
+.in-push {
+  animation: app-push-in 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: -12px 0 32px -16px rgba(0, 0, 0, 0.25);
+}
+.out-push {
+  animation: app-push-out 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.in-pop {
+  animation: app-pop-in 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.out-pop {
+  animation: app-pop-out 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: -12px 0 32px -16px rgba(0, 0, 0, 0.25);
+}
+@keyframes app-push-in {
   from {
     transform: translateX(100%);
   }
 }
-@keyframes app-pop {
-  from {
-    opacity: 0.5;
+@keyframes app-push-out {
+  to {
     transform: translateX(-28%);
+    opacity: 0.5;
   }
 }
-@keyframes app-open {
+@keyframes app-pop-in {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.5;
+  }
+}
+@keyframes app-pop-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.in-open {
+  animation: app-open-in 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.out-open {
+  animation: app-open-out 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes app-open-in {
   from {
     opacity: 0;
     transform: scale(0.92);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .app-tab-r,
-  .app-tab-l,
-  .app-push,
-  .app-pop,
-  .app-open {
-    animation: app-fade 160ms linear both;
+@keyframes app-open-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
   }
 }
-@keyframes app-fade {
+
+/* The shared nav: stays put while pages change, its thumb slides between tabs, and it slides
+   away on Settings and under an overlay (entry pager, entry sheet). */
+.app-nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  transition:
+    transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.app-nav.is-hidden {
+  transform: translateY(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Reduced motion: nothing moves, but pages still crossfade so nothing hard-cuts. */
+@media (prefers-reduced-motion: reduce) {
+  .app-scr[class*=" in-"] {
+    animation: app-fade-in 160ms linear both;
+    box-shadow: none;
+  }
+  .app-scr[class*=" out-"] {
+    animation: app-fade-out 120ms linear both;
+    box-shadow: none;
+  }
+  .app-nav {
+    transition: opacity 160ms linear;
+  }
+  .app-nav.is-hidden {
+    transform: none;
+  }
+}
+@keyframes app-fade-in {
   from {
+    opacity: 0;
+  }
+}
+@keyframes app-fade-out {
+  to {
     opacity: 0;
   }
 }

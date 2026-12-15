@@ -81,6 +81,7 @@ export function Timeline({
                 <button
                   type="button"
                   className="r-tl-card r-press"
+                  data-entry-id={row.id}
                   aria-label={`Open ${row.name}, ${row.time}`}
                   style={{ opacity: hiddenEntryId === row.id ? 0 : 1 }}
                   onClick={() => onOpenEntry?.(row.id)}
