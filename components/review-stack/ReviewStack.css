@@ -136,3 +136,24 @@
   font-weight: 600;
   color: var(--r-accent-text);
 }
+.r-rv-none {
+  width: 150px;
+  height: 150px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  border: 1px solid var(--r-line);
+  background: var(--r-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--r-ink-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.r-rv-none svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}

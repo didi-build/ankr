@@ -21,6 +21,11 @@ export type ViewfinderProps = {
   onCancel?: () => void;
   onTakePhoto?: () => void;
   onChoosePhoto?: () => void;
+  /**
+   * "No photo", right of the shutter: log something eaten without a picture (for example, eaten
+   * earlier and not logged). Not offered while taking an extra photo for the review.
+   */
+  onNoPhoto?: () => void;
 };
 
 /** The camera stream in a muted inline video (autoplay needs both on phones). */
@@ -49,7 +54,7 @@ function LiveVideo({ stream }: { stream: MediaStream }) {
 
 /**
  * Add's first step. The time is saved for you. In the app the frame shows the live camera and the
- * Orbit button takes the photo.
+ * Orbit button takes the photo; "No photo" on the right logs without one.
  */
 export function Viewfinder({
   time,
@@ -61,6 +66,7 @@ export function Viewfinder({
   onCancel,
   onTakePhoto,
   onChoosePhoto,
+  onNoPhoto,
 }: ViewfinderProps) {
   const live = stream != null;
   return (
@@ -106,7 +112,15 @@ export function Viewfinder({
           disabled={busy}
           onClick={onTakePhoto}
         />
-        <span className="r-vf-balance" aria-hidden="true" />
+        {onCancel ? (
+          <span className="r-vf-balance" aria-hidden="true" />
+        ) : (
+          <button type="button" className="r-vf-nophoto r-press" onClick={onNoPhoto}>
+            No
+            <br />
+            photo
+          </button>
+        )}
       </div>
     </div>
   );

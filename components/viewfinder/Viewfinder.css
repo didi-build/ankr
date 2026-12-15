@@ -1,5 +1,6 @@
 /* Add, first step (Viewfinder layout, picked 2026-12-14): a dark camera-like frame holds the time;
-   the shutter row sits under it with the photo library on the left and the Orbit camera centred. */
+   the shutter row sits under it with the photo library on the left, the Orbit camera centred and
+   "No photo" on the right. */
 .r-vf {
   flex: 1;
   min-height: 0;
@@ -134,4 +135,18 @@
 }
 .r-vf-balance {
   width: 56px;
+}
+.r-vf-nophoto {
+  width: 56px;
+  min-height: 56px;
+  border-radius: 16px;
+  border: 2px solid var(--r-accent);
+  background: var(--r-accent-soft);
+  color: var(--r-accent-soft-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 800;
+  padding: 4px;
+  cursor: pointer;
 }

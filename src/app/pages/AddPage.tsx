@@ -1,9 +1,15 @@
 // Add wired to data (the Log food shortcut opens it at /add). Live viewfinder → shutter (or the
-// photo library) → review → save:
+// photo library, or "No photo") → review → save:
 //
 // - The viewfinder shows the live back camera and its Orbit button takes the photo
 //   (src/app/camera.ts). Where the live camera can't run, the button opens the phone's camera app.
 //   "Add photo" and "Retake" on the review come back to the viewfinder for the next shot.
+// - "No photo" goes straight to the review with no photos, for something eaten without a picture
+//   (often eaten earlier and not logged). Such an entry is never offered as part of the last one,
+//   since it would add nothing to it. "Add photo" on that review still takes one.
+// - The review's time starts as the first photo's time (or now, with no photo) and can be changed
+//   with the phone's time picker, to any earlier time in the same day (view/time-pick.ts). The
+//   name, the join offer and the countdown all follow it; photos keep their spacing from it.
 // - Each photo is prepared on the phone (src/app/photo-prep.ts: resized, upright, no metadata).
 // - Within an hour of the last entry, the new photos are offered as part of it (ADR 0011,
 //   `offersJoinLastEntry`); joining is the default and "Make it separate" undoes it.
@@ -28,6 +34,7 @@ import { preparePhoto } from "../photo-prep.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
 import { clockTime, clockWithPeriod, dayLabel, period } from "../view/format.ts";
 import { photoOf } from "../view/photos.ts";
+import { pickTime, timeInputValue } from "../view/time-pick.ts";
 import { tabPath } from "./tabs.ts";
 
 /** A photo taken in this Add, ready to send. */
@@ -63,6 +70,10 @@ export function AddPage() {
 
   const [shots, setShots] = useState<Shot[]>([]);
   const [joinChoice, setJoinChoice] = useState(true);
+  // "No photo" was tapped: review without photos.
+  const [noPhoto, setNoPhoto] = useState(false);
+  // The time set on the review, when it was changed (or fixed by "No photo").
+  const [chosenAt, setChosenAt] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string>();
@@ -74,7 +85,7 @@ export function AddPage() {
   // While reviewing: the extra photo the viewfinder is open for (Add photo or Retake).
   const [capturing, setCapturing] = useState<Pending | null>(null);
   const [shooting, setShooting] = useState(false);
-  const showCamera = !saved && (shots.length === 0 || capturing !== null);
+  const showCamera = !saved && ((shots.length === 0 && !noPhoto) || capturing !== null);
   const camera = useCamera(showCamera);
   const guard = useSignedOutGuard(() => setToast(SAVE_FAILED));
 
@@ -143,14 +154,16 @@ export function AddPage() {
 
   // --- What the review shows ------------------------------------------------------------------
 
-  const startedAt = shots[0]?.takenAt ?? clock.now();
+  const startedAt = chosenAt ?? shots[0]?.takenAt ?? clock.now();
   const dayView = loaded.state === "ready" ? loaded.data : null;
   const sameDay =
     dayView !== null && dayView.day === dayFor(startedAt, tz, cutoffMinutes);
   const entries: DayEntryView[] = sameDay ? dayView.entries : [];
   const last = entries.at(-1);
   const offer =
-    last !== undefined && offersJoinLastEntry(last, startedAt, tz, cutoffMinutes);
+    shots.length > 0 &&
+    last !== undefined &&
+    offersJoinLastEntry(last, startedAt, tz, cutoffMinutes);
   const joined = offer && joinChoice;
   const name = joined
     ? last!.name
@@ -170,7 +183,7 @@ export function AddPage() {
   }));
 
   const save = async () => {
-    if (saving || shots.length === 0) return;
+    if (saving || (shots.length === 0 && !noPhoto)) return;
     setSaving(true);
     setToast(undefined);
     try {
@@ -178,8 +191,10 @@ export function AddPage() {
       if (!joined) {
         await api.putEntry(target, { startedAt, tz, note: note.trim() || null });
       }
+      // A changed time moves the photos with it, keeping their spacing from the first.
+      const shift = shots[0] ? startedAt - shots[0].takenAt : 0;
       for (const shot of shots) {
-        await api.putPhoto(target, shot.id, shot.takenAt, shot.bytes);
+        await api.putPhoto(target, shot.id, shot.takenAt + shift, shot.bytes);
       }
       const from = joined ? last!.startedAt : startedAt;
       const window = nextWindowAfter(from);
@@ -203,10 +218,23 @@ export function AddPage() {
     }
   };
 
+  const changeTime = (value: string) => {
+    if (value === "") return;
+    const picked = pickTime(value, clock.now(), tz, cutoffMinutes);
+    if (picked.ok) {
+      setChosenAt(picked.at);
+      setToast(undefined);
+    } else if (picked.reason === "other-day") {
+      setToast("That’s in a day that has ended. Pick a time from today.");
+    }
+  };
+
   const reset = () => {
     shots.forEach((s) => URL.revokeObjectURL(s.preview));
     setShots([]);
     setJoinChoice(true);
+    setNoPhoto(false);
+    setChosenAt(null);
     setNote("");
     setSaved(undefined);
     setToast(undefined);
@@ -234,6 +262,7 @@ export function AddPage() {
       step: "review",
       review: {
         stamp: clockWithPeriod(startedAt, tz),
+        timeValue: timeInputValue(startedAt, tz),
         name,
         photos: [...earlier, ...fresh],
         recent: offer
@@ -264,6 +293,12 @@ export function AddPage() {
         }}
         onToggleJoin={() => setJoinChoice(!joinChoice)}
         onNoteChange={setNote}
+        onTimeChange={changeTime}
+        onNoPhoto={() => {
+          setNoPhoto(true);
+          setChosenAt(clock.now());
+          setToast(undefined);
+        }}
         onSave={() => void save()}
         onSeeDay={() => navigate("/")}
         onAddAnother={reset}

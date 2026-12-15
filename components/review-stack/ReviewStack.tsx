@@ -25,7 +25,7 @@ export type ReviewStackProps = {
 
 /**
  * Swipe the stack sideways, or tap it, to move through the photos. Retake replaces whichever
- * photo is on top.
+ * photo is on top. With no photos (logged with "No photo") it shows an empty plate instead.
  */
 export function ReviewStack({
   photos,
@@ -70,6 +70,22 @@ export function ReviewStack({
     else if (Math.abs(dx) < 6) step(1);
     else setDx(0);
   };
+
+  if (n === 0) {
+    // Logged with "No photo": a quiet plate where the stack would be. Add photo still works.
+    return (
+      <div className="r-rv">
+        <div className="r-rv-none" role="img" aria-label="No photo">
+          <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5.5" />
+          </svg>
+          <span>No photo</span>
+        </div>
+        <AddPhotoTile onAddPhoto={onAddPhoto} />
+      </div>
+    );
+  }
 
   const front = at(cur);
   const frontLook = photoLook(front);
@@ -137,12 +153,18 @@ export function ReviewStack({
           </>
         )}
       </div>
-      <button type="button" className="r-rv-add r-press" onClick={onAddPhoto}>
-        <span className="r-rv-add-plus" aria-hidden="true">
-          +
-        </span>
-        Add photo
-      </button>
+      <AddPhotoTile onAddPhoto={onAddPhoto} />
     </div>
+  );
+}
+
+function AddPhotoTile({ onAddPhoto }: { onAddPhoto?: () => void }) {
+  return (
+    <button type="button" className="r-rv-add r-press" onClick={onAddPhoto}>
+      <span className="r-rv-add-plus" aria-hidden="true">
+        +
+      </span>
+      Add photo
+    </button>
   );
 }
