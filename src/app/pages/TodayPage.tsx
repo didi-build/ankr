@@ -1,12 +1,15 @@
 // Today wired to data: the day a log right now counts for, refreshed when the phone comes back to
 // the app, re-shaped each minute so the countdown moves.
 
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { TodayScreen } from "../../../screens/today/TodayScreen.js";
 import { dayFor } from "../../core/day-rules.ts";
 import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
+import { nudgeChannel } from "../nudge-channel.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
+import { bedDayFrom } from "../view/bed-link.ts";
+import { nudgeMessage } from "../view/nudges.ts";
 import { buildToday } from "../view/today.ts";
 import { tabPath } from "./tabs.ts";
 
@@ -15,11 +18,32 @@ export function TodayPage() {
   const clock = useMinuteClock();
   const navigate = useNavigate();
   const guard = useSignedOutGuard();
+  const guardRef = useRef(guard);
+  guardRef.current = guard;
   const day = dayFor(clock.now(), tz, cutoffMinutes);
   const [loaded, reload] = useLoad(() => api.day(day), [day]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   useOverlay(openId !== null && !closing);
+
+  // Every fresh answer for the day (app opened, back from a log, day closed) refreshes the nudges
+  // the Android app rings (ADR 0022).
+  const data = loaded.state === "ready" ? loaded.data : null;
+  useEffect(() => {
+    if (data) nudgeChannel.send(nudgeMessage(data, tz, cutoffMinutes, Date.now()));
+  }, [data, tz, cutoffMinutes]);
+
+  // A nudge's Going to bed opens /?bed=<day>: close that day, then drop the link so a reload
+  // doesn't close it again.
+  const { search } = useLocation();
+  const bedDay = bedDayFrom(search);
+  const closedFromLink = useRef<string | null>(null);
+  useEffect(() => {
+    if (bedDay === null || closedFromLink.current === bedDay) return;
+    closedFromLink.current = bedDay;
+    navigate("/", { replace: true });
+    api.closeDay(bedDay).then(reload, guardRef.current);
+  }, [bedDay, api, navigate, reload]);
 
   if (loaded.state !== "ready") {
     return (
