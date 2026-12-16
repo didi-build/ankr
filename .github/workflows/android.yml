@@ -78,3 +78,31 @@ jobs:
           path: ${{ runner.temp }}/ankr.apk
           if-no-files-found: error
           retention-days: 14
+
+  # On main only: publish the APK as a GitHub release, so the phone can always fetch the newest one
+  # from https://github.com/didi-build/ankr/releases/latest/download/ankr.apk
+  release:
+    name: android-release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ankr-apk
+          path: apk
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          tag="android-build-$RUN"
+          gh release create "$tag" apk/ankr.apk \
+            --repo "$REPO" --target "$SHA" --latest \
+            --title "Ankr for Android (build $RUN)" \
+            --notes "Install on Android: download ankr.apk, then allow Chrome to install apps when asked. Built from $SHA."

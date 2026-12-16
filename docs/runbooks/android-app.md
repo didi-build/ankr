@@ -8,7 +8,7 @@
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `android/`                           | The Bubblewrap project (Gradle). `twa-manifest.json` is its settings: package, colours, shortcut, key fingerprints |
 | `public/.well-known/assetlinks.json` | Tells Chrome that `build.didi.ankr`, signed with the release key, may open the site full screen                    |
-| `.github/workflows/android.yml`      | Builds the signed release APK and uploads it as the `ankr-apk` artifact                                            |
+| `.github/workflows/android.yml`      | Builds the signed release APK (`ankr-apk` artifact); on main it also publishes it as the latest GitHub release     |
 | `test/android-asset-links.test.ts`   | Checks the trust file and `twa-manifest.json` name the same package and fingerprints                               |
 
 ## The signing key
@@ -32,7 +32,7 @@ Regenerating the project from `twa-manifest.json` (Bubblewrap's `update`) overwr
 
 ## Install on the phone
 
-1. Open the APK link on the phone and tap the download.
+1. On the phone, open https://github.com/didi-build/ankr/releases/latest/download/ankr.apk (every merge to main that changes `android/` publishes a new release).
 2. Android asks to allow Chrome to install apps: allow it (first time only).
 3. Tap **Install**. Ankr's icon appears; the web-app icon can be removed.
 
