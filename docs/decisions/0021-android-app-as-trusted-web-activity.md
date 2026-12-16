@@ -15,7 +15,8 @@ Ankr is an installable web app ([ADR 0007](0007-worker-backend-and-staging-build
 - **Signing.** One release key (PKCS12, alias `ankr`, RSA 3072, valid to 2059). CI reads it from the GitHub Actions secrets `ANKR_KEYSTORE_BASE64` and `ANKR_KEYSTORE_PASSWORD`; a backup is kept outside the repo by Didi. The key is never committed (`android/.gitignore`).
 - **Build.** `.github/workflows/android.yml` builds a signed release APK on the runner's JDK 17 and Android SDK when `android/` or the trust file changes, checks that its key matches `assetlinks.json`, and uploads `ankr.apk` as a CI artifact. On main it publishes the APK as the latest GitHub release, so `https://github.com/didi-build/ankr/releases/latest/download/ankr.apk` is always the newest build. This repo's own CI and the site build do not need Java.
 - **Install** is a sideloaded APK offered from the site, not the Play Store. Play would strip the full-screen intent permission from an app that is not an alarm clock.
-- Native pieces come in later pull requests, each small: release download and "Get the Android app" on the site, the Log food widget, notification channels, and a test of turning delegated web push into a full-screen alarm (Firebase Cloud Messaging only if that test fails).
+- **Web side.** Settings shows one Android row (get, open or update the app), and the app tells the page its version with `?android=<versionCode>` on launch (`src/app/android-app.ts`, runbook).
+- Native pieces come in later pull requests, each small: the Log food widget, notification channels, and a test of turning delegated web push into a full-screen alarm (Firebase Cloud Messaging only if that test fails).
 
 ## Reasons
 
