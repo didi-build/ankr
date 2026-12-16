@@ -6,6 +6,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.tsx";
 import { noteAndroidLaunch } from "./android-app.ts";
+import { listenForAndroidApp } from "./nudge-channel.ts";
+
+// Before React starts, so the Android app's port is never missed (ADR 0022).
+listenForAndroidApp(window);
 
 // Opened by the Android app (?android=<versionCode>): remember that for this tab, then drop the
 // parameter from the address before the router reads it.
