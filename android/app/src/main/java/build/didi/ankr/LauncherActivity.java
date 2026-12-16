@@ -26,9 +26,9 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent intent = getIntent();
-        if (intent.getBooleanExtra(AppLinks.EXTRA_FROM_NUDGE, false)) {
-            NudgeAlarms.notifications(this).cancel(NudgeAlarms.NOTIFICATION_ID);
-        }
+        // Opening Ankr (from its icon, a shortcut or a nudge) means the nudge was seen: clear it, and
+        // the badge on the icon with it. Its alarms and any snooze stay.
+        NudgeAlarms.notifications(this).cancel(NudgeAlarms.NOTIFICATION_ID);
         if (ACTION_TEST_NUDGE.equals(intent.getAction())) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                     && !NudgeAlarms.canShowFullScreen(this)) {
