@@ -38,7 +38,11 @@ describe("Android app trust link (assetlinks.json)", () => {
   it("lets exactly one app, build.didi.ankr, open the site full screen", () => {
     expect(assetLinks).toHaveLength(1);
     const [statement] = assetLinks;
-    expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
+    expect(statement.relation).toEqual([
+      "delegate_permission/common.handle_all_urls",
+      // Lets the app post to the page as android-app://build.didi.ankr (nudge lists, ADR 0022).
+      "delegate_permission/common.use_as_origin",
+    ]);
     expect(statement.target.namespace).toBe("android_app");
     expect(statement.target.package_name).toBe("build.didi.ankr");
     expect(statement.target.package_name).toBe(twa.packageId);
@@ -80,10 +84,43 @@ describe("Android app sources", () => {
       cwd: root,
       encoding: "utf8",
     });
-    for (const name of ["LauncherActivity", "Application", "DelegationService"]) {
+    for (const name of [
+      "LauncherActivity",
+      "Application",
+      "DelegationService",
+      "PageLink",
+      "NudgeAlarms",
+      "NudgeReceiver",
+      "RearmReceiver",
+      "AlarmActivity",
+    ]) {
       expect(tracked).toContain(
         `android/app/src/main/java/build/didi/ankr/${name}.java`,
       );
     }
+  });
+});
+
+describe("Android app nudge channel (ADR 0022)", () => {
+  const java = (name: string) =>
+    readFileSync(
+      join(root, `android/app/src/main/java/build/didi/ankr/${name}.java`),
+      "utf8",
+    );
+
+  it("posts as the origin the page checks, built from the app's package", () => {
+    expect(java("PageLink")).toContain(`Uri.parse("android-app://${twa.packageId}")`);
+  });
+
+  it("reads version 1 of the ankr.nudges message", () => {
+    const list = java("NudgeList");
+    expect(list).toContain('TYPE = "ankr.nudges"');
+    expect(list).toContain("VERSION = 1");
+  });
+
+  it("knows the three buttons the web rules hand over", () => {
+    const nudge = java("Nudge");
+    for (const action of ["log", "snooze", "bed"])
+      expect(nudge).toContain(`"${action}"`);
   });
 });

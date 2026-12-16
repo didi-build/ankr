@@ -69,7 +69,7 @@ jobs:
             exit 1
           }
           # The app's own classes must be in the APK; without LauncherActivity it crashes on launch.
-          for class in LauncherActivity Application DelegationService; do
+          for class in LauncherActivity Application DelegationService PageLink NudgeAlarms NudgeReceiver RearmReceiver AlarmActivity; do
             unzip -p "$apk" 'classes*.dex' | grep -aq "Lbuild/didi/ankr/$class;" || {
               echo "::error::build.didi.ankr.$class is missing from the APK"
               exit 1
