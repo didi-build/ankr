@@ -3,7 +3,8 @@
 // the Android app only when the site's Digital Asset Links file names the app's package and the
 // SHA-256 fingerprint of its signing key, and the app names the same site (ADR 0021). The two files
 // are edited by hand, so this proves they agree. Whether Chrome accepts them is the manual phone
-// check in docs/runbooks/android-app.md.
+// check in docs/runbooks/android-app.md. It also checks git tracks the app's Java classes.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,5 +71,19 @@ describe("Android app (android/twa-manifest.json)", () => {
     expect(twa.shortcuts.map((s) => [s.name, new URL(s.url).pathname])).toEqual([
       ["Log food", "/add"],
     ]);
+  });
+});
+
+describe("Android app sources", () => {
+  it("keeps the app's Java classes in git (the package folder is named build/)", () => {
+    const tracked = execFileSync("git", ["ls-files", "android/app/src/main/java"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    for (const name of ["LauncherActivity", "Application", "DelegationService"]) {
+      expect(tracked).toContain(
+        `android/app/src/main/java/build/didi/ankr/${name}.java`,
+      );
+    }
   });
 });

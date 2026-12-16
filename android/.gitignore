@@ -1,9 +1,14 @@
-.gradle/
-app/build/
-build/
-local.properties
+# Build output, anchored to this folder. A bare "build/" would also hide the Java package folder
+# app/src/main/java/build/ (the package is build.didi.ankr), which left the APK without its
+# LauncherActivity and made it crash on launch.
+/.gradle/
+/build/
+/app/build/
+/local.properties
 *.keystore
 *.jks
 *.apk
 *.aab
-.idea/
+/.idea/
+# The repo's root .gitignore ignores every build/ folder; keep the package folder.
+!/app/src/main/java/build/
