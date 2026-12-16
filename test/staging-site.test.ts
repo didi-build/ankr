@@ -158,6 +158,17 @@ describe("the staging build's layout (integration: temporary folders)", () => {
     expect(result).toMatchObject({ files: 4, migrations: 1 });
   });
 
+  it("carries dot-folders such as .well-known/ into assets/", () => {
+    const root = checkout();
+    mkdirSync(join(root, "dist/site/.well-known"));
+    writeFileSync(join(root, "dist/site/.well-known/security.txt"), "Contact: x\n");
+    const result = layOut(root);
+    expect(tree(join(root, "dist/staging-site/assets"))).toContain(
+      ".well-known/security.txt",
+    );
+    expect(result.files).toBe(5);
+  });
+
   it("keeps an empty migrations/ folder when there is no migration yet", () => {
     const root = checkout();
     layOut(root);
