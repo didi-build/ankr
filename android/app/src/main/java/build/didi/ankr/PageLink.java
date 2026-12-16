@@ -141,6 +141,7 @@ final class PageLink {
                 }
                 validated = null;
                 channelOpen = false;
+                status("connected to " + name.getPackageName());
                 session.validateRelationship(
                         CustomTabsService.RELATION_USE_AS_ORIGIN, siteOrigin, null);
                 main.postDelayed(() -> {
@@ -173,7 +174,7 @@ final class PageLink {
             synchronized (PageLink.this) {
                 boolean first = validated == null;
                 validated = result;
-                if (!result) status("refused (assetlinks.json has no use_as_origin for this app)");
+                status(result ? "Chrome's check passed" : "Chrome's check failed (use_as_origin)");
                 if (first) launchWaiting();
             }
         }
@@ -182,6 +183,7 @@ final class PageLink {
         public void onNavigationEvent(int navigationEvent, Bundle extras) {
             if (navigationEvent != NAVIGATION_FINISHED) return;
             synchronized (PageLink.this) {
+                status("page loaded");
                 // A second try once the page has loaded, in case the first one came too early.
                 if (!channelOpen) askForChannel("after the page loaded");
             }
@@ -201,15 +203,20 @@ final class PageLink {
         public void onPostMessage(String message, Bundle extras) {
             NudgeList list = NudgeList.parse(message);
             if (list == null) {
-                Log.w(TAG, "ignored a message that isn't a nudge list");
+                status("a message that isn't a list");
                 return;
             }
+            status("list received");
             NudgeAlarms.replace(app, list);
         }
     };
 
     private void askForChannel(String when) {
-        if (session == null || !Boolean.TRUE.equals(validated)) return;
+        if (session == null) return;
+        if (!Boolean.TRUE.equals(validated)) {
+            status("skipped asking " + when + " (check not passed)");
+            return;
+        }
         boolean asked = session.requestPostMessageChannel(APP_ORIGIN, siteOrigin, new Bundle());
         status(asked ? "asked " + when + ", waiting for Chrome" : "Chrome refused the channel " + when);
     }
