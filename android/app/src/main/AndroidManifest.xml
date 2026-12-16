@@ -186,6 +186,10 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <!-- Chrome binds to this to carry the page's messages to the app (PageLink). -->
+        <service android:name="androidx.browser.customtabs.PostMessageService"
+            android:exported="true" />
+
         <!-- Nudge alarms ringing and In 30 min taps; only Ankr sends these. -->
         <receiver android:name=".NudgeReceiver" android:exported="false" />
 

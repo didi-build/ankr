@@ -55,7 +55,8 @@ The channel only exists while Ankr is open in the app: a log made in plain Chrom
 **Check on the phone:** long-press Ankr's icon, **Test nudge**. A sample nudge rings 10 seconds later; lock the phone first to see it full screen. Its text says how the link to the page went (`open` is good) and when the last list arrived. Open Ankr once first, so the page can send a list.
 
 - **No notification:** Settings > Apps > Ankr > Notifications must be on.
-- **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch, Settings > Apps > Ankr > Full screen notifications.
+- **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch (the test text says `Full screen: off`). **Test nudge** opens it when it is off.
+- **Link says `Chrome refused the channel`:** Chrome only opens it for an app in front, and binds to the app's `PostMessageService`; `PageLink` asks before the page covers the launcher, then again after the page loads.
 - **Link says `refused`:** `assetlinks.json` lacks `use_as_origin`, or Chrome cached the old file: clear Chrome's data for the site or reinstall the app.
 
 ## Install on the phone

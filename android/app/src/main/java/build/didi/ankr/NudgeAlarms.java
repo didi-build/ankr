@@ -89,7 +89,8 @@ final class NudgeAlarms {
                 : "Last list: " + list.nudges.size() + " today, received "
                         + android.text.format.DateFormat.getTimeFormat(context)
                                 .format(new java.util.Date(store.listAt())) + ".";
-        String body = "This is a test. Link to the page: " + store.link() + ". " + lists;
+        String body = "This is a test. Full screen: " + (canShowFullScreen(context) ? "on" : "off")
+                + ". Link to the page: " + store.link() + ". " + lists;
         java.util.List<String> actions = java.util.Arrays.asList(Nudge.LOG, Nudge.SNOOZE);
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
@@ -106,6 +107,12 @@ final class NudgeAlarms {
             store.saveSnooze(null);
         }
         show(context, nudge);
+    }
+
+    /** Android 14+ lets people turn full-screen nudges off per app (Settings, Full screen). */
+    static boolean canShowFullScreen(Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                || notifications(context).canUseFullScreenIntent();
     }
 
     static void createChannel(Context context) {

@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -30,7 +32,9 @@ import java.util.Arrays;
  *
  * The channel, following https://developer.chrome.com/docs/android/post-message-twa:
  * 1. Ask Chrome to check the site lets this app use an origin (assetlinks.json's use_as_origin).
- * 2. When a page has loaded, ask for a channel from android-app://build.didi.ankr to the site.
+ * 2. Ask for a channel from android-app://build.didi.ankr to the site, while the app is in front
+ *    (Chrome refuses an app in the background), and again after a page load if it isn't open.
+ *    Chrome binds to the app's PostMessageService (AndroidManifest.xml) to carry the messages.
  * 3. When it is ready, say hello: the page gets a message event with a port, and posts each new
  *    list on that port (src/app/nudge-channel.ts). Lists arrive in onPostMessage.
  */
@@ -39,6 +43,8 @@ final class PageLink {
     static final Uri APP_ORIGIN = Uri.parse("android-app://build.didi.ankr");
     private static final String HELLO = "{\"type\":\"ankr.hello\",\"version\":1}";
     private static final int PAGE_COLOR = Color.parseColor("#F4F4F2");
+    /** How long to wait for Chrome's check before showing the page anyway. */
+    private static final long VALIDATION_WAIT_MS = 2000;
 
     private static PageLink instance;
 
@@ -50,10 +56,12 @@ final class PageLink {
     private final Context app;
     private final NudgeStore store;
     private final Uri siteOrigin;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private CustomTabsSession session;
     private boolean binding;
-    private boolean validated;
-    private boolean channelAsked;
+    /** Chrome's answer to the use_as_origin check: null while it is checking. */
+    private Boolean validated;
+    private boolean channelOpen;
     private Activity waitingActivity;
     private Uri waitingUri;
 
@@ -63,14 +71,20 @@ final class PageLink {
         this.siteOrigin = Uri.parse("https://" + app.getString(R.string.hostName));
     }
 
-    /** Shows {@code uri} full screen, then closes {@code from}. */
+    /**
+     * Shows {@code uri} full screen, then closes {@code from}.
+     *
+     * Chrome only opens a channel for an app that is in front, so the channel is asked for here,
+     * while {@code from} is still showing, before the page covers it. The first time, that means
+     * waiting for Chrome's use_as_origin check (at most {@link #VALIDATION_WAIT_MS}).
+     */
     synchronized void open(Activity from, Uri uri) {
-        if (session != null) {
-            launch(from, uri);
-            return;
-        }
         waitingActivity = from;
         waitingUri = uri;
+        if (session != null) {
+            if (validated != null) launchWaiting();
+            return;
+        }
         if (binding) return;
         String browser = browser();
         binding = browser != null
@@ -90,7 +104,14 @@ final class PageLink {
         return chrome != null ? chrome : CustomTabsClient.getPackageName(app, null);
     }
 
-    private void launch(Activity from, Uri uri) {
+    /** Asks for the channel (while the launcher is still in front), then shows the page. */
+    private void launchWaiting() {
+        Activity from = waitingActivity;
+        Uri uri = waitingUri;
+        waitingActivity = null;
+        waitingUri = null;
+        if (from == null || session == null) return;
+        askForChannel("before the page opened");
         CustomTabColorSchemeParams colors = new CustomTabColorSchemeParams.Builder()
                 .setToolbarColor(PAGE_COLOR)
                 .setNavigationBarColor(PAGE_COLOR)
@@ -111,20 +132,26 @@ final class PageLink {
                 binding = false;
                 client.warmup(0);
                 session = client.newSession(callback);
-                Activity from = waitingActivity;
-                Uri uri = waitingUri;
-                waitingActivity = null;
-                waitingUri = null;
                 if (session == null) {
                     status("Chrome refused a session");
+                    Activity from = waitingActivity;
+                    waitingActivity = null;
                     if (from != null) from.finish();
                     return;
                 }
-                validated = false;
-                channelAsked = false;
+                validated = null;
+                channelOpen = false;
                 session.validateRelationship(
                         CustomTabsService.RELATION_USE_AS_ORIGIN, siteOrigin, null);
-                if (from != null) launch(from, uri);
+                main.postDelayed(() -> {
+                    synchronized (PageLink.this) {
+                        if (validated == null) {
+                            status("Chrome's check took too long");
+                            validated = false;
+                            launchWaiting();
+                        }
+                    }
+                }, VALIDATION_WAIT_MS);
             }
         }
 
@@ -133,6 +160,7 @@ final class PageLink {
             synchronized (PageLink.this) {
                 session = null;
                 binding = false;
+                channelOpen = false;
                 status("closed (Chrome disconnected)");
             }
         }
@@ -143,9 +171,10 @@ final class PageLink {
         public void onRelationshipValidationResult(
                 int relation, Uri requestedOrigin, boolean result, Bundle extras) {
             synchronized (PageLink.this) {
+                boolean first = validated == null;
                 validated = result;
                 if (!result) status("refused (assetlinks.json has no use_as_origin for this app)");
-                askForChannel();
+                if (first) launchWaiting();
             }
         }
 
@@ -153,15 +182,15 @@ final class PageLink {
         public void onNavigationEvent(int navigationEvent, Bundle extras) {
             if (navigationEvent != NAVIGATION_FINISHED) return;
             synchronized (PageLink.this) {
-                // A newly loaded page has no port yet: ask again.
-                channelAsked = false;
-                askForChannel();
+                // A second try once the page has loaded, in case the first one came too early.
+                if (!channelOpen) askForChannel("after the page loaded");
             }
         }
 
         @Override
         public void onMessageChannelReady(Bundle extras) {
             synchronized (PageLink.this) {
+                channelOpen = true;
                 if (session == null) return;
                 int sent = session.postMessage(HELLO, null);
                 status(sent == CustomTabsService.RESULT_SUCCESS ? "open" : "open, hello failed");
@@ -179,11 +208,10 @@ final class PageLink {
         }
     };
 
-    /** Asks for the channel once per page, after Chrome has checked the app may use its origin. */
-    private void askForChannel() {
-        if (session == null || !validated || channelAsked) return;
-        channelAsked = session.requestPostMessageChannel(APP_ORIGIN, siteOrigin, new Bundle());
-        if (!channelAsked) status("Chrome refused the channel");
+    private void askForChannel(String when) {
+        if (session == null || !Boolean.TRUE.equals(validated)) return;
+        boolean asked = session.requestPostMessageChannel(APP_ORIGIN, siteOrigin, new Bundle());
+        status(asked ? "asked " + when + ", waiting for Chrome" : "Chrome refused the channel " + when);
     }
 
     private void status(String status) {
