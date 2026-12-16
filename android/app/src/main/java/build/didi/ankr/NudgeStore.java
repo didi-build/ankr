@@ -13,7 +13,8 @@ final class NudgeStore {
     private static final String LIST_AT = "listAt";
     private static final String SNOOZE = "snooze";
     private static final String ARMED = "armed";
-    private static final String LINK = "link";
+    private static final String LINK = "linkLog";
+    private static final int LINK_STEPS = 8;
     private static final String ASKED_NOTIFICATIONS = "askedNotifications";
 
     private final SharedPreferences prefs;
@@ -53,11 +54,26 @@ final class NudgeStore {
     }
 
     String link() {
-        return prefs.getString(LINK, "not opened yet");
+        String log = prefs.getString(LINK, "");
+        return log.isEmpty() ? "not opened yet" : log;
     }
 
-    void saveLink(String status) {
-        prefs.edit().putString(LINK, status).apply();
+    /**
+     * Adds a step of the link to the page to a short log (the last few steps, newest last), so the
+     * Test nudge shows the whole sequence rather than only the last step.
+     */
+    void saveLink(String step) {
+        String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date());
+        String log = prefs.getString(LINK, "");
+        String[] lines = (log.isEmpty() ? "" : log + "\n").concat(time + " " + step).split("\n");
+        int from = Math.max(0, lines.length - LINK_STEPS);
+        StringBuilder kept = new StringBuilder();
+        for (int i = from; i < lines.length; i++) {
+            if (kept.length() > 0) kept.append('\n');
+            kept.append(lines[i]);
+        }
+        prefs.edit().putString(LINK, kept.toString()).apply();
     }
 
     boolean askedNotifications() {

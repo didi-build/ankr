@@ -20,7 +20,10 @@ import android.os.Build;
  * - When the phone is locked, the nudge opens full screen like an alarm ({@link AlarmActivity}).
  */
 final class NudgeAlarms {
-    static final String CHANNEL = "nudges";
+    /** Ankr's nudge channel. Android fixes a channel's settings once made, hence the new id. */
+    static final String CHANNEL = "nudges-v2";
+    /** Earlier channels, deleted on start: "nudges" put a badge on the icon (Didi, 2026-12-16). */
+    private static final String[] OLD_CHANNELS = {"nudges"};
     static final int NOTIFICATION_ID = 1;
     static final long SNOOZE_MS = 30 * 60 * 1000L;
 
@@ -90,7 +93,7 @@ final class NudgeAlarms {
                         + android.text.format.DateFormat.getTimeFormat(context)
                                 .format(new java.util.Date(store.listAt())) + ".";
         String body = "This is a test. Full screen: " + (canShowFullScreen(context) ? "on" : "off")
-                + ". Link to the page: " + store.link() + ". " + lists;
+                + ". " + lists + "\nLink to the page:\n" + store.link();
         java.util.List<String> actions = java.util.Arrays.asList(Nudge.LOG, Nudge.SNOOZE);
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
@@ -122,7 +125,11 @@ final class NudgeAlarms {
         channel.setDescription("Reminders to eat, from your last log");
         channel.enableVibration(true);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        notifications(context).createNotificationChannel(channel);
+        // No badge on the icon: Didi keeps the badge for things to check inside the app.
+        channel.setShowBadge(false);
+        NotificationManager manager = notifications(context);
+        for (String old : OLD_CHANNELS) manager.deleteNotificationChannel(old);
+        manager.createNotificationChannel(channel);
     }
 
     private static void show(Context context, Nudge nudge) {
