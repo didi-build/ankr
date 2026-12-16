@@ -12,7 +12,7 @@ import type { Clock } from "../src/core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
 import { cameraProblem } from "../src/app/camera.ts";
-import { signedOutView } from "../src/app/signed-out.ts";
+import { runsInstalled, signedOutView } from "../src/app/signed-out.ts";
 import { swipeCommits, swipeLayout } from "../src/app/swipe.ts";
 import { showsNav, swipeTarget, transitionFor } from "../src/app/transitions.ts";
 import {
@@ -337,6 +337,27 @@ describe("cameraProblem", () => {
 });
 
 // Unit seam: the pure rule for where a signed-out visitor lands (src/app/signed-out.ts).
+describe("signedOutView in the installed app", () => {
+  it("opens sign-in at / instead of the landing page", () => {
+    expect(signedOutView("/", true)).toBe("signin");
+    expect(signedOutView("/add", true)).toBe("signin");
+  });
+});
+
+describe("runsInstalled", () => {
+  const tab = { standalone: false, androidAppVersion: undefined, referrer: "" };
+  it("is false in a browser tab", () => {
+    expect(runsInstalled(tab)).toBe(false);
+  });
+  it("is true in the home-screen web app and in the Android app", () => {
+    expect(runsInstalled({ ...tab, standalone: true })).toBe(true);
+    expect(runsInstalled({ ...tab, androidAppVersion: 3 })).toBe(true);
+    expect(runsInstalled({ ...tab, referrer: "android-app://build.didi.ankr/" })).toBe(
+      true,
+    );
+  });
+});
+
 describe("signedOutView", () => {
   it("shows the landing page at the front door", () => {
     expect(signedOutView("/")).toBe("landing");

@@ -3,7 +3,8 @@
 // while the new one enters, tabs slide, Settings pushes and pops, and the nav stays put with its
 // thumb sliding between tabs.
 //
-//   /            Today when signed in; the landing page when signed out (./signed-out.ts)
+//   /            Today when signed in; when signed out, the landing page in a browser tab and
+//                sign-in in the installed app (./signed-out.ts)
 //   /add         Add (the Log food shortcut opens it directly)
 //   /days        Days
 //   /settings    My rhythm
@@ -24,6 +25,7 @@ import {
 } from "react-router-dom";
 import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../core/types.ts";
+import { storedAndroidVersion } from "./android-app.ts";
 import { AnkrApi, SignedOutError } from "./api.ts";
 import { AppContext, OverlayContext, type AppEnv } from "./context.tsx";
 import { AddPage } from "./pages/AddPage.tsx";
@@ -33,10 +35,25 @@ import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
 import { tabPath } from "./pages/tabs.ts";
-import { signedOutView } from "./signed-out.ts";
+import { runsInstalled, signedOutView } from "./signed-out.ts";
 import { usePageSwipe } from "./swipe.ts";
 import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
 import "./app.css";
+
+/** Ankr is running as an installed app (home-screen web app or the Android app). */
+function installedNow(): boolean {
+  let androidAppVersion: number | undefined;
+  try {
+    androidAppVersion = storedAndroidVersion(sessionStorage);
+  } catch {
+    androidAppVersion = undefined;
+  }
+  return runsInstalled({
+    standalone: window.matchMedia?.("(display-mode: standalone)").matches ?? false,
+    androidAppVersion,
+    referrer: document.referrer,
+  });
+}
 
 type Stage = { current: Location; previous: Location | null; anim: Transition | null };
 
@@ -115,8 +132,9 @@ function SignedIn({ api }: { api: AnkrApi }) {
       (error: unknown) => {
         if (!live) return;
         if (error instanceof SignedOutError) {
-          if (signedOutView(window.location.pathname) === "landing") setSignedOut(true);
-          else navigateRef.current("/signin/", { replace: true });
+          if (signedOutView(window.location.pathname, installedNow()) === "landing") {
+            setSignedOut(true);
+          } else navigateRef.current("/signin/", { replace: true });
           return;
         }
         // Offline or a server hiccup: carry on with the default cutoff.
