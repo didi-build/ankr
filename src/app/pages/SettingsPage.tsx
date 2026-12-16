@@ -12,7 +12,7 @@
 // the passkey flag, so the next sign-in offers the fingerprint first; the cached app page holds no
 // personal data, so it stays.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   SettingsScreen,
@@ -24,45 +24,13 @@ import {
   NEXT_WINDOW_OPENS_AFTER_MS,
 } from "../../core/entry-rules.ts";
 import { HOUR_MS } from "../../core/local-time.ts";
-import {
-  androidAppRow,
-  isAndroidAppInstalled,
-  isAndroidBrowser,
-  storedAndroidVersion,
-  type AndroidAppRow,
-} from "../android-app.ts";
+import { useAndroidAppRow } from "../use-android-app-row.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
 import { minuteAsClock } from "../view/format.ts";
 
 /** "5:00 am"; with `short`, a time on the hour drops its minutes ("9 pm"). */
-/** The Android row for this browser; asks Chrome whether the app is installed. */
-function useAndroidAppRow(): AndroidAppRow {
-  const [row, setRow] = useState<AndroidAppRow>({ kind: "none" });
-  useEffect(() => {
-    let live = true;
-    let appVersion: number | undefined;
-    try {
-      appVersion = storedAndroidVersion(sessionStorage);
-    } catch {
-      appVersion = undefined;
-    }
-    const onAndroid = isAndroidBrowser(navigator.userAgent);
-    void (async () => {
-      const appInstalled =
-        onAndroid &&
-        appVersion === undefined &&
-        (await isAndroidAppInstalled(navigator));
-      if (live) setRow(androidAppRow({ onAndroid, appVersion, appInstalled }));
-    })();
-    return () => {
-      live = false;
-    };
-  }, []);
-  return row;
-}
-
 const clock = (minute: number, short = false) => {
   const { time, period } = minuteAsClock(minute);
   return `${short ? time.replace(/:00$/, "") : time} ${period}`;

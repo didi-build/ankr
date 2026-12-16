@@ -826,3 +826,14 @@
     font-size: 32px;
   }
 }
+
+/* The Android app offer (Android Chrome only): pinned above the bottom edge. */
+.r-land-toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 30;
+  max-width: 520px;
+  margin: 0 auto;
+}

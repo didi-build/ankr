@@ -1,5 +1,6 @@
 import "../../components/rhythm-base/rhythm.css";
 import "./LandingScreen.css";
+import { Toast } from "../../components/toast/Toast.js";
 
 // The landing page: what signed-out visitors see at `/`, and the privacy notice at `/privacy`.
 // Designed with Didi on the landing canvas (https://claude.ai/artifact/NorCKvKqBLXry4REp1rzEy).
@@ -14,6 +15,8 @@ export type LandingScreenProps = {
   signInHref?: string;
   /** Shown in the privacy section when set: where to write with privacy questions. */
   contactEmail?: string;
+  /** Android only, app not installed: a toast offering the Android app (ADR 0021). */
+  androidApp?: { href: string; onDismiss: () => void };
 };
 
 /** When the privacy section last changed. */
@@ -175,6 +178,7 @@ function PhoneCard() {
 export function LandingScreen({
   signInHref = "/signin/",
   contactEmail,
+  androidApp,
 }: LandingScreenProps) {
   const words = STATEMENT.split(" ");
   return (
@@ -363,6 +367,15 @@ export function LandingScreen({
           Ankr
         </div>
       </footer>
+      {androidApp && (
+        <div className="r-land-toast">
+          <Toast
+            message="Ankr has an Android app."
+            action={{ label: "Get it", href: androidApp.href }}
+            onDismiss={androidApp.onDismiss}
+          />
+        </div>
+      )}
     </div>
   );
 }

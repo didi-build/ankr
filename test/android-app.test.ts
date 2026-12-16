@@ -13,7 +13,9 @@ import {
   ANDROID_OPEN_URL,
   ANDROID_VERSION_KEY,
   LATEST_ANDROID_VERSION_CODE,
+  ANDROID_TOAST_QUIET_MS,
   androidAppRow,
+  offerAndroidToast,
   isAndroidBrowser,
   noteAndroidLaunch,
   storedAndroidVersion,
@@ -142,5 +144,29 @@ describe("the Android app's version and launch URLs", () => {
       { platform: "play", id: "build.didi.ankr" },
     ]);
     expect(manifest.prefer_related_applications).toBe(false);
+  });
+});
+
+describe("offerAndroidToast (landing page)", () => {
+  const get = { kind: "get", href: ANDROID_APK_URL } as const;
+  const now = Date.UTC(2026, 11, 16);
+
+  it("offers the app where Settings would say Get, until Not now", () => {
+    expect(offerAndroidToast(get, undefined, now)).toBe(true);
+    expect(offerAndroidToast(get, now - 1000, now)).toBe(false);
+  });
+
+  it("offers it again 30 days after Not now", () => {
+    expect(offerAndroidToast(get, now - ANDROID_TOAST_QUIET_MS, now)).toBe(true);
+  });
+
+  it("never offers it when the app is installed, inside the app, or off Android", () => {
+    expect(
+      offerAndroidToast({ kind: "open", href: ANDROID_OPEN_URL }, undefined, now),
+    ).toBe(false);
+    expect(
+      offerAndroidToast({ kind: "update", href: ANDROID_APK_URL }, undefined, now),
+    ).toBe(false);
+    expect(offerAndroidToast({ kind: "none" }, undefined, now)).toBe(false);
   });
 });

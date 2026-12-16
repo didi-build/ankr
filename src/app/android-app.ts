@@ -117,3 +117,20 @@ export async function isAndroidAppInstalled(nav: Navigator): Promise<boolean> {
 }
 
 export const isAndroidBrowser = (userAgent: string) => /\bAndroid\b/.test(userAgent);
+
+/** localStorage key: when the landing page's Android toast was last dismissed (ms since epoch). */
+export const ANDROID_TOAST_DISMISSED_KEY = "ankr.androidToastDismissedAt";
+
+/** After "Not now", the landing page stays quiet about the Android app this long. */
+export const ANDROID_TOAST_QUIET_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The landing page offers the Android app only where Settings would say "Get", and not again
+ * within ANDROID_TOAST_QUIET_MS of a "Not now". */
+export function offerAndroidToast(
+  row: AndroidAppRow,
+  dismissedAt: number | undefined,
+  now: number,
+): boolean {
+  if (row.kind !== "get") return false;
+  return dismissedAt === undefined || now - dismissedAt >= ANDROID_TOAST_QUIET_MS;
+}
