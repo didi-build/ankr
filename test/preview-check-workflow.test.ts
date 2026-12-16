@@ -198,6 +198,8 @@ describe("the staging site artifact (unit: repo guard, ADR 0006)", () => {
     expect(upload.with?.name).toBe(STAGING_SITE_ARTIFACT);
     expect(upload.with?.path).toBe(`${STAGING}/`);
     expect(upload.with?.["if-no-files-found"]).toBe("error");
+    // upload-artifact v4.4+ drops dot-folders such as .well-known/ unless asked to keep them.
+    expect(upload.with?.["include-hidden-files"]).toBe(true);
     // What is kept is exactly the build the Worker probe ran, marker included: only the two
     // uploads follow the probes.
     expect(
@@ -223,6 +225,7 @@ describe("the staging site artifact (unit: repo guard, ADR 0006)", () => {
     expect(upload.with?.["retention-days"]).toBe(7);
     expect(Object.keys(upload.with ?? {}).sort()).toEqual([
       "if-no-files-found",
+      "include-hidden-files",
       "name",
       "path",
       "retention-days",
@@ -245,6 +248,7 @@ describe("the site QA browses (unit: repo guard, Foreman's ADR 0119 slice 5)", (
     expect(upload.uses).toBe(UPLOAD_PIN);
     expect(upload.with?.path).toBe(`${SITE}/`);
     expect(upload.with?.["if-no-files-found"]).toBe("error");
+    expect(upload.with?.["include-hidden-files"]).toBe(true);
     const probe = job.steps.findIndex((s) =>
       /preview-check\.mjs probe /.test(s.run ?? ""),
     );
@@ -263,6 +267,7 @@ describe("the site QA browses (unit: repo guard, Foreman's ADR 0119 slice 5)", (
     expect(upload.with?.["retention-days"]).toBe(3);
     expect(Object.keys(upload.with ?? {}).sort()).toEqual([
       "if-no-files-found",
+      "include-hidden-files",
       "name",
       "path",
       "retention-days",

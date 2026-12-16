@@ -218,6 +218,9 @@ jobs:
           name: staging-site
           path: dist/staging-site/
           if-no-files-found: error
+          # The build is all ours and holds no secret; without this, v4.4+ drops dot-folders
+          # such as assets/.well-known/ from the artifact, so Foreman would never serve them.
+          include-hidden-files: true
           retention-days: 7
       - name: Keep the probed build for QA's browser
         if: github.event_name == 'pull_request'
@@ -226,4 +229,6 @@ jobs:
           name: qa-site
           path: dist/site/
           if-no-files-found: error
+          # As for staging-site: QA browses the same files, dot-folders included.
+          include-hidden-files: true
           retention-days: 3
