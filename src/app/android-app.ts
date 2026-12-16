@@ -19,7 +19,7 @@ export const ANDROID_PACKAGE = "build.didi.ankr";
  * android/app/build.gradle `versionCode` (test/android-app.test.ts keeps all three equal). Main
  * publishes that build as the latest release, so this site and the APK link agree.
  */
-export const LATEST_ANDROID_VERSION_CODE = 3;
+export const LATEST_ANDROID_VERSION_CODE = 4;
 
 /** Always the newest APK: .github/workflows/android.yml publishes each main build as a release. */
 export const ANDROID_APK_URL =

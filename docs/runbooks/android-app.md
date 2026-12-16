@@ -4,12 +4,13 @@
 
 ## What is where
 
-| Path                                 | Does                                                                                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `android/`                           | The Bubblewrap project (Gradle). `twa-manifest.json` is its settings: package, colours, shortcut, key fingerprints |
-| `public/.well-known/assetlinks.json` | Tells Chrome that `build.didi.ankr`, signed with the release key, may open the site full screen                    |
-| `.github/workflows/android.yml`      | Builds the signed release APK (`ankr-apk` artifact); on main it also publishes it as the latest GitHub release     |
-| `test/android-asset-links.test.ts`   | Checks the trust file and `twa-manifest.json` name the same package and fingerprints                               |
+| Path                                         | Does                                                                                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `android/`                                   | The Bubblewrap project (Gradle). `twa-manifest.json` is its settings: package, colours, shortcut, key fingerprints                                      |
+| `public/.well-known/assetlinks.json`         | Tells Chrome that `build.didi.ankr`, signed with the release key, may open the site full screen                                                         |
+| `.github/workflows/android.yml`              | Builds the signed release APK (`ankr-apk` artifact); on main it also publishes it as the latest GitHub release                                          |
+| `test/android-asset-links.test.ts`           | Checks the trust file and `twa-manifest.json` name the same package and fingerprints                                                                    |
+| `android/app/src/main/java/build/didi/ankr/` | The app's own code: `LauncherActivity` + `PageLink` open the site and hold the nudge channel; `Nudge*`, `RearmReceiver` and `AlarmActivity` ring nudges |
 
 ## The signing key
 
@@ -39,6 +40,23 @@ The landing page shows the same offer as a toast (**Get it** / **Not now**) wher
 The app opens `/?android=<versionCode>` and its Log food shortcut `/add?android=<versionCode>`; the page keeps the version in `sessionStorage` for that tab only, because the app shares Chrome's `localStorage` with ordinary tabs.
 
 To ship a new app version, bump the versionCode in all of these together (`test/android-app.test.ts` checks them): `android/app/build.gradle` (`versionCode`, `versionName`, `launchUrl`, the shortcut `url`), `android/twa-manifest.json` (`appVersionCode`, `appVersionName`, `startUrl`, the shortcut `url`) and `LATEST_ANDROID_VERSION_CODE` in `src/app/android-app.ts`. The merge publishes the APK and the site in the same push, so older apps see **New app version** once both are out.
+
+## Nudges
+
+The page works out the nudges; the app only rings them ([ADR 0022](../decisions/0022-nudges-ring-on-the-phone.md)).
+
+1. `LauncherActivity` asks once (Android 13+) to show notifications, then `PageLink` opens the site full screen. `PageLink` replaces android-browser-helper's launcher so the app owns Chrome's session, which the channel needs; it has no splash screen.
+2. `PageLink` asks Chrome to check `assetlinks.json` lists `delegate_permission/common.use_as_origin` for the app, and after each page load asks for a postMessage channel from `android-app://build.didi.ankr` to the site. When it opens, the app posts `{"type":"ankr.hello","version":1}`; the page answers on the port it got.
+3. The page posts the list as a JSON string, `{"type":"ankr.nudges","version":1,"nudges":[...],"tomorrowMorning":{...}}`. `NudgeAlarms.replace` arms one exact alarm per nudge (`USE_EXACT_ALARM`). The same list again changes nothing; a new list cancels the old alarms, the snooze and the showing nudge. `RearmReceiver` arms the stored list again after a reboot or an app update.
+4. A nudge shows as notification id 1 in the **Nudges** channel (high importance). On a locked phone it opens full screen (`AlarmActivity`, `USE_FULL_SCREEN_INTENT`). **Log food** opens `/add`, tapping it opens `/`, **Going to bed** opens `/?bed=<day>` (the day is the start of the nudge id), **In 30 min** rings it again 30 minutes later without that button.
+
+The channel only exists while Ankr is open in the app: a log made in plain Chrome reaches the alarms the next time the app opens.
+
+**Check on the phone:** long-press Ankr's icon, **Test nudge**. A sample nudge rings 10 seconds later; lock the phone first to see it full screen. Its text says how the link to the page went (`open` is good) and when the last list arrived. Open Ankr once first, so the page can send a list.
+
+- **No notification:** Settings > Apps > Ankr > Notifications must be on.
+- **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch, Settings > Apps > Ankr > Full screen notifications.
+- **Link says `refused`:** `assetlinks.json` lacks `use_as_origin`, or Chrome cached the old file: clear Chrome's data for the site or reinstall the app.
 
 ## Install on the phone
 
