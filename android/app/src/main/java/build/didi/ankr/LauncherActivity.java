@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.widget.Toast;
 
 /**
@@ -29,6 +30,16 @@ public class LauncherActivity extends Activity {
             NudgeAlarms.notifications(this).cancel(NudgeAlarms.NOTIFICATION_ID);
         }
         if (ACTION_TEST_NUDGE.equals(intent.getAction())) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    && !NudgeAlarms.canShowFullScreen(this)) {
+                // Android 14+: full-screen nudges are a per-app switch. Open it, then test again.
+                Toast.makeText(this, "Turn on full screen for Ankr, then try Test nudge again.",
+                        Toast.LENGTH_LONG).show();
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:" + getPackageName())));
+                finish();
+                return;
+            }
             NudgeAlarms.ringTest(this, TEST_DELAY_MS);
             Toast.makeText(this, "Test nudge in 10 seconds. Lock the phone to see it full screen.",
                     Toast.LENGTH_LONG).show();
