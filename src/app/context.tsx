@@ -1,10 +1,11 @@
-// What every page shares: the API client, the phone's time zone and the day cutoff, and a clock
-// that ticks each minute so countdowns move.
+// What every page shares: the API client, the phone's time zone, the day cutoff and the data cache
+// (ADR 0023), and a clock that ticks each minute so countdowns move.
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Clock } from "../core/ports.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../core/types.ts";
 import { AnkrApi } from "./api.ts";
+import { DataCache } from "./data-cache.ts";
 
 export interface AppEnv {
   api: AnkrApi;
@@ -12,12 +13,15 @@ export interface AppEnv {
   tz: string;
   /** Minutes after midnight before which a log counts for the day before. */
   cutoffMinutes: number;
+  /** What the server last answered, shared by every page (ADR 0023). */
+  cache: DataCache;
 }
 
 export const AppContext = createContext<AppEnv>({
   api: new AnkrApi((input, init) => fetch(input, init)),
   tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
+  cache: new DataCache(),
 });
 
 export function useApp(): AppEnv {

@@ -25,6 +25,12 @@ body {
   position: absolute;
   inset: 0;
 }
+/* A kept page out of view (./stage.ts): still mounted, so it comes back as it was. Not
+   display: none, which would restart its animations and lose its scroll. */
+.app-scr.is-parked {
+  visibility: hidden;
+  pointer-events: none;
+}
 /* A page's own vertical lists pan only up and down, so a sideways drag reaches the page swipe
    (./swipe.ts) instead of starting a scroll. */
 .app-scr .r-today-main,

@@ -27,6 +27,7 @@ import { HOUR_MS } from "../../core/local-time.ts";
 import { useAndroidAppRow } from "../use-android-app-row.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
+import { forgetCutoff } from "../remembered-cutoff.ts";
 import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
 import { minuteAsClock } from "../view/format.ts";
 
@@ -39,6 +40,7 @@ const clock = (minute: number, short = false) => {
 /** Forgets what this phone kept for the deleted account, then opens the landing page. */
 async function leaveAfterDelete(): Promise<void> {
   localStorage.removeItem(HAS_PASSKEY_KEY);
+  forgetCutoff();
   if ("caches" in window) {
     for (const name of await caches.keys()) await caches.delete(name);
   }
@@ -67,6 +69,7 @@ export function SettingsPage() {
         return;
       }
     }
+    forgetCutoff();
     window.location.replace("/");
   };
 
@@ -79,6 +82,7 @@ export function SettingsPage() {
     } catch (error) {
       // Signed out meanwhile: the account can't be reached from here, so start again at sign-in.
       if (error instanceof SignedOutError) {
+        forgetCutoff();
         window.location.replace("/signin/");
         return;
       }

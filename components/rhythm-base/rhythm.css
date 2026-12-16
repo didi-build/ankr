@@ -253,6 +253,23 @@
   }
 }
 
+/* A placeholder block while a page waits for its first data (ADR 0023): the shape of what is
+   coming, in the rail grey, breathing softly. Never text, never colour. */
+.r-skel {
+  display: block;
+  background: var(--r-line);
+  border-radius: 8px;
+  animation: r-skel-breathe 1.4s ease-in-out infinite alternate;
+}
+@keyframes r-skel-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
 /* Reduced motion: nothing moves; steps and sheets still crossfade so nothing hard-cuts. */
 @media (prefers-reduced-motion: reduce) {
   .r-screen *,

@@ -23,6 +23,11 @@ export type DaysScreenProps = {
   /** Trends: the last seven days and their summaries. */
   week: WeekDay[];
   summary: TrendSummaryProps;
+  /**
+   * The days are still on their way: the header shows as usual and the list shows placeholder
+   * day cards that the data replaces in place (ADR 0023).
+   */
+  loading?: boolean;
   /** When set, the bottom sheet is open on this entry. */
   sheet?: Omit<EntrySheetProps, "onClose">;
   onView?: (view: DaysView) => void;
@@ -51,8 +56,10 @@ export function DaysScreen(props: DaysScreenProps) {
           onChange={(v) => props.onView?.(v as DaysView)}
         />
       </header>
-      <main className="r-days-main">
-        {view === "Photos" ? (
+      <main className="r-days-main" aria-busy={props.loading || undefined}>
+        {props.loading ? (
+          <DaysPlaceholder />
+        ) : view === "Photos" ? (
           days.map((d) => <DayStrip key={d.label} {...d} onOpenLog={props.onOpenLog} />)
         ) : (
           <>
@@ -75,6 +82,34 @@ export function DaysScreen(props: DaysScreenProps) {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/** Three day cards as shapes: a label, the track line and a few logs on it. */
+function DaysPlaceholder() {
+  const card = (key: number) => (
+    <section key={key} className="r-day r-days-ph">
+      <div className="r-day-head">
+        <span className="r-skel r-days-ph-label" />
+        <span className="r-skel r-days-ph-meta" />
+      </div>
+      <div className="r-day-track">
+        <span className="r-day-line" />
+        {[8, 36, 66].map((left) => (
+          <span
+            key={left}
+            className="r-skel r-days-ph-log"
+            style={{ left: `${left}%` }}
+          />
+        ))}
+      </div>
+      <span className="r-skel r-days-ph-meta" />
+    </section>
+  );
+  return (
+    <div className="r-days-ph-list" aria-hidden="true">
+      {[0, 1, 2].map(card)}
     </div>
   );
 }
