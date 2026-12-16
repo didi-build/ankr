@@ -24,6 +24,11 @@ export type TodayScreenProps = {
   showBed?: boolean;
   rows: TimelineRow[];
   /**
+   * The day's data is still on its way: the header keeps the date, and the headline and timeline
+   * show placeholder shapes that the data replaces in place (ADR 0023).
+   */
+  loading?: boolean;
+  /**
    * When set, the entry pager is open on these pages. `animate` grows it from the tapped card and
    * shrinks it back into the current entry's card (the app; the gallery's stills leave it off).
    */
@@ -47,6 +52,7 @@ export type TodayScreenProps = {
 /** Home: the day as a timeline, led by the one next step. */
 export function TodayScreen(props: TodayScreenProps) {
   const { dateLabel, headline, countdown, sub, showBed = false, rows, pager } = props;
+  const loading = props.loading === true;
   // The entry the pager is on, so its card stays hidden while the pager covers it.
   const [pagerAt, setPagerAt] = useState<number | null>(null);
   const [pagerClosing, setPagerClosing] = useState(false);
@@ -64,7 +70,11 @@ export function TodayScreen(props: TodayScreenProps) {
           <SlidersIcon size={22} />
         </button>
         <p className="r-kick">{dateLabel}</p>
-        <h1 className="r-headline r-rise">{headline}</h1>
+        {loading ? (
+          <TodayHeadPlaceholder />
+        ) : (
+          <h1 className="r-headline r-rise">{headline}</h1>
+        )}
         {countdown !== undefined && (
           <p className="r-today-count r-tn">
             in <b className="r-pop">{countdown.value}</b> · next nudge at{" "}
@@ -81,13 +91,17 @@ export function TodayScreen(props: TodayScreenProps) {
           </div>
         )}
       </header>
-      <main className="r-today-main">
-        <Timeline
-          rows={rows}
-          onOpenEntry={props.onOpenEntry}
-          onLogFood={props.onLogFood}
-          hiddenEntryId={shownId}
-        />
+      <main className="r-today-main" aria-busy={loading || undefined}>
+        {loading ? (
+          <TimelinePlaceholder />
+        ) : (
+          <Timeline
+            rows={rows}
+            onOpenEntry={props.onOpenEntry}
+            onLogFood={props.onLogFood}
+            hiddenEntryId={shownId}
+          />
+        )}
       </main>
       <div className="r-nav-space" aria-hidden="true" />
       {pager ? (
@@ -113,6 +127,47 @@ export function TodayScreen(props: TodayScreenProps) {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/** The headline and its line, as shapes. */
+function TodayHeadPlaceholder() {
+  return (
+    <div className="r-today-ph-head" aria-hidden="true">
+      <span className="r-skel r-today-ph-headline" />
+      <span className="r-skel r-today-ph-sub" />
+    </div>
+  );
+}
+
+/** Two entries and the gap between them, as shapes on the timeline's rail. */
+function TimelinePlaceholder() {
+  const entry = (
+    <div className="r-today-ph-row">
+      <span className="r-skel r-today-ph-time" />
+      <span className="r-today-ph-dot" />
+      <span className="r-today-ph-card">
+        <span className="r-skel r-today-ph-photo" />
+        <span className="r-today-ph-lines">
+          <span className="r-skel r-today-ph-name" />
+          <span className="r-skel r-today-ph-note" />
+        </span>
+      </span>
+    </div>
+  );
+  const gap = (
+    <div className="r-today-ph-row r-today-ph-gap">
+      <span />
+      <span className="r-today-ph-rail" />
+      <span />
+    </div>
+  );
+  return (
+    <div className="r-today-ph" aria-hidden="true">
+      {entry}
+      {gap}
+      {entry}
     </div>
   );
 }

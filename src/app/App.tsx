@@ -11,8 +11,10 @@
 //   /signin/     Sign-in (the Google routes send the phone back here)
 //   /privacy     The landing page at its privacy section, signed in or not
 //
-// Before the signed-in pages show, the shell reads the settings (`GET /api/settings`), which also
-// proves the session: a 401 shows the landing page at / and goes to sign-in anywhere else. On the first run the phone's time zone is saved.
+// The shell reads the settings (`GET /api/settings`), which also proves the session: a 401 shows the
+// landing page at / and goes to sign-in anywhere else. On the first run the phone's time zone is
+// saved. On a phone that has opened Ankr signed in before, the pages draw without waiting for that
+// answer, and Today and Days stay mounted once shown (ADR 0023, ./stage.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,10 +26,12 @@ import {
   type Location,
 } from "react-router-dom";
 import { NavBar, type Tab } from "../../components/nav-bar/NavBar.js";
+import { dayFor } from "../core/day-rules.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../core/types.ts";
 import { storedAndroidVersion } from "./android-app.ts";
 import { AnkrApi, SignedOutError } from "./api.ts";
 import { AppContext, OverlayContext, type AppEnv } from "./context.tsx";
+import { DataCache } from "./data-cache.ts";
 import { AddPage } from "./pages/AddPage.tsx";
 import { DaysPage } from "./pages/DaysPage.tsx";
 import { LandingPage } from "./pages/LandingPage.tsx";
@@ -35,7 +39,10 @@ import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
 import { tabPath } from "./pages/tabs.ts";
+import { dayQuery, recentDaysQuery } from "./queries.ts";
+import { forgetCutoff, rememberCutoff, rememberedCutoff } from "./remembered-cutoff.ts";
 import { runsInstalled, signedOutView } from "./signed-out.ts";
+import { KEPT_PAGES, stageSlots, type SlotRole } from "./stage.ts";
 import { usePageSwipe } from "./swipe.ts";
 import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
 import "./app.css";
@@ -107,15 +114,33 @@ function Pages({ location }: { location: Location }) {
   );
 }
 
-/** The signed-in pages, once the settings are known. */
+/** How long after the app opens the other kept page (Today or Days) is prepared, hidden. */
+const PREPARE_KEPT_MS = 800;
+
+const noOverlay = () => {};
+
+function slotClass(role: SlotRole, anim: Transition | null): string {
+  if (role === "current") return anim ? `app-scr in-${anim}` : "app-scr";
+  if (role === "leaving") return `app-scr out-${anim}`;
+  if (role === "parked") return "app-scr is-parked";
+  return "app-scr";
+}
+
+/**
+ * The signed-in pages. They show as soon as the day cutoff is known: from the phone's memory of the
+ * last settings answer when there is one, else from that answer (ADR 0023). Today's and Days' data
+ * is asked for at once, alongside the settings.
+ */
 function SignedIn({ api }: { api: AnkrApi }) {
   const navigate = useNavigate();
   const { current, previous, anim } = useStage();
   const [overlay, setOverlayState] = useState(false);
   const setOverlay = useCallback((open: boolean) => setOverlayState(open), []);
   const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
-  const [cutoff, setCutoff] = useState<number | null>(null);
+  const [cutoff, setCutoff] = useState<number | null>(() => rememberedCutoff());
   const [signedOut, setSignedOut] = useState(false);
+  // One per sign-in: a new sign-in starts with nothing cached.
+  const cache = useMemo(() => new DataCache(), []);
 
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -125,6 +150,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
       async (settings) => {
         if (!live) return;
         setCutoff(settings.dayCutoffMinutes);
+        rememberCutoff(settings.dayCutoffMinutes);
         if (settings.tz === null) {
           await api.putSettings({ tz, dayCutoffMinutes: settings.dayCutoffMinutes });
         }
@@ -132,83 +158,119 @@ function SignedIn({ api }: { api: AnkrApi }) {
       (error: unknown) => {
         if (!live) return;
         if (error instanceof SignedOutError) {
+          forgetCutoff();
+          cache.clear();
           if (signedOutView(window.location.pathname, installedNow()) === "landing") {
             setSignedOut(true);
           } else navigateRef.current("/signin/", { replace: true });
           return;
         }
-        // Offline or a server hiccup: carry on with the default cutoff.
-        setCutoff(DEFAULT_DAY_CUTOFF_MINUTES);
+        // Offline or a server hiccup: carry on with the cutoff already known, or the default.
+        setCutoff((known) => known ?? DEFAULT_DAY_CUTOFF_MINUTES);
       },
     );
     return () => {
       live = false;
     };
     // Once per sign-in: `navigate` changes on every page change, so it is read through a ref.
-  }, [api, tz]);
+  }, [api, cache, tz]);
+
+  // Ask for Today's and Days' data straight away, in parallel with the settings (with the cutoff
+  // known so far; if the settings answer moves the day, the pages ask for the right one).
+  useEffect(() => {
+    const today = dayFor(Date.now(), tz, cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES);
+    cache.prefetch(dayQuery(api, today));
+    cache.prefetch(recentDaysQuery(api, today));
+  }, [api, cache, tz, cutoff]);
+
+  // Kept pages (./stage.ts): each is added when first shown, and shortly after opening the other
+  // one is prepared too, so the first swipe already finds it drawn.
+  const [kept, setKept] = useState<ReadonlySet<string>>(
+    () => new Set([current.pathname]),
+  );
+  if (KEPT_PAGES.includes(current.pathname) && !kept.has(current.pathname)) {
+    setKept(new Set([...kept, current.pathname]));
+  }
+  const ready = cutoff !== null && !signedOut;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(
+      () => setKept((k) => new Set([...k, ...KEPT_PAGES])),
+      PREPARE_KEPT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  // The last location each page was shown at, for drawing it while it is not the current page.
+  const seen = useRef(new Map<string, Location>());
+  seen.current.set(current.pathname, current);
 
   const env: AppEnv = useMemo(
-    () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES }),
-    [api, tz, cutoff],
+    () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES, cache }),
+    [api, tz, cutoff, cache],
   );
   const swipe = usePageSwipe(current.pathname, !overlay && previous === null, (path) =>
     navigate(path, { state: { swiped: true } }),
   );
-  const peek = useMemo<Location | null>(
-    () =>
-      swipe.next === null
-        ? null
-        : { pathname: swipe.next, search: "", hash: "", state: null, key: "swipe" },
-    [swipe.next],
-  );
   if (signedOut) return <LandingPage />;
   if (cutoff === null) return <div className="r-screen" />;
   const tab = TAB_OF[swipe.landing ?? current.pathname];
+  const slots = stageSlots({
+    current: current.pathname,
+    leaving: previous?.pathname ?? null,
+    peek: swipe.next,
+    kept,
+  });
+  const locationOf = (path: string, role: SlotRole): Location => {
+    if (role === "current") return current;
+    if (role === "leaving" && previous !== null) return previous;
+    return (
+      seen.current.get(path) ?? {
+        pathname: path,
+        search: "",
+        hash: "",
+        state: null,
+        key: "kept",
+      }
+    );
+  };
   return (
     <AppContext.Provider value={env}>
-      <OverlayContext.Provider value={setOverlay}>
-        <div className="app-stage">
-          {previous !== null && (
-            // The same key (its path) as when it was the current page, so React keeps it as it was.
+      <div className="app-stage">
+        {slots.map(({ path, role }) => {
+          const away = role !== "current";
+          return (
+            // Keyed by path, in a fixed order (./stage.ts), so a page keeps its state and its DOM
+            // whatever role it plays next.
             <div
-              key={previous.pathname}
-              className={`app-scr out-${anim}`}
-              aria-hidden="true"
-              inert
+              key={path}
+              className={slotClass(role, anim)}
+              style={
+                role === "current"
+                  ? swipe.currentStyle
+                  : role === "peek"
+                    ? swipe.nextStyle
+                    : undefined
+              }
+              aria-hidden={away || undefined}
+              inert={away}
+              {...(role === "current" ? swipe.handlers : {})}
             >
-              <Pages location={previous} />
+              {/* Only the page in view may hide the nav. */}
+              <OverlayContext.Provider value={away ? noOverlay : setOverlay}>
+                <Pages location={locationOf(path, role)} />
+              </OverlayContext.Provider>
             </div>
-          )}
-          {peek !== null && (
-            // Keyed by its path, like the current page, so when the swipe lands React keeps this
-            // page as it is (data loaded, scroll kept) instead of mounting it again.
-            <div
-              key={peek.pathname}
-              className="app-scr"
-              style={swipe.nextStyle}
-              aria-hidden="true"
-              inert
-            >
-              <Pages location={peek} />
-            </div>
-          )}
-          <div
-            key={current.pathname}
-            className={anim ? `app-scr in-${anim}` : "app-scr"}
-            style={swipe.currentStyle}
-            {...swipe.handlers}
-          >
-            <Pages location={current} />
-          </div>
-          <div
-            className={
-              showsNav(current.pathname, overlay) ? "app-nav" : "app-nav is-hidden"
-            }
-          >
-            <NavBar active={tab ?? "today"} onGo={(t) => navigate(tabPath(t))} />
-          </div>
+          );
+        })}
+        <div
+          className={
+            showsNav(current.pathname, overlay) ? "app-nav" : "app-nav is-hidden"
+          }
+        >
+          <NavBar active={tab ?? "today"} onGo={(t) => navigate(tabPath(t))} />
         </div>
-      </OverlayContext.Provider>
+      </div>
     </AppContext.Provider>
   );
 }
@@ -220,6 +282,7 @@ export function App() {
       api,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
+      cache: new DataCache(),
     }),
     [api],
   );

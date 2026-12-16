@@ -5,24 +5,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DaysScreen, type DaysView } from "../../../screens/days/DaysScreen.js";
 import { dayFor } from "../../core/day-rules.ts";
-import { addDays } from "../../core/local-time.ts";
 import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
+import { recentDaysQuery } from "../queries.ts";
 import { useLoad } from "../use-load.ts";
 import { buildSheet, buildStrips, buildSummary, buildWeek } from "../view/days.ts";
 import { tabPath } from "./tabs.ts";
-
-/** How far back Photos looks, in days. */
-export const DAYS_BACK = 28;
 
 export function DaysPage() {
   const { api, tz, cutoffMinutes } = useApp();
   const clock = useMinuteClock();
   const navigate = useNavigate();
   const today = dayFor(clock.now(), tz, cutoffMinutes);
-  const [loaded] = useLoad(
-    () => api.days(addDays(today, -(DAYS_BACK - 1)), today),
-    [today],
-  );
+  const [loaded] = useLoad(recentDaysQuery(api, today));
   const [view, setView] = useState<DaysView>("Photos");
   const [openId, setOpenId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -36,6 +30,7 @@ export function DaysPage() {
       days={buildStrips(days, today, tz, cutoffMinutes)}
       week={buildWeek(days, today, tz, cutoffMinutes)}
       summary={buildSummary(days, today, tz, cutoffMinutes)}
+      loading={loaded.state === "loading"}
       sheet={open ? buildSheet(open, tz) : undefined}
       onView={setView}
       nav={false}

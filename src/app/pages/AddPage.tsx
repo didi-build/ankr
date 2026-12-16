@@ -31,6 +31,7 @@ import type { DayEntryView } from "../api.ts";
 import { useCamera, type CameraState } from "../camera.ts";
 import { useApp, useMinuteClock } from "../context.tsx";
 import { preparePhoto } from "../photo-prep.ts";
+import { dayQuery } from "../queries.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
 import { clockTime, clockWithPeriod, dayLabel, period } from "../view/format.ts";
 import { photoOf } from "../view/photos.ts";
@@ -69,7 +70,7 @@ export function AddPage() {
   const clock = useMinuteClock();
   const navigate = useNavigate();
   const today = dayFor(clock.now(), tz, cutoffMinutes);
-  const [loaded] = useLoad(() => api.day(today), [today]);
+  const [loaded, dataChanged] = useLoad(dayQuery(api, today));
 
   const [shots, setShots] = useState<Shot[]>([]);
   const [joinChoice, setJoinChoice] = useState(true);
@@ -225,6 +226,9 @@ export function AddPage() {
       guard(error);
     } finally {
       setSaving(false);
+      // Even a half-finished save may have written something: Today and Days refresh behind the
+      // saved screen, so the new log is there when it returns to Today.
+      dataChanged();
     }
   };
 
