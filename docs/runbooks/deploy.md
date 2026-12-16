@@ -66,6 +66,8 @@ For the template as it is, `foreman-deploy.json` is:
 }
 ```
 
+Dot-folders in the site, such as `public/.well-known/` (built to `assets/.well-known/`), are kept: both uploads set `include-hidden-files: true`, since `actions/upload-artifact` drops hidden files by default from v4.4 on. They are served as plain static files; no request outside `/api` runs the Worker.
+
 The artifact holds no secret and no database id. After the upload Foreman's staging check reads `/foreman-commit.txt` and then `/api/health`.
 
 ## Preconditions

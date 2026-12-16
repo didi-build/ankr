@@ -8,16 +8,16 @@ This page is the map. Each choice an agent might otherwise guess has its own dec
 
 [ADR 0017](../decisions/0017-v1-scope-routine-not-nutrition.md) holds the full list and the reasons.
 
-| Area        | In v1                                                                                                                      | Later                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing entries with full edit history |
-| Today       | Day timeline, gaps between meals, countdown to the next window, Going to bed                                               | Nudges (lock-screen reminders, snooze) |
-| Days        | Photos (per-day timeline) and Trends (week dot chart)                                                                      |                                        |
-| Day rules   | Day starts at the first log, 5 AM cutoff, Going to bed, auto-close at midnight, night logs                                 | Wake-up capture                        |
-| Sign-in     | Google once, then a passkey (phone biometrics)                                                                             | Invite list for more people            |
-| Offline     | Logs saved on the phone first and sent when back online                                                                    |                                        |
-| Home screen | Installable app; the shortcut opens Log food, a normal open lands on Today                                                 | Real Android widget (open question)    |
-| Settings    | Time zone, 5 AM cutoff, privacy page, Export, Delete account                                                               | Rhythm targets for nudges              |
+| Area        | In v1                                                                                                                      | Later                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing entries with full edit history                                                                  |
+| Today       | Day timeline, gaps between meals, countdown to the next window, Going to bed                                               | Nudges (lock-screen reminders, snooze)                                                                  |
+| Days        | Photos (per-day timeline) and Trends (week dot chart)                                                                      |                                                                                                         |
+| Day rules   | Day starts at the first log, 5 AM cutoff, Going to bed, auto-close at midnight, night logs                                 | Wake-up capture                                                                                         |
+| Sign-in     | Google once, then a passkey (phone biometrics)                                                                             | Invite list for more people                                                                             |
+| Offline     | Logs saved on the phone first and sent when back online                                                                    |                                                                                                         |
+| Home screen | Installable app; the shortcut opens Log food, a normal open lands on Today                                                 | Android app with Log food widget ([ADR 0021](../decisions/0021-android-app-as-trusted-web-activity.md)) |
+| Settings    | Time zone, 5 AM cutoff, privacy page, Export, Delete account                                                               | Rhythm targets for nudges                                                                               |
 
 Out of scope until Didi works with a dietitian again: nutrition, macros, food tagging.
 
@@ -69,16 +69,17 @@ flowchart LR
   worker -->|wires up| adapters
 ```
 
-| Layer          | Path                                           | Holds                                                                                                                                                     |
-| -------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules          | `src/core/`                                    | Pure TypeScript: which day a log belongs to, entry names, gaps, next window, whether a new photo joins the last entry                                     |
-| Ports          | `src/core/ports.ts`                            | Interfaces: `EntryRepo`, `PhotoStore`, `Clock`, `IdSource`                                                                                                |
-| Adapters       | `src/adapters/`                                | `d1/` (EntryRepo on D1), `r2/` (PhotoStore on the `BUCKET` binding), `memory/` (in-memory fakes for tests and local runs)                                 |
-| Backend        | `src/worker/`                                  | Routes, auth middleware, request validation; wires adapters to the env bindings                                                                           |
-| App            | `src/app/`                                     | The Rhythm screens wired to data: Today, Add, Days, Settings, Sign-in, Offline; router; offline queue client                                              |
-| Service worker | `src/app/sw.ts`                                | Precaches the app shell, holds the upload queue, retries with Background Sync                                                                             |
-| Install        | `public/manifest.webmanifest`, `public/icons/` | Installed app: opens on Today, long-press Log food shortcut opens Add ([install runbook](../runbooks/install-on-phone.md))                                |
-| Design         | `components/`, `screens/`, `design/BRIEF.md`   | The Rhythm prototype ported as the already-picked design; screens pixel-locked by Foreman ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)) |
+| Layer          | Path                                             | Holds                                                                                                                                                                              |
+| -------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules          | `src/core/`                                      | Pure TypeScript: which day a log belongs to, entry names, gaps, next window, whether a new photo joins the last entry                                                              |
+| Ports          | `src/core/ports.ts`                              | Interfaces: `EntryRepo`, `PhotoStore`, `Clock`, `IdSource`                                                                                                                         |
+| Adapters       | `src/adapters/`                                  | `d1/` (EntryRepo on D1), `r2/` (PhotoStore on the `BUCKET` binding), `memory/` (in-memory fakes for tests and local runs)                                                          |
+| Backend        | `src/worker/`                                    | Routes, auth middleware, request validation; wires adapters to the env bindings                                                                                                    |
+| App            | `src/app/`                                       | The Rhythm screens wired to data: Today, Add, Days, Settings, Sign-in, Offline; router; offline queue client                                                                       |
+| Service worker | `src/app/sw.ts`                                  | Precaches the app shell, holds the upload queue, retries with Background Sync                                                                                                      |
+| Install        | `public/manifest.webmanifest`, `public/icons/`   | Installed app: opens on Today, long-press Log food shortcut opens Add ([install runbook](../runbooks/install-on-phone.md))                                                         |
+| Android app    | `android/`, `public/.well-known/assetlinks.json` | Trusted Web Activity shell that opens the site full screen in Chrome ([ADR 0021](../decisions/0021-android-app-as-trusted-web-activity.md), [runbook](../runbooks/android-app.md)) |
+| Design         | `components/`, `screens/`, `design/BRIEF.md`     | The Rhythm prototype ported as the already-picked design; screens pixel-locked by Foreman ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md))                          |
 
 Principles:
 

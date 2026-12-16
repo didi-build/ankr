@@ -29,3 +29,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies  |
 | [0019](./0019-sea-glass-accent-and-anchor-mark.md)                                         | Use Sea glass as the one accent and a ship's anchor as the mark      |
 | [0020](./0020-export-delete-and-session-purge.md)                                          | Export as a streamed zip, delete in place, purge sessions at sign-in |
+| [0021](./0021-android-app-as-trusted-web-activity.md)                                      | Wrap the web app in a Trusted Web Activity for Android               |

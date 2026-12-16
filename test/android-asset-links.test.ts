@@ -1,0 +1,89 @@
+// Seam: the Android app's trust link (unit: reads public/.well-known/assetlinks.json and
+// android/twa-manifest.json from the repo, no phone or network). Chrome opens Ankr full screen in
+// the Android app only when the site's Digital Asset Links file names the app's package and the
+// SHA-256 fingerprint of its signing key, and the app names the same site (ADR 0021). The two files
+// are edited by hand, so this proves they agree. Whether Chrome accepts them is the manual phone
+// check in docs/runbooks/android-app.md. It also checks git tracks the app's Java classes.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+
+interface AssetStatement {
+  relation: string[];
+  target: {
+    namespace: string;
+    package_name: string;
+    sha256_cert_fingerprints: string[];
+  };
+}
+interface TwaManifest {
+  packageId: string;
+  host: string;
+  startUrl: string;
+  fullScopeUrl: string;
+  fingerprints: { name: string; value: string }[];
+  shortcuts: { name: string; url: string }[];
+}
+
+const readJson = <T>(path: string): T =>
+  JSON.parse(readFileSync(join(root, path), "utf8")) as T;
+const assetLinks = readJson<AssetStatement[]>("public/.well-known/assetlinks.json");
+const twa = readJson<TwaManifest>("android/twa-manifest.json");
+
+describe("Android app trust link (assetlinks.json)", () => {
+  it("lets exactly one app, build.didi.ankr, open the site full screen", () => {
+    expect(assetLinks).toHaveLength(1);
+    const [statement] = assetLinks;
+    expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
+    expect(statement.target.namespace).toBe("android_app");
+    expect(statement.target.package_name).toBe("build.didi.ankr");
+    expect(statement.target.package_name).toBe(twa.packageId);
+  });
+
+  it("names the same signing-key fingerprints as the Android project", () => {
+    const fingerprints = assetLinks[0].target.sha256_cert_fingerprints;
+    expect(fingerprints.length).toBeGreaterThan(0);
+    for (const value of fingerprints) {
+      expect(value).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    }
+    expect([...fingerprints].sort()).toEqual(
+      twa.fingerprints.map((f) => f.value).sort(),
+    );
+  });
+
+  it("is served from the site's public folder, outside the Worker's /api routes", () => {
+    expect(existsSync(join(root, "public/.well-known/assetlinks.json"))).toBe(true);
+  });
+});
+
+describe("Android app (android/twa-manifest.json)", () => {
+  it("opens the permanent address and lands on Today", () => {
+    expect(twa.host).toBe("ankr.didi.build");
+    expect(twa.fullScopeUrl).toBe("https://ankr.didi.build/");
+    expect(new URL(twa.startUrl, twa.fullScopeUrl).pathname).toBe("/");
+  });
+
+  it("keeps the long-press Log food shortcut on Add, like the installed web app", () => {
+    expect(twa.shortcuts.map((s) => [s.name, new URL(s.url).pathname])).toEqual([
+      ["Log food", "/add"],
+    ]);
+  });
+});
+
+describe("Android app sources", () => {
+  it("keeps the app's Java classes in git (the package folder is named build/)", () => {
+    const tracked = execFileSync("git", ["ls-files", "android/app/src/main/java"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    for (const name of ["LauncherActivity", "Application", "DelegationService"]) {
+      expect(tracked).toContain(
+        `android/app/src/main/java/build/didi/ankr/${name}.java`,
+      );
+    }
+  });
+});

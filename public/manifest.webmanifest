@@ -8,6 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
+  "related_applications": [{ "platform": "play", "id": "build.didi.ankr" }],
+  "prefer_related_applications": false,
   "background_color": "#F4F4F2",
   "theme_color": "#F4F4F2",
   "icons": [

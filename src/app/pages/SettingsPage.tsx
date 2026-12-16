@@ -6,6 +6,8 @@
 // once more, then deletes on the server, forgets this phone's passkey flag and cached pages, and
 // goes to the landing page.
 //
+// Android app (ADR 0021): one row from androidAppRow(), to get, open or update the Android app.
+//
 // Sign out (This phone): ends the session on the server, then opens the landing page. It keeps
 // the passkey flag, so the next sign-in offers the fingerprint first; the cached app page holds no
 // personal data, so it stays.
@@ -22,6 +24,7 @@ import {
   NEXT_WINDOW_OPENS_AFTER_MS,
 } from "../../core/entry-rules.ts";
 import { HOUR_MS } from "../../core/local-time.ts";
+import { useAndroidAppRow } from "../use-android-app-row.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
@@ -49,6 +52,7 @@ export function SettingsPage() {
   const [deleteNotice, setDeleteNotice] = useState<string>();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string>();
+  const android = useAndroidAppRow();
 
   const signOut = async () => {
     setSigningOut(true);
@@ -109,6 +113,7 @@ export function SettingsPage() {
       signingOut={signingOut}
       signOutNotice={signOutNotice}
       onSignOut={() => void signOut()}
+      androidApp={android.kind === "none" ? undefined : android}
     />
   );
 }

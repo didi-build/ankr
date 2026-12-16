@@ -1,0 +1,59 @@
+{
+  "packageId": "build.didi.ankr",
+  "host": "ankr.didi.build",
+  "name": "Ankr",
+  "launcherName": "Ankr",
+  "display": "standalone",
+  "themeColor": "#F4F4F2",
+  "themeColorDark": "#F4F4F2",
+  "navigationColor": "#F4F4F2",
+  "navigationColorDark": "#F4F4F2",
+  "navigationDividerColor": "#F4F4F2",
+  "navigationDividerColorDark": "#F4F4F2",
+  "backgroundColor": "#F4F4F2",
+  "enableNotifications": false,
+  "startUrl": "/?android=3",
+  "iconUrl": "https://ankr.didi.build/icons/icon-512.png",
+  "maskableIconUrl": "https://ankr.didi.build/icons/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./ankr-release.keystore",
+    "alias": "ankr"
+  },
+  "appVersionName": "0.3.0",
+  "appVersionCode": 3,
+  "shortcuts": [
+    {
+      "name": "Log food",
+      "shortName": "Log food",
+      "url": "https://ankr.didi.build/add?android=3",
+      "chosenIconUrl": "https://ankr.didi.build/icons/shortcut-log-food-96.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-core 1.28.1",
+  "webManifestUrl": "https://ankr.didi.build/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ankr.didi.build/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [
+    {
+      "name": "release",
+      "value": "2B:B8:42:F0:BC:3E:2C:FF:83:2E:C9:FC:D9:C2:AF:9A:6D:8A:C8:B5:6E:19:F3:F0:5F:3B:B4:CA:9A:C9:FB:DD"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "0.3.0"
+}
