@@ -63,7 +63,7 @@ describe("Android app (android/twa-manifest.json)", () => {
   it("opens the permanent address and lands on Today", () => {
     expect(twa.host).toBe("ankr.didi.build");
     expect(twa.fullScopeUrl).toBe("https://ankr.didi.build/");
-    expect(twa.startUrl).toBe("/");
+    expect(new URL(twa.startUrl, twa.fullScopeUrl).pathname).toBe("/");
   });
 
   it("keeps the long-press Log food shortcut on Add, like the installed web app", () => {

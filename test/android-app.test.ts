@@ -1,0 +1,146 @@
+// Seam: which Android row Settings shows, and how a tab learns it runs inside the Android app
+// (unit: src/app/android-app.ts with a fake storage; no browser or phone). Also keeps the app's
+// version in step across src/app/android-app.ts, android/twa-manifest.json and
+// android/app/build.gradle, since the page compares the version the app sends with the newest one.
+// Installing and opening the real app is the manual phone check (docs/runbooks/android-app.md).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+import {
+  ANDROID_APK_URL,
+  ANDROID_OPEN_URL,
+  ANDROID_VERSION_KEY,
+  LATEST_ANDROID_VERSION_CODE,
+  androidAppRow,
+  isAndroidBrowser,
+  noteAndroidLaunch,
+  storedAndroidVersion,
+} from "../src/app/android-app.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+
+const fakeStorage = () => {
+  const items = new Map<string, string>();
+  return {
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+  };
+};
+
+describe("androidAppRow", () => {
+  const latest = LATEST_ANDROID_VERSION_CODE;
+
+  it("offers the APK in Chrome on Android when the app is not installed", () => {
+    expect(
+      androidAppRow({ onAndroid: true, appVersion: undefined, appInstalled: false }),
+    ).toEqual({ kind: "get", href: ANDROID_APK_URL });
+  });
+
+  it("offers to open the installed app from Chrome on Android", () => {
+    expect(
+      androidAppRow({ onAndroid: true, appVersion: undefined, appInstalled: true }),
+    ).toEqual({
+      kind: "open",
+      href: ANDROID_OPEN_URL,
+    });
+  });
+
+  it("offers the new APK inside an older app, and nothing inside the newest", () => {
+    expect(
+      androidAppRow({ onAndroid: true, appVersion: latest - 1, appInstalled: false }),
+    ).toEqual({ kind: "update", href: ANDROID_APK_URL });
+    expect(
+      androidAppRow({ onAndroid: true, appVersion: latest, appInstalled: false }),
+    ).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("shows nothing on an iPhone or a computer", () => {
+    expect(
+      androidAppRow({ onAndroid: false, appVersion: undefined, appInstalled: false }),
+    ).toEqual({ kind: "none" });
+  });
+});
+
+describe("noteAndroidLaunch", () => {
+  it("remembers ?android=<versionCode> and returns the address without it", () => {
+    const storage = fakeStorage();
+    const tidy = noteAndroidLaunch(
+      "https://ankr.didi.build/add?android=2&x=1#top",
+      "",
+      storage,
+    );
+    expect(tidy).toBe("/add?x=1#top");
+    expect(storedAndroidVersion(storage)).toBe(2);
+  });
+
+  it("treats the app's referrer as the first app version when no version came", () => {
+    const storage = fakeStorage();
+    expect(
+      noteAndroidLaunch(
+        "https://ankr.didi.build/",
+        "android-app://build.didi.ankr/",
+        storage,
+      ),
+    ).toBeUndefined();
+    expect(storage.getItem(ANDROID_VERSION_KEY)).toBe("1");
+  });
+
+  it("leaves a plain Chrome tab unmarked", () => {
+    const storage = fakeStorage();
+    expect(
+      noteAndroidLaunch("https://ankr.didi.build/?android=abc", "", storage),
+    ).toBeUndefined();
+    expect(storedAndroidVersion(storage)).toBeUndefined();
+  });
+});
+
+describe("isAndroidBrowser", () => {
+  it("reads Android from the user agent", () => {
+    expect(
+      isAndroidBrowser("Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/131"),
+    ).toBe(true);
+    expect(
+      isAndroidBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"),
+    ).toBe(false);
+  });
+});
+
+describe("the Android app's version and launch URLs", () => {
+  const twa = JSON.parse(read("android/twa-manifest.json")) as {
+    appVersionCode: number;
+    startUrl: string;
+    shortcuts: { url: string }[];
+  };
+  const gradle = read("android/app/build.gradle");
+  const v = LATEST_ANDROID_VERSION_CODE;
+
+  it("is the same in the page, twa-manifest.json and build.gradle", () => {
+    expect(twa.appVersionCode).toBe(v);
+    expect(gradle).toMatch(new RegExp(`\\bversionCode ${v}\\b`));
+  });
+
+  it("sends ?android=<versionCode> on launch and from the Log food shortcut", () => {
+    expect(twa.startUrl).toBe(`/?android=${v}`);
+    expect(gradle).toContain(`launchUrl: '/?android=${v}'`);
+    expect(twa.shortcuts.map((s) => s.url)).toEqual([
+      `https://ankr.didi.build/add?android=${v}`,
+    ]);
+    expect(gradle).toContain(`url:'https://ankr.didi.build/add?android=${v}'`);
+  });
+
+  it("lists the app in the web manifest so Chrome can tell it is installed", () => {
+    const manifest = JSON.parse(read("public/manifest.webmanifest")) as {
+      related_applications: { platform: string; id: string }[];
+      prefer_related_applications: boolean;
+    };
+    expect(manifest.related_applications).toEqual([
+      { platform: "play", id: "build.didi.ankr" },
+    ]);
+    expect(manifest.prefer_related_applications).toBe(false);
+  });
+});

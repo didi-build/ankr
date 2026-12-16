@@ -5,6 +5,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.tsx";
+import { noteAndroidLaunch } from "./android-app.ts";
+
+// Opened by the Android app (?android=<versionCode>): remember that for this tab, then drop the
+// parameter from the address before the router reads it.
+try {
+  const tidy = noteAndroidLaunch(location.href, document.referrer, sessionStorage);
+  if (tidy) history.replaceState(history.state, "", tidy);
+} catch {
+  // Storage blocked: the app still works, Settings just shows no Android row.
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

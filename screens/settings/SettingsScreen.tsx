@@ -46,7 +46,25 @@ export type SettingsScreenProps = {
   /** Why the last sign out didn't go through, in plain words. */
   signOutNotice?: string;
   onSignOut?: () => void;
+  /** The Android app row (ADR 0021): get it, open it, or update it. Absent: no row. */
+  androidApp?: { kind: "get" | "open" | "update"; href: string };
 };
+
+const ANDROID_ROW = {
+  get: {
+    label: "Get the Android app",
+    footnote:
+      "Adds a Log food widget and alarm-style nudges. Installs from here, not the Play Store.",
+  },
+  open: {
+    label: "Open in the Android app",
+    footnote: "The app is installed on this phone. Same account, no sign-in.",
+  },
+  update: {
+    label: "New app version",
+    footnote: "Download it, then tap Update when Android asks. Your entries stay.",
+  },
+} as const;
 
 export type DeleteStep = "idle" | "confirm" | "deleting";
 
@@ -153,6 +171,17 @@ export function SettingsScreen(p: SettingsScreenProps) {
             </div>
           )}
         </SettingsSection>
+        {p.androidApp && (
+          <SettingsSection
+            title="Android app"
+            footnote={ANDROID_ROW[p.androidApp.kind].footnote}
+          >
+            <SettingsLinkRow
+              label={ANDROID_ROW[p.androidApp.kind].label}
+              href={p.androidApp.href}
+            />
+          </SettingsSection>
+        )}
         <SettingsSection
           title="This phone"
           footnote="Your entries stay. Sign back in with your fingerprint or Google."

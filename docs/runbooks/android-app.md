@@ -30,6 +30,14 @@ ANKR_KEYSTORE_PATH=/path/to/ankr-release.keystore ANKR_KEYSTORE_PASSWORD=... ./g
 
 Regenerating the project from `twa-manifest.json` (Bubblewrap's `update`) overwrites `app/build.gradle`; keep the `signingConfigs` block marked "Ankr" when you do.
 
+## Settings row and app versions
+
+`src/app/android-app.ts` picks one row for Settings' **Android app** section: **Get the Android app** (Chrome on Android, app not installed), **Open in the Android app** (installed, found with `navigator.getInstalledRelatedApps` through the manifest's `related_applications`), **New app version** (inside an app older than the newest), or nothing (iPhone, computers, the newest app).
+
+The app opens `/?android=<versionCode>` and its Log food shortcut `/add?android=<versionCode>`; the page keeps the version in `sessionStorage` for that tab only, because the app shares Chrome's `localStorage` with ordinary tabs.
+
+To ship a new app version, bump the versionCode in all of these together (`test/android-app.test.ts` checks them): `android/app/build.gradle` (`versionCode`, `versionName`, `launchUrl`, the shortcut `url`), `android/twa-manifest.json` (`appVersionCode`, `appVersionName`, `startUrl`, the shortcut `url`) and `LATEST_ANDROID_VERSION_CODE` in `src/app/android-app.ts`. The merge publishes the APK and the site in the same push, so older apps see **New app version** once both are out.
+
 ## Install on the phone
 
 1. On the phone, open https://github.com/didi-build/ankr/releases/latest/download/ankr.apk (every merge to main that changes `android/` publishes a new release).
