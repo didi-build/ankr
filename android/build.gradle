@@ -20,6 +20,9 @@ buildscript {
 
     repositories {
         google()
+        // Google's mirror of Maven Central: GitHub's shared runners get HTTP 429 from
+        // repo.maven.apache.org. mavenCentral() stays as the fallback.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
     dependencies {
@@ -33,6 +36,9 @@ buildscript {
 allprojects {
     repositories {
         google()
+        // Google's mirror of Maven Central: GitHub's shared runners get HTTP 429 from
+        // repo.maven.apache.org. mavenCentral() stays as the fallback.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }
