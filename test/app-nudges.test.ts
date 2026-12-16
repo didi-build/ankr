@@ -108,12 +108,12 @@ describe("the channel to the Android app", () => {
     expect(() => channel.send(message)).not.toThrow();
   });
 
-  it("sends the last list as soon as the app's port arrives, then every new one", () => {
+  it("sends the last list, as JSON text, as soon as the app's port arrives, then every new one", () => {
     const channel = new NudgeChannel();
     channel.send(message);
     const port = fakePort();
     expect(channel.offer({ origin: ANDROID_APP_ORIGIN, ports: [port] })).toBe(true);
-    expect(port.posted).toEqual([message]);
+    expect(port.posted).toEqual([JSON.stringify(message)]);
     channel.send(message);
     expect(port.posted).toHaveLength(2);
   });

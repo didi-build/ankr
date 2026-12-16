@@ -4,6 +4,7 @@
 // so lists are kept but go nowhere.
 //
 // The last list is kept, so a port that opens after a log (the app was reopened) still gets it.
+// Lists go as JSON text: Chrome hands page messages to the Android app as strings.
 
 import type { NudgeMessage } from "./view/nudges.ts";
 
@@ -28,14 +29,14 @@ export class NudgeChannel {
     const port = event.ports[0];
     if (event.origin !== ANDROID_APP_ORIGIN || port === undefined) return false;
     this.port = port;
-    if (this.last !== null) port.postMessage(this.last);
+    if (this.last !== null) port.postMessage(JSON.stringify(this.last));
     return true;
   }
 
   /** Hands a new list to the Android app, now if its port is open, otherwise when it opens. */
   send(message: NudgeMessage): void {
     this.last = message;
-    this.port?.postMessage(message);
+    this.port?.postMessage(JSON.stringify(message));
   }
 }
 
