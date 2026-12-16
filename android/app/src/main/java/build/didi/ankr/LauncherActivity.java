@@ -1,54 +1,67 @@
-/*
- * Copyright 2020 Google Inc.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package build.didi.ankr;
 
-import android.content.pm.ActivityInfo;
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.widget.Toast;
 
-
-
-public class LauncherActivity
-        extends com.google.androidbrowserhelper.trusted.LauncherActivity {
-    
-
-    
+/**
+ * Ankr's entry point: the launcher icon, the Log food shortcut, links to ankr.didi.build, and taps
+ * on a nudge. It shows the page full screen through {@link PageLink}, then closes.
+ *
+ * Replaces android-browser-helper's LauncherActivity so the app owns Chrome's session, which the
+ * nudge channel needs (ADR 0022).
+ */
+public class LauncherActivity extends Activity {
+    static final String ACTION_TEST_NUDGE = "build.didi.ankr.TEST_NUDGE";
+    private static final int ASK_NOTIFICATIONS = 1;
+    private static final long TEST_DELAY_MS = 10_000;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Setting an orientation crashes the app due to the transparent background on Android 8.0
-        // Oreo and below. We only set the orientation on Oreo and above. This only affects the
-        // splash screen and Chrome will still respect the orientation.
-        // See https://github.com/GoogleChromeLabs/bubblewrap/issues/496 for details.
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O) {
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
-        } else {
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        Intent intent = getIntent();
+        if (intent.getBooleanExtra(AppLinks.EXTRA_FROM_NUDGE, false)) {
+            NudgeAlarms.notifications(this).cancel(NudgeAlarms.NOTIFICATION_ID);
         }
+        if (ACTION_TEST_NUDGE.equals(intent.getAction())) {
+            NudgeAlarms.ringTest(this, TEST_DELAY_MS);
+            Toast.makeText(this, "Test nudge in 10 seconds. Lock the phone to see it full screen.",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        if (askForNotifications()) return;
+        open();
+    }
+
+    /** Asks once (Android 13+) to show notifications; nudges need it. True while the ask shows. */
+    private boolean askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return false;
+        NudgeStore store = new NudgeStore(this);
+        if (store.askedNotifications()) return false;
+        store.saveAskedNotifications();
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+        return true;
     }
 
     @Override
-    protected Uri getLaunchingUrl() {
-        // Get the original launch Url.
-        Uri uri = super.getLaunchingUrl();
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK_NOTIFICATIONS) open();
+    }
 
-        
-
-        return uri;
+    private void open() {
+        Uri data = getIntent().getData();
+        Uri uri = AppLinks.isSite(this, data)
+                ? AppLinks.withVersion(this, data)
+                : AppLinks.start(this);
+        PageLink.get(this).open(this, uri);
     }
 }

@@ -22,6 +22,7 @@ import type { Clock } from "../../core/ports.ts";
 import type { ClosedDay } from "../../core/types.ts";
 import type { DayEntryView, DayView } from "../api.ts";
 import { clockTime, dayLabel, duration } from "./format.ts";
+import { nextNudgeAt } from "./nudges.ts";
 import { photosOf } from "./photos.ts";
 
 export interface TodayView {
@@ -175,6 +176,8 @@ export function buildToday(
   const phase = countdown(window, clock);
 
   if (phase.phase === "before") {
+    // The nudge comes from the same rules the Android app rings (ADR 0022): the window's opening.
+    const nudgeAt = nextNudgeAt(view, tz, cutoffMinutes, now) ?? window.opensAt;
     rows.push({
       kind: "next",
       time: `~${opens}`,
@@ -185,7 +188,7 @@ export function buildToday(
     return {
       ...base,
       headline: `Next: ${shortName(nextName)}`,
-      countdown: { value: duration(phase.msUntilOpen), around: opens },
+      countdown: { value: duration(phase.msUntilOpen), around: clockTime(nudgeAt, tz) },
       showBed: false,
       rows,
     };
