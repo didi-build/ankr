@@ -119,8 +119,12 @@ final class NudgeAlarms {
                         + " today, tomorrow's 9:30), received "
                         + android.text.format.DateFormat.getTimeFormat(context)
                                 .format(new java.util.Date(store.listAt())) + ".";
+        String crash = CrashLog.last(context);
         String body = "This is a test. Full screen: " + (canShowFullScreen(context) ? "on" : "off")
-                + ". " + lists + "\nFetches:\n" + store.link();
+                + ". Over other apps: "
+                + (android.provider.Settings.canDrawOverlays(context) ? "on" : "off")
+                + ". " + lists + "\nFetches:\n" + store.link()
+                + (crash == null ? "" : "\nLast crash: " + crash);
         java.util.List<String> actions = java.util.Arrays.asList(Nudge.LOG, Nudge.SNOOZE);
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
