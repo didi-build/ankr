@@ -196,6 +196,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Settings' "Developer log" row (ankr://dev-log): nudge state, recent steps, last crash.
+             Shows only what the app keeps on this phone; nothing is sent anywhere. -->
+        <activity android:name=".DevLogActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ankr" android:host="dev-log" />
+            </intent-filter>
+        </activity>
+
         <!-- A nudge full screen, like an alarm (NudgeAlarms): over the lock screen through the
              full-screen intent, and over other apps when Display over other apps is on. -->
         <activity android:name=".AlarmActivity"

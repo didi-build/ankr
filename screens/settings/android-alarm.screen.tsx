@@ -11,6 +11,7 @@ export const screen: ScreenEntry<SettingsScreenProps> = {
     androidApp: {
       kind: "alarm",
       href: "intent://alarm-settings#Intent;scheme=ankr;package=build.didi.ankr;end",
+      devLogHref: "intent://dev-log#Intent;scheme=ankr;package=build.didi.ankr;end",
     },
   },
 };

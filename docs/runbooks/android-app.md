@@ -56,6 +56,7 @@ The server works out the nudges; the app only rings them ([ADR 0022](../decision
 - **No notification:** Settings > Apps > Ankr > Notifications must be on.
 - **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch (the test text says `Full screen: off`). **Test nudge** opens it when it is off.
 - **Fetches say `not connected yet`:** the key isn't registered. Check the log has `opened Ankr through the connect step`, that you were signed in at that moment (signed out, Ankr opens sign-in; sign in, then swipe Ankr away and open it again), and that Ankr was opened from its icon, not resumed from recents.
+- **Anything odd:** Settings > Android app > **Developer log** shows the app version, the switches nudges need, the next alarm, the stored list, the recent steps (fetches, rings, the alarm screen opening and drawing) and the last crash. **Copy** puts it all on the clipboard to paste into a chat.
 - **No sound:** the alarm volume is down, or Do Not Disturb doesn't allow alarms. Settings > Apps > Ankr > Notifications > Nudges shows the channel's sound.
 - **Only a banner while using the phone:** turn on **Display over other apps** for Ankr (Settings > Android app > **Alarm while using the phone**).
 - **Fetches say `fetch failed`:** no signal or the server is down. The alarms already armed still ring.

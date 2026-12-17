@@ -166,11 +166,23 @@ final class NudgeAlarms {
             store.saveSnooze(null);
         }
         show(context, nudge, true);
-        setQuietTimer(context, nudge);
-        if (canTakeOverScreen(context)) {
-            // In use and unlocked: Android would only show a banner, so open the alarm ourselves.
-            // Allowed from the background because Display over other apps is on.
-            context.startActivity(alarmIntent(context, nudge));
+        PowerManager power = context.getSystemService(PowerManager.class);
+        KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
+        store.saveLink("rang " + nudge.id + " (screen "
+                + (power != null && power.isInteractive() ? "on" : "off")
+                + (keyguard != null && keyguard.isKeyguardLocked() ? ", locked" : ", unlocked")
+                + ", over other apps " + (Settings.canDrawOverlays(context) ? "on" : "off") + ")");
+        try {
+            setQuietTimer(context, nudge);
+            if (canTakeOverScreen(context)) {
+                // In use and unlocked: Android would only show a banner, so open the alarm
+                // ourselves. Allowed from the background because Display over other apps is on.
+                context.startActivity(alarmIntent(context, nudge));
+                store.saveLink("opened the alarm screen over other apps");
+            }
+        } catch (RuntimeException e) {
+            CrashLog.save(context, e);
+            store.saveLink("after ringing: " + e);
         }
     }
 
@@ -182,6 +194,7 @@ final class NudgeAlarms {
     static void quiet(Context context, Nudge nudge) {
         if (!ringing(context)) return;
         show(context, nudge, false);
+        new NudgeStore(context).saveLink("went quiet: " + nudge.id);
     }
 
     /** True while the ringing nudge notification is showing. */

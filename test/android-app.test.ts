@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ANDROID_ALARM_SETTINGS_URL,
+  ANDROID_DEV_LOG_URL,
   ANDROID_APK_URL,
   ANDROID_OPEN_URL,
   ANDROID_VERSION_KEY,
@@ -60,6 +61,7 @@ describe("androidAppRow", () => {
     ).toEqual({
       kind: "alarm",
       href: ANDROID_ALARM_SETTINGS_URL,
+      devLogHref: ANDROID_DEV_LOG_URL,
     });
   });
 
