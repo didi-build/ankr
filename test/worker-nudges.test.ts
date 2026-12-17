@@ -7,7 +7,7 @@ import { MemoryAuthStore } from "../src/adapters/memory/auth-store.ts";
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
 import type { Authenticator } from "../src/worker/auth.ts";
 import { sha256Hex } from "../src/worker/crypto.ts";
-import { createNudgeRoutes, nudgeKeyHash } from "../src/worker/nudges.ts";
+import { createNudgeRoutes, nudgeKeyHash, safeNext } from "../src/worker/nudges.ts";
 import { SESSION_TTL_MS } from "../src/worker/session.ts";
 import { userFor } from "./auth-store-contract.ts";
 import { entryFor } from "./entry-repo-contract.ts";
@@ -33,17 +33,23 @@ async function setup(start = at("2026-12-14T10:00")) {
     clock: { now: () => now },
     auth: headerAuth,
   });
-  const register = (user: string | null, key: unknown = KEY) =>
+  const connect = (
+    user: string | null,
+    { key = KEY, next = "/?android=14", site = "none" as string | null } = {},
+  ) =>
     routes(
-      new Request("https://ankr.didi.build/api/nudges/keys", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(user ? { "x-test-user": user } : {}),
+      new Request(
+        `https://ankr.didi.build/api/nudges/connect?key=${key}&next=${encodeURIComponent(next)}`,
+        {
+          headers: {
+            ...(user ? { "x-test-user": user } : {}),
+            ...(site ? { "sec-fetch-site": site } : {}),
+          },
         },
-        body: JSON.stringify({ key }),
-      }),
+      ),
     );
+  /** Connects the key for `user` the way the app's launch does. */
+  const register = (user: string) => connect(user);
   const list = (key: string | null = KEY, query = `?tz=${TZ}`) =>
     routes(
       new Request(`https://ankr.didi.build/api/nudges${query}`, {
@@ -56,36 +62,56 @@ async function setup(start = at("2026-12-14T10:00")) {
     alice,
     bob,
     routes,
+    connect,
     register,
     list,
     setNow: (t: number) => (now = t),
   };
 }
 
-describe("registering the app's key", () => {
-  it("needs the signed-in page", async () => {
-    const { register } = await setup();
-    expect((await register(null)).status).toBe(401);
+describe("connecting the app's key", () => {
+  it("redirects to where the app was going, connected or not", async () => {
+    const { alice, connect } = await setup();
+    for (const answer of [await connect(alice.id), await connect(null)]) {
+      expect(answer.status).toBe(302);
+      expect(answer.headers.get("location")).toBe("/?android=14");
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+    }
   });
 
-  it("refuses a key that isn't 32 random bytes in base64url", async () => {
-    const { alice, register } = await setup();
-    expect((await register(alice.id, "short")).status).toBe(400);
-    expect((await register(alice.id, 42)).status).toBe(400);
+  it("only ever redirects within the site", () => {
+    expect(safeNext("/add?android=14")).toBe("/add?android=14");
+    for (const bad of [
+      null,
+      "https://evil.example",
+      "//evil.example",
+      "/\\evil.example",
+    ])
+      expect(safeNext(bad)).toBe("/");
   });
 
   it("stores only a hash that no session cookie can match", async () => {
-    const { alice, store, register } = await setup();
-    expect((await register(alice.id)).status).toBe(204);
+    const { alice, store, connect } = await setup();
+    await connect(alice.id);
     expect(await store.findSession(await nudgeKeyHash(KEY))).not.toBeNull();
     expect(await store.findSession(await sha256Hex(KEY))).toBeNull();
   });
 
-  it("is idempotent for the same person, and refuses another person's key", async () => {
-    const { alice, bob, register } = await setup();
-    expect((await register(alice.id)).status).toBe(204);
-    expect((await register(alice.id)).status).toBe(204);
-    expect((await register(bob.id)).status).toBe(409);
+  it("registers nothing when signed out, from another page, or for a malformed key", async () => {
+    const { alice, store, connect } = await setup();
+    await connect(null);
+    await connect(alice.id, { site: "cross-site" });
+    await connect(alice.id, { site: "same-origin" });
+    await connect(alice.id, { site: null });
+    await connect(alice.id, { key: "short" });
+    expect(await store.findSession(await nudgeKeyHash(KEY))).toBeNull();
+  });
+
+  it("never moves a key that already reads someone else's nudges", async () => {
+    const { alice, bob, store, connect } = await setup();
+    await connect(alice.id);
+    await connect(bob.id);
+    expect((await store.findSession(await nudgeKeyHash(KEY)))?.userId).toBe(alice.id);
   });
 });
 

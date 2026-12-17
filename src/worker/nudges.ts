@@ -1,11 +1,18 @@
 // The Android app's nudge list (ADR 0025): the app rings exact alarms from a list it fetches here,
 // so they ring with no signal once fetched.
 //
-//   POST /api/nudges/keys   (session cookie) body `{ key }`: lets this app key read the caller's
-//                           nudges. The Android app makes the key and hands it to the page it opens
-//                           (src/app/nudge-key.ts); the page, signed in, registers it here.
-//   GET  /api/nudges?tz=    (`Authorization: Bearer <key>`) the whole day's list: `{ type: "ankr.nudges",
-//                           version: 1, nudges, tomorrowMorning }` (src/core/nudges.ts).
+//   GET /api/nudges/connect?key=&next=
+//                         The Android app opens this, full screen in Chrome, until a fetch with its
+//                         key works. Chrome sends the session cookie; when someone is signed in, the
+//                         key may then read their nudges. Always redirects to `next` (a path on this
+//                         site), so the person lands where the app was going.
+//   GET /api/nudges?tz=   (`Authorization: Bearer <key>`) the whole day's list: `{ type:
+//                         "ankr.nudges", version: 1, nudges, tomorrowMorning }` (src/core/nudges.ts).
+//
+// The connect step only registers on a navigation the person started outside any page
+// (`Sec-Fetch-Site: none`: an app opening Chrome, or a typed address). A link on another site
+// can't quietly plant its own key on this account. (A link opened from another app still could;
+// the key then reads only the nudge list, and Delete account removes it.)
 //
 // A key is stored like a session (ADR 0012): D1 keeps only SHA-256 of "nudge-key:" + key, so a key
 // is never a session cookie and a session cookie is never a key. It lasts 30 days from its last
@@ -20,10 +27,10 @@ import type { Authenticator } from "./auth.ts";
 import { sha256Hex } from "./crypto.ts";
 import { ApiError, invalid, json } from "./http.ts";
 import { SESSION_REFRESH_AFTER_MS, SESSION_TTL_MS } from "./session.ts";
-import { parseTimeZone, readJsonObject } from "./validate.ts";
+import { parseTimeZone } from "./validate.ts";
 
 export const NUDGES_PATH = "/api/nudges";
-export const NUDGE_KEYS_PATH = "/api/nudges/keys";
+export const NUDGE_CONNECT_PATH = "/api/nudges/connect";
 
 /** 32 random bytes in base64url, as the Android app makes them. */
 const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -32,23 +39,23 @@ export interface NudgeRouteDeps {
   repo: EntryRepo;
   store: AuthStore;
   clock: Clock;
-  /** The session cookie, for registering a key. */
+  /** The session cookie, for the connect step. */
   auth: Authenticator;
 }
 
 /** The stored hash of an app key: never the same as a session cookie's. */
 export const nudgeKeyHash = (key: string) => sha256Hex(`nudge-key:${key}`);
 
-/** Builds the handler for `/api/nudges` and `/api/nudges/keys`. */
+/** Builds the handler for `/api/nudges` and `/api/nudges/connect`. */
 export function createNudgeRoutes(
   deps: NudgeRouteDeps,
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     try {
       const { pathname } = new URL(request.url);
-      if (pathname === NUDGE_KEYS_PATH) {
-        if (request.method !== "POST") throw notAllowed("POST");
-        return await registerKey(request, deps);
+      if (pathname === NUDGE_CONNECT_PATH) {
+        if (request.method !== "GET") throw notAllowed("GET");
+        return await connect(request, deps);
       }
       if (pathname === NUDGES_PATH) {
         if (request.method !== "GET") throw notAllowed("GET");
@@ -69,31 +76,65 @@ export function createNudgeRoutes(
 const notAllowed = (allow: string) =>
   new ApiError(405, "method_not_allowed", { headers: { allow } });
 
-/** 204 once the key reads the caller's nudges; 409 when it already reads someone else's. */
-async function registerKey(
+/**
+ * Lets the app's key read the signed-in person's nudges, then redirects to `next`. Nothing is
+ * registered without a session, for a navigation from another page, for a malformed key, or for a
+ * key that already reads someone else's nudges; the redirect happens anyway.
+ */
+async function connect(
   request: Request,
   { store, clock, auth }: NudgeRouteDeps,
 ): Promise<Response> {
-  const userId = await auth.userIdFor(request);
-  if (!userId) throw new ApiError(401, "unauthorized");
-  const { key } = await readJsonObject(request);
-  if (typeof key !== "string" || !KEY_PATTERN.test(key)) throw invalid("key");
+  const url = new URL(request.url);
+  const key = url.searchParams.get("key") ?? "";
+  const next = safeNext(url.searchParams.get("next"));
+  if (request.headers.get("sec-fetch-site") === "none" && KEY_PATTERN.test(key)) {
+    const userId = await auth.userIdFor(request);
+    if (userId) await register(store, userId, key, clock.now());
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: next,
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
+/** A path on this site to land on: `/` for anything else (another site, `//host`, a backslash). */
+export function safeNext(next: string | null): string {
+  if (
+    next === null ||
+    !next.startsWith("/") ||
+    next.startsWith("//") ||
+    next.includes("\\")
+  ) {
+    return "/";
+  }
+  return next;
+}
+
+/** Stores (or refreshes) the key for `userId`; a key already someone else's is left alone. */
+async function register(
+  store: AuthStore,
+  userId: string,
+  key: string,
+  now: number,
+): Promise<void> {
   const idHash = await nudgeKeyHash(key);
-  const now = clock.now();
   const found = await store.findSession(idHash);
-  if (found && found.userId !== userId)
-    throw new ApiError(409, "key_taken", { field: "key" });
+  if (found && found.userId !== userId) return;
   if (found) {
     await store.extendSession(userId, idHash, now + SESSION_TTL_MS);
-  } else {
-    await store.createSession(userId, {
-      idHash,
-      userId,
-      expiresAt: now + SESSION_TTL_MS,
-      createdAt: now,
-    });
+    return;
   }
-  return new Response(null, { status: 204 });
+  await store.createSession(userId, {
+    idHash,
+    userId,
+    expiresAt: now + SESSION_TTL_MS,
+    createdAt: now,
+  });
 }
 
 /**

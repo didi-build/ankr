@@ -25,12 +25,6 @@ import {
 } from "../../core/entry-rules.ts";
 import { HOUR_MS } from "../../core/local-time.ts";
 import { useAndroidAppRow } from "../use-android-app-row.ts";
-import { storedAndroidVersion } from "../android-app.ts";
-import {
-  hasWaitingNudgeKey,
-  NUDGE_KEY_STATUS,
-  registerNudgeKey,
-} from "../nudge-key.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { forgetCutoff } from "../remembered-cutoff.ts";
@@ -63,36 +57,6 @@ export function SettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string>();
   const android = useAndroidAppRow();
-  const inAndroidApp = (() => {
-    try {
-      return storedAndroidVersion(sessionStorage) !== undefined;
-    } catch {
-      return false;
-    }
-  })();
-  const readKeyState = () => {
-    try {
-      return {
-        status: sessionStorage.getItem(NUDGE_KEY_STATUS),
-        waiting: hasWaitingNudgeKey(sessionStorage),
-      };
-    } catch {
-      return { status: null, waiting: false };
-    }
-  };
-  const [nudgeKey, setNudgeKey] = useState(readKeyState);
-  const [connecting, setConnecting] = useState(false);
-  const connectNudges = async () => {
-    setConnecting(true);
-    try {
-      await registerNudgeKey(api, sessionStorage, true);
-    } catch {
-      // Storage blocked: nothing to register.
-    }
-    setNudgeKey(readKeyState());
-    setConnecting(false);
-  };
-
   const signOut = async () => {
     setSigningOut(true);
     setSignOutNotice(undefined);
@@ -155,16 +119,6 @@ export function SettingsPage() {
       signOutNotice={signOutNotice}
       onSignOut={() => void signOut()}
       androidApp={android.kind === "none" ? undefined : android}
-      nudgeLink={
-        inAndroidApp
-          ? (nudgeKey.status ?? "no key from the app on this visit")
-          : undefined
-      }
-      connectNudges={
-        inAndroidApp && nudgeKey.waiting
-          ? { busy: connecting, onConnect: () => void connectNudges() }
-          : undefined
-      }
     />
   );
 }

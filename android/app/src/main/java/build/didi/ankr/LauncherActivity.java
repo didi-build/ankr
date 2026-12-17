@@ -73,11 +73,21 @@ public class LauncherActivity extends Activity {
         Uri uri = AppLinks.isSite(this, data)
                 ? AppLinks.withVersion(this, data)
                 : AppLinks.start(this);
-        // Until a fetch with the app's key works, hand the key to the page, which registers it
-        // once signed in (ADR 0025). Then fetch now, and every 15 minutes from a minute on.
+        // Until a fetch with the app's key works, open the page through the server's connect step,
+        // which lets the key read the signed-in person's nudges and redirects to the page
+        // (ADR 0025). Then fetch now, and every 15 minutes from a minute on.
         NudgeStore store = new NudgeStore(this);
         if (!store.keyConfirmed()) {
-            uri = uri.buildUpon().fragment("nudgeKey=" + store.key()).build();
+            String next = uri.getEncodedPath()
+                    + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery());
+            uri = new Uri.Builder()
+                    .scheme("https")
+                    .authority(getString(R.string.hostName))
+                    .path("/api/nudges/connect")
+                    .appendQueryParameter("key", store.key())
+                    .appendQueryParameter("next", next)
+                    .build();
+            store.saveLink("opened Ankr through the connect step");
         }
         NudgeFetch.soon(this);
         NudgeFetch.schedule(this);

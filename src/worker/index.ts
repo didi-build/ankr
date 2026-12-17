@@ -17,8 +17,8 @@
 //   then passkeys, on hashed session cookies (./session.ts).
 // - `/api/account` and `/api/account/export` are Delete account and Export (./account.ts,
 //   ADR 0020).
-// - `/api/nudges` and `/api/nudges/keys` are the Android app's nudge list (./nudges.ts,
-//   ADR 0025): read with the app's own key, registered by the signed-in page.
+// - `/api/nudges` and `/api/nudges/connect` are the Android app's nudge list (./nudges.ts,
+//   ADR 0025): read with the app's own key, connected while signed in.
 // - Every other path under `/api/` goes to the data routes in ./api.ts (entries, photos, days,
 //   settings), wired here to D1 (`DB`), R2 (`BUCKET`) and the session cookie: no session, no data
 //   (401).
