@@ -18,6 +18,7 @@ export const ANDROID_APP_ORIGIN = "android-app://build.didi.ankr";
 /** The part of a message event the channel reads. */
 export interface PortOffer {
   origin: string;
+  data?: unknown;
   ports: ReadonlyArray<Pick<MessagePort, "postMessage">>;
 }
 
@@ -41,7 +42,17 @@ export class NudgeChannel {
     const fromApp =
       event.origin === ANDROID_APP_ORIGIN ||
       (this.siteOrigin !== null && event.origin === this.siteOrigin);
-    if (!fromApp || port === undefined) return false;
+    if (port === undefined) return false;
+    if (!fromApp) {
+      // Tell the app which origin it came as, so a mismatch shows in its Test nudge log. Only the
+      // origin goes back, never a list.
+      if (isAppHello(event.data)) {
+        port.postMessage(
+          JSON.stringify({ type: "ankr.refused", origin: event.origin }),
+        );
+      }
+      return false;
+    }
     this.port = port;
     if (this.last !== null) port.postMessage(JSON.stringify(this.last));
     return true;
@@ -51,6 +62,16 @@ export class NudgeChannel {
   send(message: NudgeMessage): void {
     this.last = message;
     this.port?.postMessage(JSON.stringify(message));
+  }
+}
+
+/** The Android app's hello, {"type":"ankr.hello"} as JSON text. */
+function isAppHello(data: unknown): boolean {
+  if (typeof data !== "string") return false;
+  try {
+    return (JSON.parse(data) as { type?: unknown }).type === "ankr.hello";
+  } catch {
+    return false;
   }
 }
 

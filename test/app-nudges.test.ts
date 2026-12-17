@@ -128,6 +128,19 @@ describe("the channel to the Android app", () => {
     expect(port.posted).toEqual([JSON.stringify(message)]);
   });
 
+  it("tells the app its origin, and nothing more, when its hello comes from an unknown origin", () => {
+    const channel = new NudgeChannel("https://ankr.didi.build");
+    channel.send(message);
+    const port = fakePort();
+    const hello = JSON.stringify({ type: "ankr.hello", version: 1 });
+    expect(
+      channel.offer({ origin: "https://other.example", data: hello, ports: [port] }),
+    ).toBe(false);
+    expect(port.posted).toEqual([
+      JSON.stringify({ type: "ankr.refused", origin: "https://other.example" }),
+    ]);
+  });
+
   it("ignores a port from any other origin, or a message without one", () => {
     const channel = new NudgeChannel();
     channel.send(message);
