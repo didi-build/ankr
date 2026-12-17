@@ -33,18 +33,12 @@ async function setup(start = at("2026-12-14T10:00")) {
     clock: { now: () => now },
     auth: headerAuth,
   });
-  const connect = (
-    user: string | null,
-    { key = KEY, next = "/?android=14", site = "none" as string | null } = {},
-  ) =>
+  const connect = (user: string | null, { key = KEY, next = "/?android=14" } = {}) =>
     routes(
       new Request(
         `https://ankr.didi.build/api/nudges/connect?key=${key}&next=${encodeURIComponent(next)}`,
         {
-          headers: {
-            ...(user ? { "x-test-user": user } : {}),
-            ...(site ? { "sec-fetch-site": site } : {}),
-          },
+          headers: user ? { "x-test-user": user } : {},
         },
       ),
     );
@@ -90,6 +84,16 @@ describe("connecting the app's key", () => {
       expect(safeNext(bad)).toBe("/");
   });
 
+  it("registers on the Android app's launch, whatever Chrome says about where it came from", async () => {
+    const { alice, store, routes } = await setup();
+    await routes(
+      new Request(`https://ankr.didi.build/api/nudges/connect?key=${KEY}&next=/`, {
+        headers: { "x-test-user": alice.id, "sec-fetch-site": "cross-site" },
+      }),
+    );
+    expect(await store.findSession(await nudgeKeyHash(KEY))).not.toBeNull();
+  });
+
   it("stores only a hash that no session cookie can match", async () => {
     const { alice, store, connect } = await setup();
     await connect(alice.id);
@@ -97,12 +101,9 @@ describe("connecting the app's key", () => {
     expect(await store.findSession(await sha256Hex(KEY))).toBeNull();
   });
 
-  it("registers nothing when signed out, from another page, or for a malformed key", async () => {
+  it("registers nothing when signed out, or for a malformed key", async () => {
     const { alice, store, connect } = await setup();
     await connect(null);
-    await connect(alice.id, { site: "cross-site" });
-    await connect(alice.id, { site: "same-origin" });
-    await connect(alice.id, { site: null });
     await connect(alice.id, { key: "short" });
     expect(await store.findSession(await nudgeKeyHash(KEY))).toBeNull();
   });
