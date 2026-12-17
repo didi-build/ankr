@@ -10,6 +10,7 @@ import { recentDaysQuery } from "../queries.ts";
 import { useLoad } from "../use-load.ts";
 import { buildSheet, buildStrips, buildSummary, buildWeek } from "../view/days.ts";
 import { tabPath } from "./tabs.ts";
+import { useSplashReady } from "../splash.ts";
 
 export function DaysPage() {
   const { api, tz, cutoffMinutes } = useApp();
@@ -17,6 +18,7 @@ export function DaysPage() {
   const navigate = useNavigate();
   const today = dayFor(clock.now(), tz, cutoffMinutes);
   const [loaded] = useLoad(recentDaysQuery(api, today));
+  useSplashReady(loaded.state !== "loading");
   const [view, setView] = useState<DaysView>("Photos");
   const [openId, setOpenId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);

@@ -39,6 +39,7 @@ import { nudgeMessage } from "../view/nudges.ts";
 import { photoOf } from "../view/photos.ts";
 import { pickTime, timeInputValue } from "../view/time-pick.ts";
 import { tabPath } from "./tabs.ts";
+import { useSplashReady } from "../splash.ts";
 
 /** A photo taken in this Add, ready to send. */
 interface Shot {
@@ -68,6 +69,7 @@ function cameraNote(state: CameraState): string | undefined {
 const SAVED_SCREEN_MS = 2500;
 
 export function AddPage() {
+  useSplashReady(true);
   const { api, tz, cutoffMinutes } = useApp();
   const clock = useMinuteClock();
   const navigate = useNavigate();

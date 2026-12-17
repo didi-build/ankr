@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { LandingScreen } from "../../../screens/landing/LandingScreen.js";
 import { ANDROID_TOAST_DISMISSED_KEY, offerAndroidToast } from "../android-app.ts";
 import { useAndroidAppRow } from "../use-android-app-row.ts";
+import { useSplashReady } from "../splash.ts";
 
 function readDismissedAt(): number | undefined {
   try {
@@ -37,6 +38,7 @@ function usePrivacyContact(): string | undefined {
 }
 
 export function LandingPage({ focus }: { focus?: "privacy" }) {
+  useSplashReady(true);
   const contactEmail = usePrivacyContact();
   const android = useAndroidAppRow();
   const [dismissedAt, setDismissedAt] = useState(readDismissedAt);

@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { SignInScreen, type SignInStep } from "../../../screens/signin/SignInScreen.js";
 import { GOOGLE_START } from "../api.ts";
 import { useApp } from "../context.tsx";
+import { useSplashReady } from "../splash.ts";
 
 /** Set once a passkey was made or used on this phone. */
 export const HAS_PASSKEY_KEY = "ankr.hasPasskey";
@@ -29,6 +30,7 @@ const ERRORS: Record<string, string> = {
 const rememberPasskey = () => localStorage.setItem(HAS_PASSKEY_KEY, "1");
 
 export function SignInPage() {
+  useSplashReady(true);
   const { api } = useApp();
   const navigate = useNavigate();
   const [step, setStep] = useState<SignInStep | null>(null);

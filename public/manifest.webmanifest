@@ -10,7 +10,7 @@
   "orientation": "portrait",
   "related_applications": [{ "platform": "play", "id": "build.didi.ankr" }],
   "prefer_related_applications": false,
-  "background_color": "#F4F4F2",
+  "background_color": "#14B8A6",
   "theme_color": "#F4F4F2",
   "icons": [
     {

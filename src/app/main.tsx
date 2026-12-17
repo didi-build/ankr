@@ -7,6 +7,10 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.tsx";
 import { noteAndroidLaunch } from "./android-app.ts";
 import { listenForAndroidApp } from "./nudge-channel.ts";
+import { startPageSplash } from "./splash.ts";
+
+// First: index.html's splash hands its tide to the real loading progress (ADR 0024).
+startPageSplash(document);
 
 // Before React starts, so the Android app's port is never missed (ADR 0022).
 listenForAndroidApp(window);
