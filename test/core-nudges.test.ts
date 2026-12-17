@@ -156,6 +156,8 @@ describe("daySchedule: the list the Android app rings", () => {
       [`${day}:long-gap:d:5`, at(23, 50), ["log", "bed"]],
     ]);
     expect(nudges[0]!.title).toBe("Time for an evening snack?");
+    expect(nudges[0]!.since).toEqual({ at: at(18, 50), name: "Dinner" });
+    expect(tomorrowMorning.since).toBeNull();
     expect(tomorrowMorning).toMatchObject({
       id: "2026-12-16:morning",
       at: zonedTimeToUtc({ year: 2026, month: 12, day: 16, hour: 9, minute: 30 }, tz),
@@ -173,6 +175,10 @@ describe("daySchedule: the list the Android app rings", () => {
       now: at(13, 45),
     };
     expect(daySchedule(input, "2026-12-16").nudges[0]!.id).toBe(`${day}:long-gap:b:5`);
+    expect(daySchedule(input, "2026-12-16").nudges[0]!.since).toEqual({
+      at: at(9, 30),
+      name: "Breakfast",
+    });
     const closed = { userId: "u", day, closedAt: at(13, 50), closedBy: "bed" as const };
     expect(daySchedule({ ...input, closed }, "2026-12-16").nudges).toEqual([]);
   });

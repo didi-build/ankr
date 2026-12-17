@@ -4,7 +4,9 @@
 // - in Chrome on Android without the app: "Get the Android app" (the APK from the latest release);
 // - in Chrome on Android with the app installed: "Open in the Android app" (an intent link);
 // - inside an older Android app: "New app version" (the same APK link);
-// - anywhere else (iPhone, a computer, the current Android app): nothing.
+// - inside the newest Android app: "Alarm while using the phone", which opens Android's "Display
+//   over other apps" switch for Ankr (the app's OverlaySettingsActivity, ADR 0026);
+// - anywhere else (iPhone, a computer): nothing.
 //
 // The app opens https://ankr.didi.build/?android=<versionCode> (android/app/build.gradle), and on
 // its first launch Chrome also sets document.referrer to android-app://build.didi.ankr/. Either
@@ -19,7 +21,7 @@ export const ANDROID_PACKAGE = "build.didi.ankr";
  * android/app/build.gradle `versionCode` (test/android-app.test.ts keeps all three equal). Main
  * publishes that build as the latest release, so this site and the APK link agree.
  */
-export const LATEST_ANDROID_VERSION_CODE = 14;
+export const LATEST_ANDROID_VERSION_CODE = 15;
 
 /** Always the newest APK: .github/workflows/android.yml publishes each main build as a release. */
 export const ANDROID_APK_URL =
@@ -27,6 +29,12 @@ export const ANDROID_APK_URL =
 
 /** Opens the site in the installed Android app (its https intent filter), from Chrome. */
 export const ANDROID_OPEN_URL = `intent://ankr.didi.build/#Intent;scheme=https;package=${ANDROID_PACKAGE};end`;
+
+/**
+ * Opens the Android app's alarm settings step (OverlaySettingsActivity), which shows Android's
+ * "Display over other apps" switch for Ankr. Only the app from version 15 answers it.
+ */
+export const ANDROID_ALARM_SETTINGS_URL = `intent://alarm-settings#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
 
 /** sessionStorage key for the Android app's versionCode, set only inside the app. */
 export const ANDROID_VERSION_KEY = "ankr.androidAppVersion";
@@ -38,6 +46,7 @@ export type AndroidAppRow =
   | { kind: "get"; href: string }
   | { kind: "open"; href: string }
   | { kind: "update"; href: string }
+  | { kind: "alarm"; href: string }
   | { kind: "none" };
 
 export interface AndroidAppFacts {
@@ -54,7 +63,7 @@ export function androidAppRow(f: AndroidAppFacts): AndroidAppRow {
   if (f.appVersion !== undefined) {
     return f.appVersion < LATEST_ANDROID_VERSION_CODE
       ? { kind: "update", href: ANDROID_APK_URL }
-      : { kind: "none" };
+      : { kind: "alarm", href: ANDROID_ALARM_SETTINGS_URL };
   }
   if (!f.onAndroid) return { kind: "none" };
   return f.appInstalled

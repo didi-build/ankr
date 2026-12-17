@@ -5,8 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 
 /**
- * An alarm ringing, In 30 min tapped on the notification, or the 15-minute fetch. Not exported:
- * only Ankr sends these.
+ * An alarm ringing, In 30 min tapped on the notification, a ringing nudge going quiet, or the
+ * 15-minute fetch. Not exported: only Ankr sends these.
  */
 public class NudgeReceiver extends BroadcastReceiver {
     /** How long a nudge waits for a fresh list before ringing anyway. */
@@ -37,6 +37,8 @@ public class NudgeReceiver extends BroadcastReceiver {
             });
         } else if (NudgeAlarms.ACTION_SNOOZE.equals(intent.getAction())) {
             NudgeAlarms.snooze(context, nudge);
+        } else if (NudgeAlarms.ACTION_QUIET.equals(intent.getAction())) {
+            NudgeAlarms.quiet(context, nudge);
         }
     }
 }

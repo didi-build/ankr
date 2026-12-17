@@ -33,3 +33,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0023](./0023-keep-pages-mounted-and-cache-reads.md)                                       | Keep Today and Days mounted, share one read cache, draw placeholders first |
 | [0024](./0024-splash-tide-follows-loading.md)                                              | A splash drawn by the page, whose tide is the loading progress             |
 | [0025](./0025-nudge-list-from-the-server.md)                                               | The Android app fetches its nudge list from the server                     |
+| [0026](./0026-nudges-ring-like-alarms.md)                                                  | Nudges ring like alarms, with the anchor-drop screen                       |
