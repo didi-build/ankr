@@ -1,4 +1,5 @@
-/* Two-way segmented control (Days: Photos / Trends). The white highlight slides. */
+/* Two-way segmented control (Days: Photos / Trends). The white highlight glides to the tapped
+   option, stretching on the way (../rhythm-base/pill-glide.ts moves it, so no CSS transition). */
 .r-seg {
   position: relative;
   display: grid;
@@ -17,7 +18,6 @@
   border-radius: 999px;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-  transition: transform 260ms var(--r-ease-move);
 }
 .r-seg-option {
   position: relative;
@@ -29,4 +29,6 @@
   font-weight: 700;
   color: var(--r-ink);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }

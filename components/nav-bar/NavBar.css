@@ -1,5 +1,6 @@
-/* Bottom nav (Rhythm, DECIDED 2026-12-14): an icon-only segmented capsule. The white thumb slides
-   under the active icon with a small spring. */
+/* Bottom nav (Rhythm, DECIDED 2026-12-14): an icon-only segmented capsule. The white thumb glides
+   to the tapped icon, stretching on the way (../rhythm-base/pill-glide.ts moves it, so no CSS
+   transition here). */
 /* Border-box here, not only under .r-screen: the app draws this nav outside any screen. */
 .r-nav,
 .r-nav *,
@@ -35,7 +36,6 @@
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.08),
     0 6px 14px -6px rgba(0, 0, 0, 0.25);
-  transition: transform 260ms var(--r-ease-spring);
 }
 .r-nav-tabs {
   position: relative;
@@ -44,6 +44,7 @@
 }
 .r-nav-tab {
   width: 75px;
+  -webkit-tap-highlight-color: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -59,7 +60,6 @@
   border-radius: 24px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .r-nav-thumb,
   .r-nav-tab {
     transition: none;
   }
