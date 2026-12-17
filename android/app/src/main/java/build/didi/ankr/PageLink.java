@@ -210,6 +210,10 @@ final class PageLink {
                 status("the page refused a port from '" + refused + "'");
                 return;
             }
+            if (message != null && message.contains("\"ankr.ack\"")) {
+                status("the page got its port");
+                return;
+            }
             NudgeList list = NudgeList.parse(message);
             if (list == null) {
                 status("a message that isn't a list");

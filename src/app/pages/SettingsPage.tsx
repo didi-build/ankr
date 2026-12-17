@@ -25,6 +25,8 @@ import {
 } from "../../core/entry-rules.ts";
 import { HOUR_MS } from "../../core/local-time.ts";
 import { useAndroidAppRow } from "../use-android-app-row.ts";
+import { storedAndroidVersion } from "../android-app.ts";
+import { nudgeChannel } from "../nudge-channel.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { forgetCutoff } from "../remembered-cutoff.ts";
@@ -57,6 +59,13 @@ export function SettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string>();
   const android = useAndroidAppRow();
+  const inAndroidApp = (() => {
+    try {
+      return storedAndroidVersion(sessionStorage) !== undefined;
+    } catch {
+      return false;
+    }
+  })();
 
   const signOut = async () => {
     setSigningOut(true);
@@ -120,6 +129,9 @@ export function SettingsPage() {
       signOutNotice={signOutNotice}
       onSignOut={() => void signOut()}
       androidApp={android.kind === "none" ? undefined : android}
+      nudgeLink={
+        inAndroidApp ? (nudgeChannel.status ?? "nothing from the app yet") : undefined
+      }
     />
   );
 }

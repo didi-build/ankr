@@ -31,6 +31,8 @@ export class NudgeChannel {
   }
 
   private port: Pick<MessagePort, "postMessage"> | null = null;
+  /** What the page last saw of the app, in plain words, for Settings (null: nothing yet). */
+  status: string | null = null;
   private last: NudgeMessage | null = null;
 
   /**
@@ -42,8 +44,13 @@ export class NudgeChannel {
     const fromApp =
       event.origin === ANDROID_APP_ORIGIN ||
       (this.siteOrigin !== null && event.origin === this.siteOrigin);
-    if (port === undefined) return false;
+    if (port === undefined) {
+      if (isAppHello(event.data))
+        this.status = `hello from ${event.origin} without a port`;
+      return false;
+    }
     if (!fromApp) {
+      if (isAppHello(event.data)) this.status = `refused a port from ${event.origin}`;
       // Tell the app which origin it came as, so a mismatch shows in its Test nudge log. Only the
       // origin goes back, never a list.
       if (isAppHello(event.data)) {
@@ -54,14 +61,23 @@ export class NudgeChannel {
       return false;
     }
     this.port = port;
-    if (this.last !== null) port.postMessage(JSON.stringify(this.last));
+    this.status = `port from ${event.origin}`;
+    // Tell the app its port arrived, list or not, so its Test nudge log shows the way back works.
+    port.postMessage(JSON.stringify({ type: "ankr.ack" }));
+    if (this.last !== null) {
+      port.postMessage(JSON.stringify(this.last));
+      this.status += `, list of ${this.last.nudges.length} sent`;
+    }
     return true;
   }
 
   /** Hands a new list to the Android app, now if its port is open, otherwise when it opens. */
   send(message: NudgeMessage): void {
     this.last = message;
-    this.port?.postMessage(JSON.stringify(message));
+    if (this.port !== null) {
+      this.port.postMessage(JSON.stringify(message));
+      this.status = `list of ${message.nudges.length} sent`;
+    }
   }
 }
 
