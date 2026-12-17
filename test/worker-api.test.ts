@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { alertsView, DEFAULT_ALERTS } from "../src/core/alerts.ts";
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
 import { MAX_RANGE_DAYS } from "../src/worker/api.ts";
 import { ALICE, at, BOB, LATER, NOW, setup, TZ } from "./api-harness.ts";
@@ -293,6 +294,7 @@ describe("GET and PUT /api/settings", () => {
     expect(await (await call("GET", "/api/settings")).json()).toEqual({
       tz: null,
       dayCutoffMinutes: 300,
+      alerts: alertsView(DEFAULT_ALERTS),
     });
   });
 
@@ -306,6 +308,7 @@ describe("GET and PUT /api/settings", () => {
     expect(await (await call("GET", "/api/settings")).json()).toEqual({
       tz: TZ,
       dayCutoffMinutes: 240,
+      alerts: alertsView(DEFAULT_ALERTS),
     });
     expect((await (await call("GET", "/api/settings", { user: BOB })).json()).tz).toBe(
       null,
@@ -323,6 +326,55 @@ describe("GET and PUT /api/settings", () => {
     ];
     for (const [body, field] of cases) {
       const answer = await call("PUT", "/api/settings", { body });
+      expect(answer.status, JSON.stringify(body)).toBe(400);
+      expect(await answer.json()).toEqual({ error: "invalid_request", field });
+    }
+  });
+});
+
+describe("PUT /api/alerts (ADR 0027)", () => {
+  const changed = {
+    ...DEFAULT_ALERTS,
+    nudgesOn: false,
+    nudgeAfterMinutes: 120,
+    softReminderMinutes: 300,
+    notifications: { ...DEFAULT_ALERTS.notifications, pinned: true },
+  };
+
+  it("stores the caller's nudge settings and shows them in GET /api/settings", async () => {
+    const { call } = setup();
+    const put = await call("PUT", "/api/alerts", { body: changed });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toEqual(alertsView(changed));
+    const settings = (await (await call("GET", "/api/settings")).json()) as {
+      alerts: unknown;
+    };
+    expect(settings.alerts).toEqual(alertsView(changed));
+    const bobs = (await (await call("GET", "/api/settings", { user: BOB })).json()) as {
+      alerts: unknown;
+    };
+    expect(bobs.alerts).toEqual(alertsView(DEFAULT_ALERTS));
+  });
+
+  it("refuses a missing field, a wrong type or timings that don't fit", async () => {
+    const { call } = setup();
+    const noSwitch: Record<string, unknown> = { ...changed };
+    delete noSwitch.nudgesOn;
+    const cases: Array<[unknown, string]> = [
+      [noSwitch, "nudgesOn"],
+      [{ ...changed, nudgeAfterMinutes: "3 h" }, "nudgeAfterMinutes"],
+      [
+        { ...changed, notifications: { ...changed.notifications, bar: 1 } },
+        "notifications.bar",
+      ],
+      [{ ...changed, alarms: null }, "alarms"],
+      [{ ...changed, nudgeAfterMinutes: 60 }, "timing"],
+      [{ ...changed, softReminderMinutes: 120 }, "timing"],
+      [{ ...changed, softReminderMinutes: 420 }, "timing"],
+      [{ ...changed, stopAtMinutes: 1440 }, "timing"],
+    ];
+    for (const [body, field] of cases) {
+      const answer = await call("PUT", "/api/alerts", { body });
       expect(answer.status, JSON.stringify(body)).toBe(400);
       expect(await answer.json()).toEqual({ error: "invalid_request", field });
     }

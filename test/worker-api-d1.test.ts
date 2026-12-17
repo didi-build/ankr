@@ -30,6 +30,8 @@ async function newUser(now: number): Promise<string> {
     googleSub: `sub-${randomUUID()}`,
     email: "someone@example.test",
     createdAt: now,
+    name: null,
+    pictureUrl: null,
   });
   return user.id;
 }

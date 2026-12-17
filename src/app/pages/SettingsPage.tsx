@@ -1,42 +1,65 @@
-// My rhythm wired to data. v1 stores only the time zone and the day cutoff (GET /api/settings);
-// the eating rhythm shows the rules src/core uses. Nudges are a later milestone, so their switch
-// and the window steppers show the current rule and do not change it yet.
+// My rhythm and its Account sheet, wired to data (ADR 0027).
 //
-// Your data (ADR 0020): Privacy opens /privacy, Export is a download link, and Delete account asks
-// once more, then deletes on the server, forgets this phone's passkey flag and cached pages, and
-// goes to the landing page.
+// My rhythm: the nudge settings come with `GET /api/settings` and each change is saved at once
+// (`PUT /api/alerts`); the Android app reads them with its next nudge list. A change shows straight
+// away; if it doesn't save, it goes back and the page says so. Inside the Android app (from
+// version 19, which reports its permissions) turning Notifications or Alarms on without Android's
+// permission asks for it first through the app (`ankr://permission/...`). The app then reopens
+// Settings with its new permissions, and the tap is applied only if Android said yes. Your day
+// still shows the ideal day template and the rules src/core uses.
 //
-// Android app (ADR 0021): one row from androidAppRow(), to get, open or update the Android app.
+// Account (the person button): the Google name and photo (`GET /api/account`), Your data
+// (ADR 0020), Developer (the Android app row from androidAppRow(), Test nudge, Developer log),
+// Sign out, and the staged Delete account.
 //
-// Sign out (This phone): ends the session on the server, then opens the landing page. It keeps
-// the passkey flag, so the next sign-in offers the fingerprint first; the cached app page holds no
-// personal data, so it stays.
+// Sign out ends the session on the server, then opens the landing page. It keeps the passkey flag,
+// so the next sign-in offers the fingerprint first. Delete account deletes on the server, forgets
+// this phone's passkey flag and cached pages, and goes to the landing page.
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AccountSheet } from "../../../screens/settings/AccountSheet.js";
 import {
   SettingsScreen,
-  type DeleteStep,
+  type RhythmSwitch,
 } from "../../../screens/settings/SettingsScreen.js";
+import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
 import { GOING_TO_BED_FROM_MINUTES } from "../../core/day-rules.ts";
 import {
-  NEXT_WINDOW_CLOSES_AFTER_MS,
-  NEXT_WINDOW_OPENS_AFTER_MS,
-} from "../../core/entry-rules.ts";
-import { HOUR_MS } from "../../core/local-time.ts";
-import { useAndroidAppRow } from "../use-android-app-row.ts";
+  androidPermissionUrl,
+  storedAndroidPerms,
+  type AndroidAppRow,
+  type AndroidPermission,
+} from "../android-app.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
+import { accountQuery, settingsQuery } from "../queries.ts";
 import { forgetCutoff } from "../remembered-cutoff.ts";
-import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
-import { minuteAsClock } from "../view/format.ts";
 import { useSplashReady } from "../splash.ts";
+import { useAndroidAppRow } from "../use-android-app-row.ts";
+import { useLoad, useSignedOutGuard } from "../use-load.ts";
+import { minuteAsClock } from "../view/format.ts";
+import {
+  parsePendingAsk,
+  permissionToAsk,
+  resolvePendingAsk,
+  rhythmSwitches,
+  stepped,
+  toggled,
+  type PendingAsk,
+} from "../view/rhythm.ts";
+import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
 
 /** "5:00 am"; with `short`, a time on the hour drops its minutes ("9 pm"). */
 const clock = (minute: number, short = false) => {
   const { time, period } = minuteAsClock(minute);
   return `${short ? time.replace(/:00$/, "") : time} ${period}`;
 };
+
+/** localStorage: a switch tap waiting on Android's permission answer (not personal data). */
+const PENDING_ASK_KEY = "ankr.pendingPermissionAsk";
+/** The sheet's exit, before it is removed (AccountSheet.css). */
+const SHEET_EXIT_MS = 220;
 
 /** Forgets what this phone kept for the deleted account, then opens the landing page. */
 async function leaveAfterDelete(): Promise<void> {
@@ -48,15 +71,126 @@ async function leaveAfterDelete(): Promise<void> {
   window.location.replace("/");
 }
 
+function readPerms(): ReadonlySet<AndroidPermission> | undefined {
+  try {
+    return storedAndroidPerms(sessionStorage);
+  } catch {
+    return undefined;
+  }
+}
+
+function takePendingAsk(): PendingAsk | null {
+  try {
+    const pending = parsePendingAsk(localStorage.getItem(PENDING_ASK_KEY));
+    localStorage.removeItem(PENDING_ASK_KEY);
+    return pending;
+  } catch {
+    return null;
+  }
+}
+
+/** The Android row in Account › Developer, in the sheet's words. */
+function androidAppProps(row: AndroidAppRow) {
+  switch (row.kind) {
+    case "get":
+      return { androidApp: { value: "Get it", href: row.href } };
+    case "open":
+      return { androidApp: { value: "Open in the app", href: row.href } };
+    case "update":
+      return { androidApp: { value: "New version", href: row.href } };
+    case "current":
+      return {
+        androidApp: { value: `v${row.version}, up to date` },
+        testNudgeHref: row.testNudgeHref,
+        devLogHref: row.devLogHref,
+        appVersion: `v${row.version}`,
+      };
+    case "none":
+      return {};
+  }
+}
+
 export function SettingsPage() {
-  useSplashReady(true);
   const { api, cutoffMinutes } = useApp();
   const navigate = useNavigate();
-  const [deleteStep, setDeleteStep] = useState<DeleteStep>("idle");
-  const [deleteNotice, setDeleteNotice] = useState<string>();
+  const guard = useSignedOutGuard();
+  const [settings] = useLoad(settingsQuery(api));
+  const [account] = useLoad(accountQuery(api));
+  useSplashReady(true);
+  const android = useAndroidAppRow();
+  const [perms] = useState(readPerms);
+
+  // My rhythm: what the screen shows, saved in order; a failed save goes back to the last saved.
+  const [draft, setDraft] = useState<AlertSettings | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string>();
+  const saved = useRef<AlertSettings | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const loadedAlerts =
+    settings.state === "ready" ? alertsFrom(settings.data.alerts) : null;
+  if (saved.current === null && loadedAlerts) saved.current = loadedAlerts;
+  const alerts = draft ?? loadedAlerts;
+
+  const save = useCallback(
+    (next: AlertSettings) => {
+      setDraft(next);
+      setSaveNotice(undefined);
+      queue.current = queue.current.then(async () => {
+        try {
+          await api.putAlerts(next);
+          saved.current = next;
+        } catch (error) {
+          guard(error);
+          setDraft(saved.current);
+          setSaveNotice("Couldn’t save that just now. Please try again.");
+        }
+      });
+    },
+    [api, guard],
+  );
+
+  // Back from Android's permission step: apply the tap if Android said yes.
+  const pendingHandled = useRef(false);
+  useEffect(() => {
+    if (pendingHandled.current || !loadedAlerts) return;
+    pendingHandled.current = true;
+    const which = resolvePendingAsk(takePendingAsk(), perms, Date.now());
+    if (which) save(toggled(loadedAlerts, which));
+  }, [loadedAlerts, perms, save]);
+
+  const askAndroid = (which: RhythmSwitch, channel: "notifications" | "alarms") => {
+    try {
+      const pending: PendingAsk = { which, channel, at: Date.now() };
+      localStorage.setItem(PENDING_ASK_KEY, JSON.stringify(pending));
+    } catch {
+      // Storage blocked: Android still asks; the switch stays off until tapped again.
+    }
+    window.location.href = androidPermissionUrl(channel);
+  };
+
+  const onToggle = (which: RhythmSwitch) => {
+    if (!alerts) return;
+    const channel = permissionToAsk(alerts, which, perms);
+    if (channel) askAndroid(which, channel);
+    else save(toggled(alerts, which));
+  };
+
+  // Account sheet.
+  const [sheet, setSheet] = useState<"closed" | "open" | "closing">("closed");
+  const closeSheet = useCallback(() => {
+    setSheet((s) => (s === "open" ? "closing" : s));
+    setTimeout(() => setSheet("closed"), SHEET_EXIT_MS);
+  }, []);
+  useEffect(() => {
+    if (sheet !== "open") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeSheet();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet, closeSheet]);
+
   const [signingOut, setSigningOut] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string>();
-  const android = useAndroidAppRow();
   const signOut = async () => {
     setSigningOut(true);
     setSignOutNotice(undefined);
@@ -74,8 +208,10 @@ export function SettingsPage() {
     window.location.replace("/");
   };
 
-  const confirmDelete = async () => {
-    setDeleteStep("deleting");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState<string>();
+  const deleteAccount = async () => {
+    setDeleting(true);
     setDeleteNotice(undefined);
     try {
       await api.deleteAccount();
@@ -87,38 +223,60 @@ export function SettingsPage() {
         window.location.replace("/signin/");
         return;
       }
-      setDeleteStep("confirm");
+      setDeleting(false);
       setDeleteNotice("That didn’t finish. Please try again to remove the rest.");
     }
   };
 
+  const who = account.state === "ready" ? account.data : null;
+  const person = {
+    name: who?.name ?? who?.email ?? "",
+    pictureUrl: who?.pictureUrl ?? undefined,
+  };
+  const switches = rhythmSwitches(alerts ?? alertsFrom(null), perms);
+
   return (
     <SettingsScreen
+      person={person}
+      onOpenAccount={() => setSheet("open")}
+      onBack={() => navigate("/")}
+      {...switches}
+      stopNudgesAt={clock(alerts?.stopAtMinutes ?? 0)}
+      notificationSound="Soft chime"
+      alarmSound="Ship’s bell"
+      onToggle={onToggle}
+      onStep={(which, delta) => alerts && save(stepped(alerts, which, delta))}
+      onGrant={(channel) => {
+        window.location.href = androidPermissionUrl(channel);
+      }}
+      saveNotice={
+        saveNotice ??
+        (settings.state === "failed"
+          ? "Can’t reach Ankr. Your settings show once you’re back online."
+          : undefined)
+      }
       gym="8:30 to 9:30"
       firstMeal="around 9:30"
-      windowOpens={`${NEXT_WINDOW_OPENS_AFTER_MS / HOUR_MS} h`}
-      windowCloses={`${NEXT_WINDOW_CLOSES_AFTER_MS / HOUR_MS} h`}
       gentleAim="3 meals, 2 snacks"
-      nudges={false}
       bedOfferAfter={clock(GOING_TO_BED_FROM_MINUTES, true)}
-      stopNudgesAt="12:00 am"
       newDayAt={clock(cutoffMinutes)}
-      readOnly
-      onBack={() => navigate("/")}
-      privacyHref="/privacy"
-      exportHref={EXPORT_URL}
-      deleteStep={deleteStep}
-      deleteNotice={deleteNotice}
-      onDeleteStart={() => setDeleteStep("confirm")}
-      onDeleteCancel={() => {
-        setDeleteStep("idle");
-        setDeleteNotice(undefined);
-      }}
-      onDeleteConfirm={() => void confirmDelete()}
-      signingOut={signingOut}
-      signOutNotice={signOutNotice}
-      onSignOut={() => void signOut()}
-      androidApp={android.kind === "none" ? undefined : android}
-    />
+    >
+      {sheet !== "closed" && (
+        <AccountSheet
+          person={person}
+          closing={sheet === "closing"}
+          onClose={closeSheet}
+          exportHref={EXPORT_URL}
+          privacyHref="/privacy"
+          {...androidAppProps(android)}
+          signingOut={signingOut}
+          signOutNotice={signOutNotice}
+          onSignOut={() => void signOut()}
+          deleting={deleting}
+          deleteNotice={deleteNotice}
+          onDelete={() => void deleteAccount()}
+        />
+      )}
+    </SettingsScreen>
   );
 }

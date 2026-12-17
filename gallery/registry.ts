@@ -1,9 +1,11 @@
 import { buttonGallery } from "../components/button/button.gallery.js";
 import { chipGallery } from "../components/chip/chip.gallery.js";
+import { deleteAccountGallery } from "../components/delete-account/delete-account.gallery.js";
 import { dayStripGallery } from "../components/day-strip/day-strip.gallery.js";
 import { exampleButtonGallery } from "../components/example-button/example-button.gallery.js";
 import { navBarGallery } from "../components/nav-bar/nav-bar.gallery.js";
 import { orbitButtonGallery } from "../components/orbit-button/orbit-button.gallery.js";
+import { personButtonGallery } from "../components/person-button/person-button.gallery.js";
 import { photoStackGallery } from "../components/photo-stack/photo-stack.gallery.js";
 import { reviewStackGallery } from "../components/review-stack/review-stack.gallery.js";
 import { segmentedGallery } from "../components/segmented/segmented.gallery.js";
@@ -33,5 +35,7 @@ export const galleryEntries: GalleryEntry[] = [
   weekDotsGallery,
   trendSummaryGallery,
   settingsListGallery,
+  personButtonGallery,
+  deleteAccountGallery,
   exampleButtonGallery,
 ];

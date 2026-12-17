@@ -1,5 +1,8 @@
 // The account routes (ADR 0020), for Settings › Your data:
 //
+//   GET    /api/account          who is signed in, for the Account sheet: `{ email, name,
+//                                pictureUrl }` (name and photo from Google, ADR 0027; null
+//                                until the next Google sign-in)
 //   GET    /api/account/export   the user's whole log as a zip download (./export.ts)
 //   DELETE /api/account          Delete account: body `{"confirm": true}`; answers 200 and clears
 //                                the session cookie
@@ -58,7 +61,8 @@ async function route(request: Request, deps: AccountDeps): Promise<Response> {
     return exportAccount(await userOf(request, deps), deps);
   }
   if (pathname === "/api/account") {
-    if (method !== "DELETE") throw methodNotAllowed("DELETE");
+    if (method === "GET") return getAccount(await userOf(request, deps), deps);
+    if (method !== "DELETE") throw methodNotAllowed("GET, DELETE");
     return deleteAccount(await userOf(request, deps), request, deps);
   }
   throw new ApiError(404, "not_found");
@@ -72,6 +76,16 @@ async function userOf(request: Request, deps: AccountDeps): Promise<string> {
   const userId = await deps.auth.userIdFor(request);
   if (!userId) throw new ApiError(401, "unauthorized");
   return userId;
+}
+
+async function getAccount(userId: string, deps: AccountDeps): Promise<Response> {
+  const user = await deps.store.getUser(userId);
+  if (!user) throw new ApiError(401, "unauthorized");
+  return json(
+    { email: user.email, name: user.name, pictureUrl: user.pictureUrl },
+    200,
+    { "cache-control": "no-store" },
+  );
 }
 
 async function exportAccount(userId: string, deps: AccountDeps): Promise<Response> {

@@ -1,0 +1,45 @@
+/* The person's photo or first letter: a circle with a white ring (Settings canvas, C3_Rhythm). */
+.r-avatar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--r-accent-soft);
+  color: var(--r-accent-soft-text);
+  font-family: var(--r-font);
+  font-weight: 800;
+}
+.r-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.r-avatar--44 {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+  box-sizing: border-box;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px var(--r-line);
+}
+.r-avatar--64 {
+  width: 64px;
+  height: 64px;
+  font-size: 26px;
+}
+.r-person-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.r-person-btn:focus-visible {
+  outline: 2px solid var(--r-accent-text);
+  outline-offset: 2px;
+}

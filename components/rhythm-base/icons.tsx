@@ -164,3 +164,22 @@ export function FingerprintIcon(p: IconProps) {
     </Svg>
   );
 }
+
+/** An info circle, for a quiet note such as a missing permission. */
+export function InfoIcon(p: IconProps) {
+  return (
+    <Svg strokeWidth={2.4} {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v5M12 16.5v.5" />
+    </Svg>
+  );
+}
+
+/** A bin, for Delete account. */
+export function TrashIcon(p: IconProps) {
+  return (
+    <Svg strokeWidth={2.2} {...p}>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </Svg>
+  );
+}

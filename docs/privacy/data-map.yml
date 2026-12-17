@@ -26,6 +26,14 @@ d1_tables:
         whose: user
         data: when the account was created
         purpose: account record keeping
+      name:
+        whose: user
+        data: Google account display name, as of the last Google sign-in (migrations/0002_alerts_and_profile.sql)
+        purpose: greet the user on the Account sheet
+      picture_url:
+        whose: user
+        data: address of the Google account's profile photo on Google's servers, as of the last Google sign-in; the phone loads the photo from Google
+        purpose: show the user's photo on the Settings person button and the Account sheet
   entries:
     defaults:
       storage: D1
@@ -150,6 +158,26 @@ d1_tables:
         whose: user
         data: the hour before which a log counts for the previous day
         purpose: apply the user's day cutoff
+  alert_settings:
+    defaults:
+      storage: D1
+      processors: [Cloudflare]
+      who_can_see: the user; the operator through the Cloudflare dashboard
+      source: migrations/0002_alerts_and_profile.sql, src/adapters/d1/entry-repo.ts
+      retention: until the user deletes the account
+    columns:
+      user_id:
+        whose: user
+        data: the owning user's id
+        purpose: keep each user's nudge settings separate
+      prefs:
+        whose: user
+        data: nudge preferences (on or off, gaps in hours, stop time, snooze length, notification and alarm switches); no health data
+        purpose: plan nudges and tell the Android app how to ring them
+      updated_at:
+        whose: user
+        data: when the nudge settings last changed
+        purpose: sync troubleshooting
   passkeys:
     defaults:
       storage: D1

@@ -16,6 +16,8 @@ interface UserRow {
   google_sub: string;
   email: string;
   created_at: number;
+  name: string | null;
+  picture_url: string | null;
 }
 
 interface PasskeyRow {
@@ -35,7 +37,7 @@ interface SessionRow {
   created_at: number;
 }
 
-const USER_COLUMNS = "id, google_sub, email, created_at";
+const USER_COLUMNS = "id, google_sub, email, created_at, name, picture_url";
 const PASSKEY_COLUMNS =
   "credential_id, user_id, public_key, sign_count, transports, created_at, last_used_at";
 const SESSION_COLUMNS = "id_hash, user_id, expires_at, created_at";
@@ -50,11 +52,19 @@ export class D1AuthStore implements AuthStore {
   async signInWithGoogle(newUser: User): Promise<User> {
     const row = await this.#db
       .prepare(
-        `INSERT INTO users (${USER_COLUMNS}) VALUES (?, ?, ?, ?)
-         ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email
+        `INSERT INTO users (${USER_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (google_sub) DO UPDATE SET
+           email = excluded.email, name = excluded.name, picture_url = excluded.picture_url
          RETURNING ${USER_COLUMNS}`,
       )
-      .bind(newUser.id, newUser.googleSub, newUser.email, newUser.createdAt)
+      .bind(
+        newUser.id,
+        newUser.googleSub,
+        newUser.email,
+        newUser.createdAt,
+        newUser.name,
+        newUser.pictureUrl,
+      )
       .first<UserRow>();
     return toUser(row!);
   }
@@ -177,6 +187,8 @@ function toUser(row: UserRow): User {
     googleSub: row.google_sub,
     email: row.email,
     createdAt: row.created_at,
+    name: row.name,
+    pictureUrl: row.picture_url,
   };
 }
 

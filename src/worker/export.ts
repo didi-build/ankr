@@ -28,7 +28,8 @@ export interface ExportDeps {
 
 const README = `Your Ankr export
 
-data.json   Everything Ankr keeps about you, as JSON: your account (email and when it was made),
+data.json   Everything Ankr keeps about you, as JSON: your account (email, when it was made, and
+            the name and photo address Google gave),
             your settings, every entry with its time, time zone, day and note, the details of its
             photos, the days you closed, and when your passkeys were added and last used.
             Times are milliseconds since 1 January 1970 (UTC).
@@ -52,11 +53,12 @@ export function photoPath(day: string, photo: Photo): string {
 export async function exportData(deps: ExportDeps, userId: string, now: number) {
   const user = await deps.store.getUser(userId);
   if (!user) return null;
-  const [entries, photos, closedDays, settings, passkeys] = await Promise.all([
+  const [entries, photos, closedDays, settings, alerts, passkeys] = await Promise.all([
     deps.repo.listAllEntries(userId),
     deps.repo.listAllPhotos(userId),
     deps.repo.listClosedDays(userId),
     deps.repo.getSettings(userId),
+    deps.repo.getAlerts(userId),
     deps.store.listPasskeys(userId),
   ]);
   const photosOf = new Map<string, Photo[]>();
@@ -66,10 +68,16 @@ export async function exportData(deps: ExportDeps, userId: string, now: number) 
   const files: { path: string; photo: Photo }[] = [];
   const data = {
     exportedAt: now,
-    account: { email: user.email, createdAt: user.createdAt },
+    account: {
+      email: user.email,
+      createdAt: user.createdAt,
+      name: user.name,
+      pictureUrl: user.pictureUrl,
+    },
     settings: settings
       ? { tz: settings.tz, dayCutoffMinutes: settings.dayCutoffMinutes }
       : null,
+    nudgeSettings: alerts,
     entries: entries.map((entry) => ({
       id: entry.id,
       startedAt: entry.startedAt,

@@ -7,7 +7,10 @@
 //                         key may then read their nudges. Always redirects to `next` (a path on this
 //                         site), so the person lands where the app was going.
 //   GET /api/nudges?tz=   (`Authorization: Bearer <key>`) the whole day's list: `{ type:
-//                         "ankr.nudges", version: 1, nudges, tomorrowMorning }` (src/core/nudges.ts).
+//                         "ankr.nudges", version: 1, nudges, tomorrowMorning, alerts }`
+//                         (src/core/nudges.ts). `alerts` is Settings › My rhythm (ADR 0027): the
+//                         stored values, so with `nudgesOn` false the app rings nothing and
+//                         `nudges` is empty. The timings are already applied to the list.
 //
 // Anyone who gets the signed-in person to open a connect link with their own key could read that
 // person's nudge list (meal-gap times only, nothing else) until the key ends or Delete account
@@ -19,6 +22,7 @@
 // use, refreshed at most once a day, and reads nothing but this list. Delete account removes it
 // with the user's sessions.
 
+import { alertsView, DEFAULT_ALERTS, nudgeTiming } from "../core/alerts.ts";
 import { dayFor } from "../core/day-rules.ts";
 import { nudgeMessage } from "../core/nudges.ts";
 import type { AuthStore, Clock, EntryRepo } from "../core/ports.ts";
@@ -157,12 +161,22 @@ async function nudgeList(
   const cutoffMinutes = settings?.dayCutoffMinutes ?? DEFAULT_DAY_CUTOFF_MINUTES;
   const now = clock.now();
   const day = dayFor(now, tz, cutoffMinutes);
-  const [entries, closed] = await Promise.all([
+  const [entries, closed, stored] = await Promise.all([
     repo.listDay(userId, day),
     repo.getClosedDay(userId, day),
+    repo.getAlerts(userId),
   ]);
+  const alerts = stored ?? DEFAULT_ALERTS;
+  const message = nudgeMessage(
+    { day, entries, closed, tz, cutoffMinutes, now, timing: nudgeTiming(alerts) },
+    true,
+  );
   return json(
-    nudgeMessage({ day, entries, closed, tz, cutoffMinutes, now }, true),
+    {
+      ...message,
+      nudges: alerts.nudgesOn ? message.nudges : [],
+      alerts: alertsView(alerts),
+    },
     200,
     {
       "cache-control": "no-store",
