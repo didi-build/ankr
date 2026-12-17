@@ -1,6 +1,7 @@
 // Unit seam: the Rhythm components' pure layout helpers and the Today pager's page builder.
 // How the screens look is checked by CI's screen renders, not here.
 import { describe, expect, it } from "vitest";
+import { MIN_GAP, dotX, placeLogs } from "../components/day-strip/lanes.js";
 import { trackLeft } from "../components/day-strip/track.js";
 import { photoLook } from "../components/photo-stack/photo.js";
 import { gapHeight } from "../components/timeline/Timeline.js";
@@ -43,5 +44,48 @@ describe("pagerEntries", () => {
       "4h after lunch",
       "3h 10m after afternoon snack",
     ]);
+  });
+});
+
+describe("placeLogs (Days strip lanes)", () => {
+  const W = 326;
+
+  it("keeps every dot at its true time, 6 am at the left and 2 am at the right", () => {
+    expect(dotX(6, W)).toBe(5);
+    expect(dotX(26, W)).toBe(W - 5);
+    expect(dotX(16, W)).toBe(W / 2);
+  });
+
+  it("alternates logs above and below the line", () => {
+    const lanes = placeLogs([9, 12, 15, 18, 21], W).map((p) => p.lane);
+    expect(lanes).toEqual(["above", "below", "above", "below", "above"]);
+  });
+
+  it("leaves spread-out photos right over their dots", () => {
+    for (const p of placeLogs([9, 13, 22, 23.2], W)) {
+      expect(p.itemX).toBeCloseTo(p.dotX);
+    }
+  });
+
+  it("slides close photos on the same side apart, leaving the dots where they are", () => {
+    // 2:05, 2:50 and 3:30 pm after a 12:10 lunch: 12:10 and 2:50 share the top side.
+    const hours = [12.17, 14.08, 14.83, 15.5];
+    const places = placeLogs(hours, W);
+    places.forEach((p, i) => expect(p.dotX).toBeCloseTo(dotX(hours[i]!, W)));
+    for (const lane of ["above", "below"]) {
+      const xs = places.filter((p) => p.lane === lane).map((p) => p.itemX);
+      for (let i = 1; i < xs.length; i++)
+        expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(MIN_GAP);
+    }
+    expect(places[2]!.itemX).toBeGreaterThan(places[2]!.dotX);
+  });
+
+  it("keeps photos inside the strip near 2 am, pulling earlier ones back", () => {
+    const places = placeLogs([25, 25.5, 25.8, 26], W);
+    for (const p of places) {
+      expect(p.itemX).toBeGreaterThanOrEqual(19);
+      expect(p.itemX).toBeLessThanOrEqual(W - 19);
+    }
+    expect(places[2]!.itemX - places[0]!.itemX).toBeGreaterThanOrEqual(MIN_GAP);
   });
 });

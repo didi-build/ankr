@@ -38,5 +38,42 @@ export const dayStripGallery: GalleryEntry = {
         ],
       },
     },
+    {
+      name: "First log",
+      props: {
+        label: "Today",
+        meta: "9:30 am · so far",
+        gaps: "First log of the day",
+        logs: [
+          {
+            id: "a",
+            hour: 9.5,
+            time: "9:30",
+            name: "Breakfast",
+            photos: [{ tone: 1 }],
+          },
+        ],
+      },
+    },
+    {
+      name: "Close together",
+      props: {
+        label: "Snack streak",
+        meta: "12:10 pm to 3:30 pm",
+        gaps: "Gaps: 1h 55m · 45 min · 40 min",
+        logs: [
+          { id: "a", hour: 12.17, time: "12:10", name: "Lunch", photos: [{ tone: 2 }] },
+          { id: "b", hour: 14.08, time: "2:05", name: "Snack", photos: [{ tone: 3 }] },
+          {
+            id: "c",
+            hour: 14.83,
+            time: "2:50",
+            name: "Snack",
+            photos: [{ tone: 1 }, { tone: 2 }],
+          },
+          { id: "d", hour: 15.5, time: "3:30", name: "Snack", photos: [{ tone: 3 }] },
+        ],
+      },
+    },
   ],
 };

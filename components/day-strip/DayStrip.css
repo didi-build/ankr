@@ -27,41 +27,72 @@
   font-weight: 600;
   color: var(--r-ink-muted);
 }
+/*
+ * The track: a line at 72px with each log's dot at its true time. Logs alternate above and below
+ * the line (photo, then time, then a stem down to the dot; mirrored below). Positions come from
+ * lanes.ts; the px values here are kept in step with LINE_Y and the stem ends in DayStrip.tsx.
+ */
 .r-day-track {
   position: relative;
-  height: 78px;
+  height: 148px;
+}
+.r-day-track--above {
+  height: 82px;
 }
 .r-day-line {
   position: absolute;
   left: 0;
   right: 0;
-  top: 52px;
+  top: 71px;
   height: 2px;
   background: var(--r-line);
 }
+.r-day-stems {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.r-day-stems line {
+  stroke: var(--r-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.r-day-dot {
+  position: absolute;
+  top: 67px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: var(--r-ink);
+  box-shadow: 0 0 0 2px var(--r-surface);
+}
 .r-day-log {
   position: absolute;
-  top: 4px;
   width: 38px;
+  margin-left: -19px;
   padding: 0;
   border: none;
   background: none;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 5px;
 }
-.r-day-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
-  border-radius: 4px;
-  background: var(--r-ink);
+.r-day-log--above {
+  top: 0;
+  flex-direction: column;
+}
+.r-day-log--below {
+  top: 91px;
+  flex-direction: column-reverse;
 }
 .r-day-time {
-  margin-top: 6px;
   font-size: 11px;
   font-weight: 700;
+  line-height: 14px;
   color: var(--r-ink);
   white-space: nowrap;
 }
