@@ -2,87 +2,197 @@ package build.didi.ankr;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewOutlineProvider;
-import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 
 /**
- * The bottom of the full-screen nudge (design locked by Didi 2026-12-17, canvas "R5Rope" and
- * "R6Bubbles"): Sea glass water whose wavy top drifts sideways, a rope hanging from the top of the
- * screen to a round anchor knob that bobs on the waterline.
+ * The water and the anchor (designs locked by Didi 2026-12-17: canvas rows "R5Rope" and
+ * "R6Bubbles", then spec section 4, board P_Nudge "Locked"), and the pieces the large banner
+ * ({@link BannerOverlay}) shares: the drifting wave, the bobbing down arrow and the bubbles.
  *
- * Dragging the knob down drops the anchor: the rope plays out and the water rises with it. Let go
- * past {@link #COMMIT_AT} (or flick down) and it sinks the rest of the way, the water fills the
- * screen, white ring bubbles rise from where it sank, and then {@link Listener#onDropped()} runs
- * (log food). Let go earlier and it floats back up.
+ * {@link WaterView} is the bottom of the full anchor screen: Sea glass water with a drifting wave,
+ * a rope from the top of the screen to a 56 dp anchor knob in the upper middle of the water, two
+ * soft ripple rings behind it, "DROP ANCHOR" and "TO LOG" curved over it, and a bobbing double
+ * arrow under it. Drag down anywhere on the water (only the buttons are taps): the rope stretches
+ * elastically and the water rises with it. Let go past the log point and the water floods the
+ * screen, white ring bubbles rise, then {@link Listener#onDropped()} runs (log food). Let go
+ * earlier and it snaps back with a small overshoot.
  *
- * Reduce motion (Android's "Remove animations"): no drift, bob or bubbles; a drop fills the water
- * quickly and logs. TalkBack: the knob is a button, "Drop anchor to log food".
- *
- * Geometry follows the 390 x 844 design, scaled to the screen: the waterline sits at 470/844 of
- * the height, the rope at 328/390 of the width.
+ * Reduce motion (Android's "Remove animations"): no drift, bob, ripples or bubbles. TalkBack: the
+ * water is a button, "Drop anchor to log food".
  */
 final class AnchorDrop {
     interface Listener {
-        /** How far the anchor has dropped, 0 (floating) to 1 (gone): the caller fades its buttons. */
+        /** How far the anchor is pulled, 0 (resting) to 1 (log point and beyond). */
         void onProgress(float progress);
 
-        /** The anchor has sunk and the bubbles are done: log food. */
+        /** The water has flooded the screen and the bubbles are done: log food. */
         void onDropped();
     }
 
     static final int WATER = Color.parseColor("#14B8A6");
     static final int ACCENT_DARK = Color.parseColor("#0F766E");
     static final int ON_WATER = Color.parseColor("#042F2B");
+    static final int INK = Color.parseColor("#0D0D0D");
 
-    /** Let go this far down (of the whole drop) and the anchor sinks; less floats back. */
-    private static final float COMMIT_AT = 0.3f;
-    private static final float FLICK_DP_PER_S = 900;
-    private static final long SINK_MS = 900;
-    private static final long REDUCED_SINK_MS = 180;
-    private static final long BOB_MS = 2400;
-    private static final long DRIFT_MS = 6000;
-    /** When the first bubble starts after the drop begins; the rest follow BUBBLE_GAP_MS apart. */
-    private static final long BUBBLES_AFTER_MS = 350;
-    private static final long BUBBLE_GAP_MS = 120;
-    private static final long BUBBLE_MS = 1400;
+    private static final long DRIFT_MS = 9_000;
+    private static final long BOB_MS = 1_400;
+    private static final long RIPPLE_MS = 2_400;
+    private static final long FLOOD_MS = 700;
+    private static final long REDUCED_FLOOD_MS = 180;
+    /** When the first bubble starts after the drop; the rest follow BUBBLE_GAP_MS apart. */
+    private static final long BUBBLES_AFTER_MS = 200;
+    private static final long BUBBLE_GAP_MS = 100;
+    private static final long BUBBLE_MS = 1_100;
 
-    // The design's bubbles: centre x relative to the rope, start y, diameter (390 x 844 units).
-    private static final float[] BUBBLE_DX = {-12, 17.5f, 2, -27, 13, -8};
-    private static final float[] BUBBLE_Y = {627, 664.5f, 709, 744, 766, 805};
-    private static final float[] BUBBLE_SIZE = {14, 9, 18, 8, 12, 10};
+    // The design's bubbles: centre x relative to the rope, distance up from the bottom, size
+    // (P_Nudge, 320 x 660 units).
+    private static final float[] BUBBLE_DX = {-203, -143, -53, -13, -173, -83};
+    private static final float[] BUBBLE_UP = {27, 64, 19, 94, 125, 44};
+    private static final float[] BUBBLE_SIZE = {14, 9, 18, 8, 11, 7};
 
     private AnchorDrop() {}
 
-    /** Water, rope and bubbles, drawn behind the knob. Takes no touches. */
+    /** Android's "Remove animations". */
+    static boolean reduceMotion(Context context) {
+        return Settings.Global.getFloat(context.getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+    }
+
+    /**
+     * The water's shape into {@code path}: a sine wave along {@code line} from {@code left} to
+     * {@code right}, filled down to {@code bottom}. {@code shift} moves it along, in wavelengths.
+     */
+    static void wave(Path path, float left, float right, float line, float bottom,
+            float amplitude, float wavelength, float shift) {
+        path.reset();
+        path.moveTo(left, bottom);
+        float step = Math.max(1, wavelength / 24);
+        for (float x = left; x < right; x += step) {
+            path.lineTo(x, waveY(x - left, line, amplitude, wavelength, shift));
+        }
+        path.lineTo(right, waveY(right - left, line, amplitude, wavelength, shift));
+        path.lineTo(right, bottom);
+        path.close();
+    }
+
+    private static float waveY(float x, float line, float amplitude, float wavelength,
+            float shift) {
+        return line + (float) (amplitude * Math.sin(2 * Math.PI * (x / wavelength + shift)));
+    }
+
+    /** The arrow's bob, 0 (rest) to 1 (lowest) and back, over {@code periodMs}. */
+    static float bob(long elapsed, long periodMs) {
+        float u = (elapsed % periodMs) / (float) periodMs;
+        return (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * u));
+    }
+
+    /**
+     * The bubbles after a drop: white rings rising from the bottom of a {@code w} x {@code h}
+     * screen, around the rope.
+     */
+    static void drawBubbles(Canvas canvas, long sinceDrop, float w, float h, float ropeX,
+            float density) {
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setColor(Color.WHITE);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(2 * density);
+        float sx = w / 320f;
+        float sy = h / 660f;
+        float rise = 420 * sy;
+        for (int i = 0; i < BUBBLE_DX.length; i++) {
+            long t = sinceDrop - BUBBLES_AFTER_MS - i * BUBBLE_GAP_MS;
+            if (t < 0 || t > BUBBLE_MS) continue;
+            float u = t / (float) BUBBLE_MS;
+            float alpha = u < 0.2f ? 0.75f * u / 0.2f : 0.75f * (1 - (u - 0.2f) / 0.8f);
+            float y = h - BUBBLE_UP[i] * sy - rise * (1 - (1 - u) * (1 - u));
+            ring.setAlpha(Math.round(255 * Math.max(0, alpha)));
+            canvas.drawCircle(ropeX + BUBBLE_DX[i] * sx, y, BUBBLE_SIZE[i] * sx / 2f, ring);
+        }
+    }
+
+    /** How long the bubbles take after a drop. */
+    static long bubblesMs() {
+        return BUBBLES_AFTER_MS + (BUBBLE_DX.length - 1) * BUBBLE_GAP_MS + BUBBLE_MS;
+    }
+
+    /** The down arrow: a small double chevron, the upper one fainter ("pull down"). */
+    static final class Chevrons {
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float size;
+
+        Chevrons(float density, float size) {
+            this.size = size;
+            stroke.setColor(ON_WATER);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(2.4f * size / 24f);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        /** Draws it centred on {@code cx}, its box's top at {@code top}. */
+        void draw(Canvas canvas, float cx, float top, float alpha) {
+            if (alpha <= 0) return;
+            float s = size / 24f;
+            float left = cx - size / 2;
+            stroke.setAlpha(Math.round(255 * 0.5f * alpha));
+            chevron(canvas, left, top + 1 * s, s);
+            stroke.setAlpha(Math.round(255 * alpha));
+            chevron(canvas, left, top + 8 * s, s);
+        }
+
+        private void chevron(Canvas canvas, float left, float top, float s) {
+            canvas.drawLine(left + 6 * s, top + 5 * s, left + 12 * s, top + 11 * s, stroke);
+            canvas.drawLine(left + 12 * s, top + 11 * s, left + 18 * s, top + 5 * s, stroke);
+        }
+    }
+
+    /**
+     * The water half of the anchor screen. Geometry follows the 320 x 660 board, scaled to the
+     * screen: the water's top at 285, the knob's top at 380, the rope 50 from the right edge.
+     */
     static final class WaterView extends View {
         private final Paint water = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rope = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bubble = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint curved = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wave = new Path();
+        private final Path arc = new Path();
+        private final RectF oval = new RectF();
+        private final Drawable anchor;
+        private final Chevrons chevrons;
         private final float density;
         private final boolean reduceMotion;
         private final long start = SystemClock.uptimeMillis();
 
-        private KnobView knob;
         private Listener listener;
-        private float drag;
-        private float progress;
+        /** How far the anchor is pulled, px, after the rope's stretch. */
+        private float pull;
+        /** 0 to 1: the water flooding the screen after a drop. */
+        private float flood;
+        private long floodStart;
         private boolean dragging;
-        private boolean sinking;
-        private long sinkStart;
+        private boolean dropped;
+        private float downY;
         private ValueAnimator settle;
 
         WaterView(Context context, boolean reduceMotion) {
@@ -90,111 +200,158 @@ final class AnchorDrop {
             this.reduceMotion = reduceMotion;
             density = getResources().getDisplayMetrics().density;
             water.setColor(WATER);
-            rope.setColor(ON_WATER);
-            rope.setAlpha(Math.round(255 * 0.55f));
+            rope.setColor(INK);
             rope.setStrokeWidth(2 * density);
-            bubble.setColor(Color.WHITE);
-            bubble.setStyle(Paint.Style.STROKE);
-            bubble.setStrokeWidth(2 * density);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            white.setColor(Color.WHITE);
+            ring.setColor(INK);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(2 * density);
+            ripple.setColor(Color.WHITE);
+            curved.setColor(ON_WATER);
+            curved.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11,
+                    getResources().getDisplayMetrics()));
+            curved.setTypeface(AlarmActivity.weight(700));
+            curved.setLetterSpacing(1.6f / 11f);
+            anchor = context.getDrawable(R.drawable.ic_nudge).mutate();
+            anchor.setTint(INK);
+            chevrons = new Chevrons(density, 20 * density);
+            setContentDescription("Drop anchor to log food");
+            setFocusable(true);
+            setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host,
+                        AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName("android.widget.Button");
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+                }
+
+                @Override
+                public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    // TalkBack's double tap drops the anchor; a touch tap never does.
+                    if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+                        drop();
+                        return true;
+                    }
+                    return super.performAccessibilityAction(host, action, args);
+                }
+            });
         }
 
-        void attach(KnobView knob, Listener listener) {
-            this.knob = knob;
+        void setListener(Listener listener) {
             this.listener = listener;
-            knob.water = this;
         }
 
-        /** Where the waterline rests, px from the top. */
-        float restWaterline() {
-            return getHeight() * 470f / 844f;
+        private float dp(float value) {
+            return value * density;
+        }
+
+        /** The water's resting top, px. */
+        float restWaterTop() {
+            return getHeight() * 285f / 660f;
         }
 
         float ropeX() {
-            return getWidth() * 328f / 390f + density;
+            return getWidth() - dp(50);
         }
 
-        /** How far the knob travels from floating to gone. */
-        private float dropDistance() {
-            return getHeight() * 520f / 844f;
+        /** The knob's top, px, at rest plus the pull. */
+        float knobTop() {
+            return getHeight() * 380f / 660f + pull;
         }
 
-        private float amplitude() {
-            return 6 * density;
+        /** Where the arrow ends, px: the buttons go below it. */
+        float arrowBottom() {
+            return getHeight() * 380f / 660f + dp(56) + dp(10) + dp(24);
         }
 
-        // Drag from the knob.
+        // Touch: anywhere on the water pulls (the buttons above take their own taps).
 
-        void dragTo(float dy) {
-            if (sinking) return;
-            cancelSettle();
-            dragging = true;
-            drag = Math.max(0, Math.min(dy, dropDistance()));
-            setProgress(drag / dropDistance());
-        }
-
-        void release(float velocityDpPerS) {
-            if (sinking) return;
-            dragging = false;
-            if (progress >= COMMIT_AT || (progress >= 0.08f && velocityDpPerS >= FLICK_DP_PER_S)) {
-                sink();
-            } else {
-                settleTo(0, 260, null);
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (dropped || listener == null) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (e.getY() < restWaterTop() - dp(12)) return false;
+                    downY = e.getRawY();
+                    dragging = true;
+                    cancelSettle();
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging) return false;
+                    setPull(stretch(Math.max(0, e.getRawY() - downY)));
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!dragging) return false;
+                    dragging = false;
+                    float dy = e.getRawY() - downY;
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && dy > dp(70)) {
+                        drop();
+                    } else {
+                        tween(pull, 0, reduceMotion ? 0 : 550, new OvershootInterpolator(1.5f));
+                    }
+                    return true;
+                default:
+                    return dragging;
             }
         }
 
-        /** Drops the anchor the rest of the way: from a drag, or TalkBack's click on the knob. */
-        void sink() {
-            if (sinking) return;
-            sinking = true;
-            sinkStart = SystemClock.uptimeMillis();
-            long ms = reduceMotion ? REDUCED_SINK_MS
-                    : Math.max(250, Math.round(SINK_MS * (1 - progress)));
-            settleTo(1, ms, () -> {
-                long elapsed = SystemClock.uptimeMillis() - sinkStart;
-                long wait = reduceMotion ? 0 : Math.max(0, bubblesEndMs() - elapsed);
-                postDelayed(() -> listener.onDropped(), wait);
+        /** The rope's elastic stretch: the further you pull, the harder it gets. */
+        private float stretch(float dy) {
+            float k = dp(170);
+            return (float) (k * (1 - Math.exp(-dy / k)));
+        }
+
+        private void setPull(float value) {
+            pull = value;
+            if (listener != null) listener.onProgress(Math.min(1, pull / dp(45)));
+            invalidate();
+        }
+
+        /** Drops the anchor: from a pull past the log point, or TalkBack's double tap. */
+        void drop() {
+            if (dropped) return;
+            dropped = true;
+            dragging = false;
+            if (listener != null) listener.onProgress(1);
+            tween(pull, Math.max(pull, dp(150)), reduceMotion ? 0 : 500,
+                    new PathInterpolator(0.23f, 1f, 0.32f, 1f));
+            floodStart = SystemClock.uptimeMillis();
+            ValueAnimator rise = ValueAnimator.ofFloat(0, 1);
+            rise.setDuration(reduceMotion ? REDUCED_FLOOD_MS : FLOOD_MS);
+            rise.setInterpolator(new PathInterpolator(0.77f, 0f, 0.175f, 1f));
+            rise.addUpdateListener(a -> {
+                flood = (float) a.getAnimatedValue();
+                invalidate();
             });
-        }
-
-        private long bubblesEndMs() {
-            return BUBBLES_AFTER_MS + (BUBBLE_DX.length - 1) * BUBBLE_GAP_MS + BUBBLE_MS;
-        }
-
-        private void settleTo(float to, long ms, Runnable done) {
-            cancelSettle();
-            settle = ValueAnimator.ofFloat(progress, to);
-            settle.setDuration(ms);
-            settle.setInterpolator(new AccelerateDecelerateInterpolator());
-            settle.addUpdateListener(a -> setProgress((float) a.getAnimatedValue()));
-            settle.addListener(new AnimatorListenerAdapter() {
-                private boolean cancelled;
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    cancelled = true;
-                }
-
+            rise.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    if (cancelled) return;
-                    setProgress(to);
-                    if (done != null) done.run();
+                    long wait = reduceMotion ? 0
+                            : Math.max(0, bubblesMs() - (SystemClock.uptimeMillis() - floodStart));
+                    postDelayed(() -> {
+                        if (listener != null) listener.onDropped();
+                    }, Math.min(wait, 400));
                 }
             });
+            rise.start();
+        }
+
+        private void tween(float from, float to, long ms, TimeInterpolator interpolator) {
+            cancelSettle();
+            settle = ValueAnimator.ofFloat(from, to);
+            settle.setDuration(ms);
+            settle.setInterpolator(interpolator);
+            settle.addUpdateListener(a -> setPull((float) a.getAnimatedValue()));
             settle.start();
         }
 
         private void cancelSettle() {
             if (settle != null) settle.cancel();
             settle = null;
-        }
-
-        private void setProgress(float p) {
-            progress = p;
-            drag = p * dropDistance();
-            listener.onProgress(p);
-            invalidate();
         }
 
         @Override
@@ -212,158 +369,75 @@ final class AnchorDrop {
             if (w == 0 || h == 0) return;
             long now = SystemClock.uptimeMillis();
             float ropeX = ropeX();
-            float knobY = restWaterline() + 2 * density + drag + bob(now);
+            float knob = dp(56);
+            float knobTop = knobTop();
+            float cx = ropeX;
+            float cy = knobTop + knob / 2;
+            float fade = Math.max(0, 1 - pull / dp(45));
 
-            // The rope, from the top of the screen to the knob; the water covers it below the line.
-            canvas.drawLine(ropeX, 0, ropeX, knobY, rope);
+            // The rope, from the top of the screen to the knob.
+            canvas.drawLine(ropeX, 0, ropeX, cy, rope);
 
-            // The water rises as far as the anchor has dropped, until it fills the screen.
-            float line = restWaterline() - progress * (restWaterline() + 2 * amplitude());
+            // The water rises with the pull (twice as fast), then floods the screen.
+            float top = restWaterTop() - pull * 2;
+            top = top - flood * (top + dp(20));
             float shift = reduceMotion ? 0 : ((now - start) % DRIFT_MS) / (float) DRIFT_MS;
-            float wavelength = w / 2f;
-            wave.reset();
-            wave.moveTo(0, h);
-            for (int x = 0; x <= w; x += Math.max(1, Math.round(4 * density))) {
-                double angle = 2 * Math.PI * (x / wavelength + shift);
-                wave.lineTo(x, line + (float) (amplitude() * Math.sin(angle)));
-            }
-            wave.lineTo(w, line + (float) (amplitude() * Math.sin(2 * Math.PI * (w / wavelength + shift))));
-            wave.lineTo(w, h);
-            wave.close();
+            wave(wave, 0, w, top + dp(10), h, dp(5), w / 2f, shift * 2);
             canvas.drawPath(wave, water);
 
-            if (sinking && !reduceMotion) drawBubbles(canvas, now - sinkStart, ropeX);
-
-            if (knob != null) {
-                knob.setTranslationX(ropeX - knob.getWidth() / 2f);
-                knob.setTranslationY(knobY - knob.getHeight() / 2f);
-            }
-            // Keep drawing while anything moves: drift and bob, or the bubbles after a drop.
-            if (!reduceMotion || dragging || settle != null) postInvalidateOnAnimation();
-        }
-
-        /** The knob's gentle bob on the waterline, only while it floats. */
-        private float bob(long now) {
-            if (reduceMotion || dragging || sinking || progress > 0) return 0;
-            float u = ((now - start) % BOB_MS) / (float) BOB_MS;
-            float depth = 12 * getHeight() / 844f;
-            if (u < 0.3f) return depth * ease(u / 0.3f);
-            if (u < 0.6f) return depth * (1 - ease((u - 0.3f) / 0.3f));
-            return 0;
-        }
-
-        private void drawBubbles(Canvas canvas, long sinceDrop, float ropeX) {
-            float sx = getWidth() / 390f;
-            float sy = getHeight() / 844f;
-            float rise = 420 * sy;
-            for (int i = 0; i < BUBBLE_DX.length; i++) {
-                long t = sinceDrop - BUBBLES_AFTER_MS - i * BUBBLE_GAP_MS;
-                if (t < 0 || t > BUBBLE_MS) continue;
-                float u = t / (float) BUBBLE_MS;
-                float alpha = u < 0.18f ? 0.8f * u / 0.18f : 0.8f * (1 - (u - 0.18f) / 0.82f);
-                float y = BUBBLE_Y[i] * sy - rise * easeOut(u);
-                float r = BUBBLE_SIZE[i] * sx / 2f;
-                bubble.setAlpha(Math.round(255 * Math.max(0, alpha)));
-                canvas.drawCircle(ropeX + BUBBLE_DX[i] * sx, y, r, bubble);
-            }
-        }
-
-        private static float ease(float t) {
-            return t < 0.5f ? 4 * t * t * t : 1 - (float) Math.pow(-2 * t + 2, 3) / 2;
-        }
-
-        private static float easeOut(float t) {
-            return 1 - (1 - t) * (1 - t);
-        }
-    }
-
-    /**
-     * The anchor knob: an 84 dp white circle with the anchor, dragged down to log food. A button
-     * for TalkBack ("Drop anchor to log food"); a plain tap does nothing, so a pocket can't log.
-     */
-    static final class KnobView extends View {
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Drawable anchor;
-        private final float density;
-        private WaterView water;
-        private VelocityTracker velocity;
-        private float downY;
-
-        KnobView(Context context) {
-            super(context);
-            density = getResources().getDisplayMetrics().density;
-            fill.setColor(Color.WHITE);
-            ring.setColor(ACCENT_DARK);
-            ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(2 * density);
-            anchor = context.getDrawable(R.drawable.ic_nudge).mutate();
-            anchor.setTint(ACCENT_DARK);
-            setContentDescription("Drop anchor to log food");
-            setClickable(true);
-            setFocusable(true);
-            // TalkBack's double tap clicks; touch drags never call performClick.
-            setOnClickListener(v -> {
-                if (water != null) water.sink();
-            });
-            setElevation(10 * density);
-            setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            // Two soft rings pulse out behind the knob, staggered.
+            if (!reduceMotion && fade > 0 && flood == 0) {
+                for (int i = 0; i < 2; i++) {
+                    long t = (now - start + i * RIPPLE_MS / 2) % RIPPLE_MS;
+                    float u = t / (float) RIPPLE_MS;
+                    float eased = 1 - (1 - u) * (1 - u) * (1 - u);
+                    ripple.setAlpha(Math.round(255 * 0.5f * 0.9f * (1 - eased) * fade));
+                    canvas.drawCircle(cx, cy, knob / 2 * (1 + 1.6f * eased), ripple);
                 }
-            });
-        }
+            }
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float c = getWidth() / 2f;
-            float r = c - density;
-            canvas.drawCircle(c, c, r, fill);
-            canvas.drawCircle(c, c, r, ring);
-            int icon = Math.round(36 * density);
-            int left = Math.round(c - icon / 2f);
-            anchor.setBounds(left, left, left + icon, left + icon);
+            // "DROP ANCHOR" over the top left, "TO LOG" over the top right (radius 44).
+            if (fade > 0) drawCurvedLabel(canvas, cx, cy, fade);
+
+            // The knob: white, an ink ring, the anchor (24 dp).
+            canvas.drawCircle(cx, cy, knob / 2, white);
+            canvas.drawCircle(cx, cy, knob / 2 - dp(1), ring);
+            int icon = Math.round(dp(24));
+            anchor.setBounds(Math.round(cx - icon / 2f), Math.round(cy - icon / 2f),
+                    Math.round(cx + icon / 2f), Math.round(cy + icon / 2f));
             anchor.draw(canvas);
-        }
 
-        @SuppressLint("ClickableViewAccessibility")
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (water == null) return false;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downY = event.getRawY();
-                    velocity = VelocityTracker.obtain();
-                    velocity.addMovement(event);
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    if (velocity != null) velocity.addMovement(event);
-                    water.dragTo(event.getRawY() - downY);
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    float dpPerS = 0;
-                    if (velocity != null) {
-                        velocity.addMovement(event);
-                        velocity.computeCurrentVelocity(1000);
-                        dpPerS = velocity.getYVelocity() / density;
-                    }
-                    water.release(dpPerS);
-                    recycle();
-                    return true;
-                case MotionEvent.ACTION_CANCEL:
-                    water.release(0);
-                    recycle();
-                    return true;
-                default:
-                    return true;
+            // The arrow, centred under the knob: bobs 4 dp, fades as the pull starts.
+            float bob = reduceMotion ? 0 : AnchorDrop.bob(now - start, BOB_MS) * dp(4);
+            chevrons.draw(canvas, cx, knobTop + knob + dp(10) + bob, fade);
+
+            if (flood > 0 && !reduceMotion) {
+                drawBubbles(canvas, now - floodStart, w, h, ropeX, density);
+            }
+            if (!reduceMotion || dragging || settle != null && settle.isRunning() || flood > 0) {
+                postInvalidateOnAnimation();
             }
         }
 
-        private void recycle() {
-            if (velocity != null) velocity.recycle();
-            velocity = null;
+        private void drawCurvedLabel(Canvas canvas, float cx, float cy, float fade) {
+            float r = dp(44);
+            oval.set(cx - r, cy - r, cx + r, cy + r);
+            curved.setAlpha(Math.round(255 * fade));
+            // Left: up the left side, ending just left of the rope (clockwise, so the letters
+            // stand outward).
+            arc.reset();
+            arc.addArc(oval, 100, 168);
+            curved.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawTextOnPath("DROP ANCHOR", arc, length(r, 168), 0, curved);
+            // Right: from just right of the rope down to three o'clock.
+            arc.reset();
+            arc.addArc(oval, 278, 82);
+            curved.setTextAlign(Paint.Align.LEFT);
+            canvas.drawTextOnPath("TO LOG", arc, 0, 0, curved);
+        }
+
+        private static float length(float r, float degrees) {
+            return (float) (Math.PI * r * degrees / 180);
         }
     }
 }

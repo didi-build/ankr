@@ -13,25 +13,26 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 
 ## Index
 
-| ADR                                                                                        | Decision                                                                   |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| [0001](./0001-template-bootstrap.md) to [0007](./0007-worker-backend-and-staging-build.md) | Launchpad template decisions, inherited                                    |
-| [0008](./0008-staging-is-the-real-app.md)                                                  | Use the staging Worker at ankr.didi.build as the real app                  |
-| [0009](./0009-photos-in-r2-behind-photostore.md)                                           | Store photos in R2 through the `BUCKET` binding, behind `PhotoStore`       |
-| [0010](./0010-offline-first-with-phone-made-ids.md)                                        | Save logs on the phone first; phone-made IDs and idempotent PUTs           |
-| [0011](./0011-day-rules-in-shared-core.md)                                                 | Keep the day rules in one pure module shared by phone and Worker           |
-| [0012](./0012-google-once-then-passkeys.md)                                                | Sign in with Google once, then a passkey, on hashed session cookies        |
-| [0013](./0013-multi-user-ready-single-allowed-email.md)                                    | Data model ready for more users, one allowed email in v1                   |
-| [0014](./0014-cache-app-shell-and-hashed-assets.md)                                        | Precache the app shell; cache hashed build files for a year                |
-| [0015](./0015-port-rhythm-as-picked-design.md)                                             | Port the Rhythm prototype as the already-picked design                     |
-| [0016](./0016-privacy-by-design-pipeda-on-nodrift.md)                                      | Design for PIPEDA from day one, built on nodrift                           |
-| [0017](./0017-v1-scope-routine-not-nutrition.md)                                           | Scope v1 to logging and routine, not nutrition                             |
-| [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies        |
-| [0019](./0019-sea-glass-accent-and-anchor-mark.md)                                         | Use Sea glass as the one accent and a ship's anchor as the mark            |
-| [0020](./0020-export-delete-and-session-purge.md)                                          | Export as a streamed zip, delete in place, purge sessions at sign-in       |
-| [0021](./0021-android-app-as-trusted-web-activity.md)                                      | Wrap the web app in a Trusted Web Activity for Android                     |
-| [0023](./0023-keep-pages-mounted-and-cache-reads.md)                                       | Keep Today and Days mounted, share one read cache, draw placeholders first |
-| [0024](./0024-splash-tide-follows-loading.md)                                              | A splash drawn by the page, whose tide is the loading progress             |
-| [0025](./0025-nudge-list-from-the-server.md)                                               | The Android app fetches its nudge list from the server                     |
-| [0026](./0026-nudges-ring-like-alarms.md)                                                  | Nudges ring like alarms, with the anchor-drop screen                       |
-| [0027](./0027-nudge-settings-and-account-sheet.md)                                         | Nudge settings live on the server; My rhythm and the Account sheet         |
+| ADR                                                                                        | Decision                                                                     |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [0001](./0001-template-bootstrap.md) to [0007](./0007-worker-backend-and-staging-build.md) | Launchpad template decisions, inherited                                      |
+| [0008](./0008-staging-is-the-real-app.md)                                                  | Use the staging Worker at ankr.didi.build as the real app                    |
+| [0009](./0009-photos-in-r2-behind-photostore.md)                                           | Store photos in R2 through the `BUCKET` binding, behind `PhotoStore`         |
+| [0010](./0010-offline-first-with-phone-made-ids.md)                                        | Save logs on the phone first; phone-made IDs and idempotent PUTs             |
+| [0011](./0011-day-rules-in-shared-core.md)                                                 | Keep the day rules in one pure module shared by phone and Worker             |
+| [0012](./0012-google-once-then-passkeys.md)                                                | Sign in with Google once, then a passkey, on hashed session cookies          |
+| [0013](./0013-multi-user-ready-single-allowed-email.md)                                    | Data model ready for more users, one allowed email in v1                     |
+| [0014](./0014-cache-app-shell-and-hashed-assets.md)                                        | Precache the app shell; cache hashed build files for a year                  |
+| [0015](./0015-port-rhythm-as-picked-design.md)                                             | Port the Rhythm prototype as the already-picked design                       |
+| [0016](./0016-privacy-by-design-pipeda-on-nodrift.md)                                      | Design for PIPEDA from day one, built on nodrift                             |
+| [0017](./0017-v1-scope-routine-not-nutrition.md)                                           | Scope v1 to logging and routine, not nutrition                               |
+| [0018](./0018-simplewebauthn-and-signed-flow-cookies.md)                                   | Check passkeys with SimpleWebAuthn; sign-in steps in signed cookies          |
+| [0019](./0019-sea-glass-accent-and-anchor-mark.md)                                         | Use Sea glass as the one accent and a ship's anchor as the mark              |
+| [0020](./0020-export-delete-and-session-purge.md)                                          | Export as a streamed zip, delete in place, purge sessions at sign-in         |
+| [0021](./0021-android-app-as-trusted-web-activity.md)                                      | Wrap the web app in a Trusted Web Activity for Android                       |
+| [0023](./0023-keep-pages-mounted-and-cache-reads.md)                                       | Keep Today and Days mounted, share one read cache, draw placeholders first   |
+| [0024](./0024-splash-tide-follows-loading.md)                                              | A splash drawn by the page, whose tide is the loading progress               |
+| [0025](./0025-nudge-list-from-the-server.md)                                               | The Android app fetches its nudge list from the server                       |
+| [0026](./0026-nudges-ring-like-alarms.md)                                                  | Nudges ring like alarms, with the anchor-drop screen                         |
+| [0027](./0027-nudge-settings-and-account-sheet.md)                                         | Nudge settings live on the server; My rhythm and the Account sheet           |
+| [0028](./0028-android-alerts-banner-pinned-and-channels.md)                                | The app rings by My rhythm: large banner, anchor screen, pinned notification |

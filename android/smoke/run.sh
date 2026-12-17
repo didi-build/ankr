@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Drives the Android smoke test (.github/workflows/android-smoke.yml) on a booted emulator:
-# installs the APK, rings a nudge through the real receiver (screen off, then on), opens the
-# alarm screen and the developer log directly, and saves screenshots and logcat. Fails if the
+# installs the APK, rings a nudge through the real receiver (screen off: the anchor screen; on:
+# the large banner, swiped and pulled), pulls the anchor screen, rings the Test nudge link, opens
+# the developer log, and saves screenshots and logcat. Fails if the
 # app crashed (a FATAL EXCEPTION in build.didi.ankr).
 set -uo pipefail
 apk="$1"
@@ -36,11 +37,28 @@ echo "== 2. Nudge rung through the receiver, screen off"
 sleep 8; "$adb" shell input keyevent KEYCODE_WAKEUP; sleep 3; shot 2-rung-locked
 "$adb" shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity" | head -3
 
-echo "== 3. Nudge rung through the receiver, screen on and unlocked"
+echo "== 3. Nudge rung through the receiver, screen on and unlocked: the large banner"
+"$adb" shell appops set "$pkg" SYSTEM_ALERT_WINDOW allow || true
 "$adb" shell wm dismiss-keyguard; "$adb" shell input keyevent KEYCODE_HOME; sleep 2
 "$adb" shell am broadcast -n "$pkg/.NudgeReceiver" -a build.didi.ankr.RING --es build.didi.ankr.NUDGE "'$(nudge test-open:test)'"
-sleep 6; shot 3-rung-open
-"$adb" shell cmd notification snooze --for 1 "$pkg" > /dev/null 2>&1 || true
+sleep 4; shot 3-banner
+echo "== 3b. Banner swiped up: snoozed"
+"$adb" shell input swipe 540 500 540 100 250; sleep 2; shot 3b-banner-snoozed
+echo "== 3c. Banner pulled down: Log food"
+"$adb" shell am broadcast -n "$pkg/.NudgeReceiver" -a build.didi.ankr.RING --es build.didi.ankr.NUDGE "'$(nudge test-pull:test)'"
+sleep 4
+"$adb" shell input swipe 540 450 540 1100 600; sleep 1; shot 3c-banner-pulled
+sleep 4; "$adb" shell input keyevent KEYCODE_HOME; sleep 1
+
+echo "== 3d. Anchor screen pulled down from the water beside the buttons"
+"$adb" shell am start -W -n "$pkg/.AlarmActivity" --es build.didi.ankr.NUDGE "'$(nudge pull)'"
+sleep 3; "$adb" shell input swipe 120 1500 120 2000 600; sleep 1; shot 3d-anchor-pulled
+sleep 4; "$adb" shell input keyevent KEYCODE_HOME; sleep 1
+
+echo "== 3e. Test nudge link (My rhythm)"
+"$adb" shell am start -W -a android.intent.action.VIEW -d "ankr://test-nudge" "$pkg"
+sleep 14; shot 3e-test-nudge
+"$adb" shell input swipe 540 500 100 500 250; sleep 1
 
 echo "== 4. Developer log"
 "$adb" shell am start -W -a android.intent.action.VIEW -d "ankr://dev-log" "$pkg"
