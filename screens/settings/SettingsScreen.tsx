@@ -46,8 +46,11 @@ export type SettingsScreenProps = {
   /** Why the last sign out didn't go through, in plain words. */
   signOutNotice?: string;
   onSignOut?: () => void;
-  /** The Android app row (ADR 0021): get it, open it, or update it. Absent: no row. */
-  androidApp?: { kind: "get" | "open" | "update"; href: string };
+  /**
+   * The Android app row (ADR 0021): get it, open it, update it, or (inside the newest app) its
+   * alarm switch. Absent: no row.
+   */
+  androidApp?: { kind: "get" | "open" | "update" | "alarm"; href: string };
 };
 
 const ANDROID_ROW = {
@@ -63,6 +66,11 @@ const ANDROID_ROW = {
   update: {
     label: "New app version",
     footnote: "Download it, then tap Update when Android asks. Your entries stay.",
+  },
+  alarm: {
+    label: "Alarm while using the phone",
+    footnote:
+      "Turn on Display over other apps for Ankr to get the full-screen alarm while you use the phone. Off: a banner instead.",
   },
 } as const;
 

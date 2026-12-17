@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  ANDROID_ALARM_SETTINGS_URL,
   ANDROID_APK_URL,
   ANDROID_OPEN_URL,
   ANDROID_VERSION_KEY,
@@ -50,14 +51,15 @@ describe("androidAppRow", () => {
     });
   });
 
-  it("offers the new APK inside an older app, and nothing inside the newest", () => {
+  it("offers the new APK inside an older app, and the alarm switch inside the newest", () => {
     expect(
       androidAppRow({ onAndroid: true, appVersion: latest - 1, appInstalled: false }),
     ).toEqual({ kind: "update", href: ANDROID_APK_URL });
     expect(
       androidAppRow({ onAndroid: true, appVersion: latest, appInstalled: false }),
     ).toEqual({
-      kind: "none",
+      kind: "alarm",
+      href: ANDROID_ALARM_SETTINGS_URL,
     });
   });
 

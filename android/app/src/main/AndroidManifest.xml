@@ -32,6 +32,9 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Rings the nudge full screen while the phone is in use, once Didi turns on "Display over
+         other apps" for Ankr (ADR 0026); without it, Android shows a banner instead. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Lets the app find Chrome's Custom Tabs service (PageLink) on Android 11+. -->
     <queries>
@@ -177,7 +180,24 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
-        <!-- A nudge full screen over the lock screen (NudgeAlarms' full-screen intent). -->
+        <!-- Settings' "Alarm while using the phone" row (ankr://alarm-settings, ADR 0026): opens
+             Android's "Display over other apps" switch for Ankr. Asks nothing and changes
+             nothing itself, so any page may open it. -->
+        <activity android:name=".OverlaySettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ankr" android:host="alarm-settings" />
+            </intent-filter>
+        </activity>
+
+        <!-- A nudge full screen, like an alarm (NudgeAlarms): over the lock screen through the
+             full-screen intent, and over other apps when Display over other apps is on. -->
         <activity android:name=".AlarmActivity"
             android:exported="false"
             android:excludeFromRecents="true"

@@ -211,6 +211,11 @@ export interface ScheduledNudge {
   body: string;
   /** The buttons. "snooze" (In 30 min) works once: the nudge comes back with the others only. */
   actions: NudgeAction[];
+  /**
+   * The log the nudge counts from, so the full-screen alert can show the live gap ("3h 12m since
+   * breakfast") and its rail. Null for the morning nudge, which comes before any log.
+   */
+  since: { at: number; name: EntryName } | null;
 }
 
 /**
@@ -240,12 +245,18 @@ export function daySchedule(
 
 function toRingFor(slot: Slot, input: NudgeInput, day: DayKey): ScheduledNudge {
   const nudge = worded(slot, input);
+  const entries = sortEntries([...input.entries]);
+  const last = entries.at(-1);
+  const since = last
+    ? { at: last.startedAt, name: nameEntries(entries, input.cutoffMinutes).at(-1)! }
+    : null;
   return {
     id: `${day}:${nudge.id}`,
     at: slot.dueAt,
     title: nudge.title,
     body: nudge.body,
     actions: nudge.actions,
+    since,
   };
 }
 
