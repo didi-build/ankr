@@ -24,8 +24,8 @@ import java.util.Arrays;
  *
  * The nudge list no longer comes from the page (ADR 0025 replaces ADR 0022's postMessage channel,
  * which never delivered on Didi's phone): {@link NudgeFetch} fetches it from the server with the
- * app's own key. The first launches add that key to the address (#nudgeKey=) so the signed-in page
- * can register it.
+ * app's own key. Until that works, launches open the page through the server's connect step
+ * ({@link LauncherActivity}), which registers the key.
  *
  * One per process: the session must outlive the launcher activity.
  */

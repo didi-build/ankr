@@ -8,7 +8,6 @@ import { dayFor } from "../../core/day-rules.ts";
 import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
 import { dayQuery } from "../queries.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
-import { registerNudgeKey } from "../nudge-key.ts";
 import { bedDayFrom } from "../view/bed-link.ts";
 import { dayLabel } from "../view/format.ts";
 import { buildToday } from "../view/today.ts";
@@ -29,16 +28,6 @@ export function TodayPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   useOverlay(openId !== null && !closing);
-
-  // The Android app's nudge key, if it brought one: register it now that someone is signed in
-  // (ADR 0025).
-  useEffect(() => {
-    try {
-      void registerNudgeKey(api, sessionStorage);
-    } catch {
-      // Storage blocked: the app keeps sending its key until a fetch with it works.
-    }
-  }, [api]);
 
   // A nudge's Going to bed opens /?bed=<day>: close that day, then drop the link so a reload
   // doesn't close it again.

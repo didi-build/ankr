@@ -46,7 +46,7 @@ To ship a new app version, bump the versionCode in all of these together (`test/
 The server works out the nudges; the app only rings them ([ADR 0022](../decisions/0022-nudges-ring-on-the-phone.md), [ADR 0025](../decisions/0025-nudge-list-from-the-server.md)).
 
 1. `LauncherActivity` asks once (Android 13+) to show notifications, then `PageLink` opens the site full screen on a new Chrome session. It has no splash screen.
-2. The app makes its own key once (`NudgeStore.key`). Until a fetch with it works, launches open the site with `#nudgeKey=<key>`; the signed-in page registers it (`POST /api/nudges/keys`).
+2. The app makes its own key once (`NudgeStore.key`). Until a fetch with it works, launches open `/api/nudges/connect?key=<key>&next=<page>` full screen: Chrome sends the session cookie, the Worker lets the key read the signed-in person's nudges, and redirects to the page.
 3. `NudgeFetch` fetches `GET /api/nudges?tz=` with `Authorization: Bearer <key>` when Ankr opens, every 15 minutes while the phone is awake, and right before a nudge rings (a nudge the fresh list no longer has is skipped; with no signal it rings anyway). The list is the whole day, past nudges included. `NudgeAlarms.replace` arms one exact alarm per nudge still to come (`USE_EXACT_ALARM`). The same list again changes nothing; a new list cancels the old alarms, the snooze and the showing nudge. `RearmReceiver` arms the stored list and the fetches again after a reboot or an app update.
 4. A nudge shows as notification id 1 in the **Nudges** channel (high importance, no badge on the icon). On a locked phone it opens full screen (`AlarmActivity`, `USE_FULL_SCREEN_INTENT`). **Log food** opens `/add`, tapping it opens `/`, **Going to bed** opens `/?bed=<day>` (the day is the start of the nudge id), **In 30 min** rings it again 30 minutes later without that button. Opening Ankr clears the showing nudge (and the icon's badge).
 
@@ -54,7 +54,7 @@ The server works out the nudges; the app only rings them ([ADR 0022](../decision
 
 - **No notification:** Settings > Apps > Ankr > Notifications must be on.
 - **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch (the test text says `Full screen: off`). **Test nudge** opens it when it is off.
-- **Fetches say `not connected yet`:** the page hasn't registered the key. Open Ankr while signed in, go to Settings > Android app and tap **Connect nudges**, then swipe Ankr away and open it again: the fetch on opening confirms it.
+- **Fetches say `not connected yet`:** the key isn't registered. Check the log has `opened Ankr through the connect step`, that you were signed in at that moment (signed out, Ankr opens sign-in; sign in, then swipe Ankr away and open it again), and that Ankr was opened from its icon, not resumed from recents.
 - **Fetches say `fetch failed`:** no signal or the server is down. The alarms already armed still ring.
 
 ## Install on the phone

@@ -48,10 +48,6 @@ export type SettingsScreenProps = {
   onSignOut?: () => void;
   /** The Android app row (ADR 0021): get it, open it, or update it. Absent: no row. */
   androidApp?: { kind: "get" | "open" | "update"; href: string };
-  /** Inside the Android app: how its nudge key stands on this visit, in plain words (ADR 0025). */
-  nudgeLink?: string;
-  /** Inside the Android app, while its nudge key waits: the Connect nudges row (ADR 0025). */
-  connectNudges?: { busy: boolean; onConnect: () => void };
 };
 
 const ANDROID_ROW = {
@@ -175,28 +171,15 @@ export function SettingsScreen(p: SettingsScreenProps) {
             </div>
           )}
         </SettingsSection>
-        {(p.androidApp || p.nudgeLink !== undefined || p.connectNudges) && (
+        {p.androidApp && (
           <SettingsSection
             title="Android app"
-            footnote={[
-              p.androidApp && ANDROID_ROW[p.androidApp.kind].footnote,
-              p.nudgeLink && `Nudges: ${p.nudgeLink}.`,
-            ]
-              .filter(Boolean)
-              .join(" ")}
+            footnote={ANDROID_ROW[p.androidApp.kind].footnote}
           >
-            {p.androidApp && (
-              <SettingsLinkRow
-                label={ANDROID_ROW[p.androidApp.kind].label}
-                href={p.androidApp.href}
-              />
-            )}
-            {p.connectNudges && (
-              <SettingsLinkRow
-                label={p.connectNudges.busy ? "Connecting…" : "Connect nudges"}
-                onClick={p.connectNudges.busy ? undefined : p.connectNudges.onConnect}
-              />
-            )}
+            <SettingsLinkRow
+              label={ANDROID_ROW[p.androidApp.kind].label}
+              href={p.androidApp.href}
+            />
           </SettingsSection>
         )}
         <SettingsSection

@@ -81,7 +81,7 @@ final class NudgeStore {
 
     /**
      * The app's key to its nudge list: 32 random bytes in base64url, made once. Only the app and the
-     * server (as a hash) know it; the page registers it once (#nudgeKey=, src/app/nudge-key.ts).
+     * server (as a hash) know it; the launcher connects it once (/api/nudges/connect, src/worker/nudges.ts).
      */
     synchronized String key() {
         String key = prefs.getString(KEY, null);
