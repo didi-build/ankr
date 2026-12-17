@@ -1,0 +1,125 @@
+/* The Account sheet: slides up over My rhythm, below a strip of the dimmed page. */
+.r-acct {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  font-family: var(--r-font);
+  color: var(--r-ink);
+}
+.r-acct-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(13, 13, 13, 0.4);
+  animation: r-fade-in 240ms var(--r-ease-out) both;
+}
+.r-acct-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40px;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px 24px 0 0;
+  background: var(--r-ground);
+  box-shadow: 0 -20px 50px -24px rgba(0, 0, 0, 0.4);
+  animation: r-sheet-in 360ms var(--r-ease-sheet) both;
+}
+.r-acct.is-closing .r-acct-scrim {
+  opacity: 0;
+  transition: opacity 200ms var(--r-ease-out);
+}
+.r-acct.is-closing .r-acct-sheet {
+  transform: translateY(100%);
+  transition: transform 220ms var(--r-ease-out);
+}
+.r-acct-head {
+  flex-shrink: 0;
+  padding: 8px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.r-acct-grip {
+  height: 44px;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.r-acct-grip span {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--r-rail);
+}
+.r-acct-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.r-acct-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px 8px;
+}
+.r-acct-who-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.r-acct-name {
+  font-size: 20px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.r-acct-via {
+  font-size: 13.5px;
+  color: var(--r-ink-muted);
+}
+.r-acct-signout {
+  flex-shrink: 0;
+  height: 56px;
+  border-radius: 16px;
+  border: 2px solid var(--r-ink);
+  background: var(--r-surface);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--r-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.r-acct-signout:disabled {
+  cursor: default;
+  color: var(--r-ink-muted);
+}
+.r-acct-notice {
+  margin: 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.r-acct-foot {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--r-ink-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-acct-scrim,
+  .r-acct-sheet {
+    animation: none;
+  }
+}

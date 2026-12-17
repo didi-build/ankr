@@ -3,6 +3,7 @@
 // sign in. `fetch` is injected so the pages can be tested with a fake transport. The offline
 // queue (ticket 9) will sit in front of the two `PUT`s.
 
+import type { AlertSettings, AlertsView } from "../core/alerts.ts";
 import type { ClosedBy } from "../core/types.ts";
 import type { EntryName } from "../core/entry-rules.ts";
 import type { DayKey } from "../core/local-time.ts";
@@ -42,6 +43,15 @@ export interface DayView {
 export interface SettingsView {
   tz: string | null;
   dayCutoffMinutes: number;
+  /** Settings › My rhythm's nudge settings (ADR 0027). */
+  alerts: AlertsView;
+}
+
+/** Who is signed in, for the Account sheet (ADR 0027). Name and photo are Google's, if any. */
+export interface AccountView {
+  email: string;
+  name: string | null;
+  pictureUrl: string | null;
 }
 
 export interface SessionView {
@@ -142,7 +152,16 @@ export class AnkrApi {
     await this.call("/api/settings", this.sendJson("PUT", settings));
   }
 
-  // --- Your data (ADR 0020) -----------------------------------------------------------------
+  /** Saves the nudge settings; the Android app reads them with its next nudge list. */
+  async putAlerts(alerts: AlertSettings): Promise<void> {
+    await this.call("/api/alerts", this.sendJson("PUT", alerts));
+  }
+
+  // --- Account (ADR 0020, 0027) -------------------------------------------------------------
+
+  account(): Promise<AccountView> {
+    return this.json("/api/account");
+  }
 
   /** Delete account: every entry, photo, setting, passkey and session on the server. */
   async deleteAccount(): Promise<void> {

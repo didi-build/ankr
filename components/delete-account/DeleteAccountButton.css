@@ -1,0 +1,75 @@
+/* Delete account in muted red, the one destructive colour (ADR 0027, Settings canvas C2_Delete). */
+.r-del {
+  --r-danger: #a33b30;
+  --r-danger-tint: #fdf3f2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--r-font);
+}
+.r-del-btn {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 2px solid var(--r-danger);
+  background: var(--r-danger-tint);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--r-danger);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.r-del-btn:focus-visible {
+  outline: 2px solid var(--r-danger);
+  outline-offset: 3px;
+}
+.r-del-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+/* The fill: emptying is quick; filling takes the whole hold, at a steady pace. */
+.r-del-fill {
+  background: var(--r-danger);
+  color: #ffffff;
+  transition: clip-path 200ms var(--r-ease-out);
+}
+.r-del-btn.is-holding .r-del-fill {
+  transition: clip-path var(--r-del-hold, 5000ms) linear;
+}
+.r-del-btn:disabled {
+  cursor: default;
+}
+.r-del-keep {
+  height: 44px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--r-ink-muted);
+  cursor: pointer;
+}
+.r-del-note,
+.r-del-notice {
+  margin: 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--r-ink-muted);
+  text-align: center;
+}
+.r-del-notice {
+  margin-top: 6px;
+  color: var(--r-ink);
+  font-weight: 600;
+}

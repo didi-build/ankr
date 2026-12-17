@@ -9,8 +9,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  ANDROID_ALARM_SETTINGS_URL,
   ANDROID_DEV_LOG_URL,
+  ANDROID_PERMS_KEY,
+  ANDROID_TEST_NUDGE_URL,
+  TEST_NUDGE_FROM_VERSION,
+  channelAllowed,
+  storedAndroidPerms,
   ANDROID_APK_URL,
   ANDROID_OPEN_URL,
   ANDROID_VERSION_KEY,
@@ -52,17 +56,30 @@ describe("androidAppRow", () => {
     });
   });
 
-  it("offers the new APK inside an older app, and the alarm switch inside the newest", () => {
+  it("offers the new APK inside an older app, and the version and Developer log inside the newest", () => {
     expect(
       androidAppRow({ onAndroid: true, appVersion: latest - 1, appInstalled: false }),
     ).toEqual({ kind: "update", href: ANDROID_APK_URL });
     expect(
       androidAppRow({ onAndroid: true, appVersion: latest, appInstalled: false }),
     ).toEqual({
-      kind: "alarm",
-      href: ANDROID_ALARM_SETTINGS_URL,
+      kind: "current",
+      version: latest,
       devLogHref: ANDROID_DEV_LOG_URL,
+      ...(latest >= TEST_NUDGE_FROM_VERSION
+        ? { testNudgeHref: ANDROID_TEST_NUDGE_URL }
+        : {}),
     });
+  });
+
+  it("offers Test nudge only from the app version that answers it", () => {
+    expect(
+      androidAppRow({
+        onAndroid: true,
+        appVersion: Math.max(latest, TEST_NUDGE_FROM_VERSION),
+        appInstalled: false,
+      }),
+    ).toMatchObject({ kind: "current", testNudgeHref: ANDROID_TEST_NUDGE_URL });
   });
 
   it("shows nothing on an iPhone or a computer", () => {
@@ -172,5 +189,35 @@ describe("offerAndroidToast (landing page)", () => {
       offerAndroidToast({ kind: "update", href: ANDROID_APK_URL }, undefined, now),
     ).toBe(false);
     expect(offerAndroidToast({ kind: "none" }, undefined, now)).toBe(false);
+  });
+});
+
+describe("the app's permissions (ADR 0027)", () => {
+  it("remembers the list the app sends and tidies it from the address", () => {
+    const storage = fakeStorage();
+    const tidy = noteAndroidLaunch(
+      "https://ankr.didi.build/settings?android=19&perms=notifications,overlay",
+      "",
+      storage,
+    );
+    expect(tidy).toBe("/settings");
+    expect([...storedAndroidPerms(storage)!]).toEqual(["notifications", "overlay"]);
+    expect(storage.getItem(ANDROID_PERMS_KEY)).toBe("notifications,overlay");
+  });
+
+  it("knows nothing when the app never sent a list, and an empty list means none granted", () => {
+    expect(storedAndroidPerms(fakeStorage())).toBeUndefined();
+    const storage = fakeStorage();
+    noteAndroidLaunch("https://ankr.didi.build/?android=19&perms=", "", storage);
+    expect(storedAndroidPerms(storage)!.size).toBe(0);
+  });
+
+  it("needs both the banner and the full screen for alarms", () => {
+    const some = new Set(["notifications", "overlay"] as const);
+    expect(channelAllowed(some, "notifications")).toBe(true);
+    expect(channelAllowed(some, "alarms")).toBe(false);
+    expect(channelAllowed(new Set(["overlay", "fullscreen"] as const), "alarms")).toBe(
+      true,
+    );
   });
 });
