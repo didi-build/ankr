@@ -19,7 +19,7 @@ export const ANDROID_PACKAGE = "build.didi.ankr";
  * android/app/build.gradle `versionCode` (test/android-app.test.ts keeps all three equal). Main
  * publishes that build as the latest release, so this site and the APK link agree.
  */
-export const LATEST_ANDROID_VERSION_CODE = 12;
+export const LATEST_ANDROID_VERSION_CODE = 13;
 
 /** Always the newest APK: .github/workflows/android.yml publishes each main build as a release. */
 export const ANDROID_APK_URL =
@@ -32,7 +32,7 @@ export const ANDROID_OPEN_URL = `intent://ankr.didi.build/#Intent;scheme=https;p
 export const ANDROID_VERSION_KEY = "ankr.androidAppVersion";
 
 const LAUNCH_PARAM = "android";
-const APP_REFERRER = `android-app://${ANDROID_PACKAGE}`;
+export const APP_REFERRER = `android-app://${ANDROID_PACKAGE}`;
 
 export type AndroidAppRow =
   | { kind: "get"; href: string }

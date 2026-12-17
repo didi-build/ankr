@@ -4,8 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * What the app keeps between runs: the last list from the page, the one snoozed nudge, how many
- * alarms are armed, and how the link to the page went (shown by the Test nudge shortcut).
+ * What the app keeps between runs: the last list from the server, the one snoozed nudge, how many
+ * alarms are armed, the app's key to its nudge list (ADR 0025), and a short log of fetches (shown
+ * by the Test nudge shortcut).
  */
 final class NudgeStore {
     private static final String FILE = "ankr.nudges";
@@ -16,6 +17,8 @@ final class NudgeStore {
     private static final String LINK = "linkLog";
     private static final int LINK_STEPS = 12;
     private static final String ASKED_NOTIFICATIONS = "askedNotifications";
+    private static final String KEY = "nudgeKey";
+    private static final String KEY_CONFIRMED = "nudgeKeyConfirmed";
 
     private final SharedPreferences prefs;
 
@@ -74,6 +77,31 @@ final class NudgeStore {
             kept.append(lines[i]);
         }
         prefs.edit().putString(LINK, kept.toString()).apply();
+    }
+
+    /**
+     * The app's key to its nudge list: 32 random bytes in base64url, made once. Only the app and the
+     * server (as a hash) know it; the page registers it once (#nudgeKey=, src/app/nudge-key.ts).
+     */
+    synchronized String key() {
+        String key = prefs.getString(KEY, null);
+        if (key != null) return key;
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        key = android.util.Base64.encodeToString(bytes,
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING
+                        | android.util.Base64.NO_WRAP);
+        prefs.edit().putString(KEY, key).commit();
+        return key;
+    }
+
+    /** True once a fetch with the key worked: the page no longer needs to be given it. */
+    boolean keyConfirmed() {
+        return prefs.getBoolean(KEY_CONFIRMED, false);
+    }
+
+    void saveKeyConfirmed(boolean confirmed) {
+        prefs.edit().putBoolean(KEY_CONFIRMED, confirmed).apply();
     }
 
     boolean askedNotifications() {

@@ -48,7 +48,7 @@ export type SettingsScreenProps = {
   onSignOut?: () => void;
   /** The Android app row (ADR 0021): get it, open it, or update it. Absent: no row. */
   androidApp?: { kind: "get" | "open" | "update"; href: string };
-  /** Inside the Android app: how the page's link to it stands, in plain words (ADR 0022). */
+  /** Inside the Android app: how its nudge key stands on this visit, in plain words (ADR 0025). */
   nudgeLink?: string;
 };
 
@@ -178,7 +178,7 @@ export function SettingsScreen(p: SettingsScreenProps) {
             title="Android app"
             footnote={[
               p.androidApp && ANDROID_ROW[p.androidApp.kind].footnote,
-              p.nudgeLink && `Nudge link: ${p.nudgeLink}.`,
+              p.nudgeLink && `Nudges: ${p.nudgeLink}.`,
             ]
               .filter(Boolean)
               .join(" ")}

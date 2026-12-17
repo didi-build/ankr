@@ -14,8 +14,8 @@ import android.widget.Toast;
  * Ankr's entry point: the launcher icon, the Log food shortcut, links to ankr.didi.build, and taps
  * on a nudge. It shows the page full screen through {@link PageLink}, then closes.
  *
- * Replaces android-browser-helper's LauncherActivity so the app owns Chrome's session, which the
- * nudge channel needs (ADR 0022).
+ * Replaces android-browser-helper's LauncherActivity: it also starts the nudge list fetches
+ * ({@link NudgeFetch}, ADR 0025).
  */
 public class LauncherActivity extends Activity {
     static final String ACTION_TEST_NUDGE = "build.didi.ankr.TEST_NUDGE";
@@ -73,6 +73,14 @@ public class LauncherActivity extends Activity {
         Uri uri = AppLinks.isSite(this, data)
                 ? AppLinks.withVersion(this, data)
                 : AppLinks.start(this);
+        // Until a fetch with the app's key works, hand the key to the page, which registers it
+        // once signed in (ADR 0025). Then fetch now, and every 15 minutes from a minute on.
+        NudgeStore store = new NudgeStore(this);
+        if (!store.keyConfirmed()) {
+            uri = uri.buildUpon().fragment("nudgeKey=" + store.key()).build();
+        }
+        NudgeFetch.soon(this);
+        NudgeFetch.schedule(this);
         PageLink.get(this).open(this, uri);
     }
 }

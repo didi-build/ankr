@@ -191,13 +191,13 @@ d1_tables:
       storage: D1
       processors: [Cloudflare]
       who_can_see: the operator through the Cloudflare dashboard
-      source: migrations/0001_initial.sql, src/adapters/d1/auth-store.ts
+      source: migrations/0001_initial.sql, src/adapters/d1/auth-store.ts, src/worker/nudges.ts
       retention: until the session expires (30 days unused), then removed at the next sign-in by anyone (retention purge, ADR 0020)
     columns:
       id_hash:
         whose: user
-        data: hash of the session cookie value (never the value itself)
-        purpose: keep the user signed in
+        data: hash of the session cookie value, or of the Android app's nudge key (never either value itself)
+        purpose: keep the user signed in; let the Android app read only its nudge list (ADR 0025)
       user_id:
         whose: user
         data: the signed-in user's id
