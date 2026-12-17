@@ -23,6 +23,9 @@ export const SHELL_FILES: readonly string[] = [
   "/icons/icon-512.png",
 ];
 
+/** A query parameter marking the app's own check for a newer deploy (./new-version.ts). */
+export const BUILD_CHECK_PARAM = "build-check";
+
 /** Which rule a GET request follows. Anything that is not a GET is always "network". */
 export function ruleFor(
   url: URL,
@@ -35,6 +38,8 @@ export function ruleFor(
   if (path === "/api" || path.startsWith("/api/")) return "network";
   if (path === "/gallery" || path.startsWith("/gallery/")) return "network";
   if (path === "/sw.js") return "network";
+  // The app asking whether a newer version is deployed (./new-version.ts): always the server's.
+  if (url.searchParams.has(BUILD_CHECK_PARAM)) return "network";
   if (mode === "navigate") return "page";
   if (path.startsWith("/assets/")) return "immutable";
   return "revalidate";

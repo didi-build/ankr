@@ -126,6 +126,13 @@ export class DataCache {
     this.emit();
   }
 
+  /** Settles once no request is in flight, including ones that start while it waits. */
+  async whenIdle(): Promise<void> {
+    while (this.inFlight.size > 0) {
+      await Promise.allSettled([...this.inFlight.values()]);
+    }
+  }
+
   /** Forgets everything (signed out), and ignores answers still on their way. */
   clear(): void {
     this.generation += 1;

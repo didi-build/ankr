@@ -27,6 +27,11 @@ describe("ruleFor", () => {
     expect(rule("/sw.js")).toBe("network");
   });
 
+  it("always asks the server when the app checks for a newer deploy", () => {
+    expect(rule("/?build-check=1", "cors")).toBe("network");
+    expect(rule("/?build-check=1", "navigate")).toBe("network");
+  });
+
   it("treats every app page as the one app page", () => {
     for (const path of ["/", "/add", "/days", "/settings", "/signin/"]) {
       expect(rule(path, "navigate")).toBe("page");
