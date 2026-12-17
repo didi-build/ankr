@@ -8,6 +8,7 @@ import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
 import { bedDayFrom } from "../src/app/view/bed-link.ts";
 import {
+  hasWaitingNudgeKey,
   NUDGE_KEY_KEY,
   NUDGE_KEY_STATUS,
   registerNudgeKey,
@@ -145,7 +146,7 @@ describe("the Android app's nudge key", () => {
     expect(storage.getItem(NUDGE_KEY_KEY)).toBe(KEY);
   });
 
-  it("ignores a key in a link from outside the app, but still drops it", () => {
+  it("holds a key from outside the app until Connect nudges is tapped", async () => {
     const storage = memory();
     const tidy = takeNudgeKey(
       `https://ankr.didi.build/#nudgeKey=${KEY}`,
@@ -153,8 +154,14 @@ describe("the Android app's nudge key", () => {
       storage,
     );
     expect(tidy).toBe("/");
-    expect(storage.getItem(NUDGE_KEY_KEY)).toBeNull();
-    expect(storage.getItem(NUDGE_KEY_STATUS)).toMatch(/ignored/);
+    expect(hasWaitingNudgeKey(storage)).toBe(true);
+    const sent: string[] = [];
+    const api = { registerNudgeKey: async (k: string) => void sent.push(k) };
+    expect(await registerNudgeKey(api, storage)).toBe(false);
+    expect(sent).toEqual([]);
+    expect(await registerNudgeKey(api, storage, true)).toBe(true);
+    expect(sent).toEqual([KEY]);
+    expect(hasWaitingNudgeKey(storage)).toBe(false);
   });
 
   it("leaves an address without a key alone", () => {
@@ -163,9 +170,9 @@ describe("the Android app's nudge key", () => {
     ).toBeUndefined();
   });
 
-  it("registers a waiting key once, and keeps it after a failure to retry", async () => {
+  it("registers a key the app brought by itself, once, and keeps it after a failure", async () => {
     const storage = memory();
-    storage.setItem(NUDGE_KEY_KEY, KEY);
+    takeNudgeKey(`https://ankr.didi.build/#nudgeKey=${KEY}`, APP, storage);
     const sent: string[] = [];
     await registerNudgeKey(
       { registerNudgeKey: async () => Promise.reject(new Error("offline")) },
