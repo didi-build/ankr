@@ -39,7 +39,7 @@ import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
 import { TodayPage } from "./pages/TodayPage.tsx";
 import { tabPath } from "./pages/tabs.ts";
-import { dayQuery, recentDaysQuery } from "./queries.ts";
+import { dayQuery, recentDaysQuery, settingsQuery } from "./queries.ts";
 import { forgetCutoff, rememberCutoff, rememberedCutoff } from "./remembered-cutoff.ts";
 import { runsInstalled, signedOutView } from "./signed-out.ts";
 import { newerDeployAvailable } from "./new-version.ts";
@@ -183,6 +183,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
     const today = dayFor(Date.now(), tz, cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES);
     cache.prefetch(dayQuery(api, today));
     cache.prefetch(recentDaysQuery(api, today));
+    cache.prefetch(settingsQuery(api));
   }, [api, cache, tz, cutoff]);
 
   // Kept pages (./stage.ts): each is added when first shown, and shortly after opening the other

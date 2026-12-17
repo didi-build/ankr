@@ -14,15 +14,9 @@
 //
 // Pure: time comes in as UTC ms; no I/O.
 
+import { DEFAULT_TIMING, wholeHours, type NudgeTiming } from "./alerts.ts";
 import { autoCloseAt, minutesIntoDay } from "./day-rules.ts";
-import {
-  DINNER,
-  nameEntries,
-  NEXT_WINDOW_CLOSES_AFTER_MS,
-  NEXT_WINDOW_OPENS_AFTER_MS,
-  sortEntries,
-  type EntryName,
-} from "./entry-rules.ts";
+import { DINNER, nameEntries, sortEntries, type EntryName } from "./entry-rules.ts";
 import {
   addDays,
   type DayKey,
@@ -35,8 +29,8 @@ import type { ClosedDay, Entry } from "./types.ts";
 
 /** The morning nudge, when nothing is logged yet: 9:30, the ideal day's first meal. */
 export const MORNING_NUDGE_MINUTES = 9 * 60 + 30;
-/** Long-gap nudges start this long after the last log, then come every hour. */
-export const LONG_GAP_AFTER_MS = 5 * HOUR_MS;
+/** Long-gap nudges start an hour after the soft reminder, then come every hour. */
+export const LONG_GAP_AFTER_SOFT_MS = HOUR_MS;
 export const SNOOZE_MS = 30 * MINUTE_MS;
 
 export type NudgeKind = "morning" | "window" | "follow-up" | "long-gap";
@@ -65,6 +59,8 @@ export interface NudgeInput {
   tz: string;
   cutoffMinutes: number;
   now: number;
+  /** Settings › Nudges (ADR 0027). Absent: the defaults, 3 h, 4 h and 12:00 am. */
+  timing?: NudgeTiming;
 }
 
 export interface NudgePlan {
@@ -101,22 +97,23 @@ function slots(input: NudgeInput, endsAt: number): Slot[] {
     return dueAt < endsAt ? [{ id: "morning", kind: "morning", dueAt, hours: 0 }] : [];
   }
   const from = last.startedAt;
+  const { nudgeAfterMs, softReminderMs } = input.timing ?? DEFAULT_TIMING;
   const out: Slot[] = [
     {
       id: `window:${last.id}`,
       kind: "window",
-      dueAt: from + NEXT_WINDOW_OPENS_AFTER_MS,
-      hours: 3,
+      dueAt: from + nudgeAfterMs,
+      hours: wholeHours(nudgeAfterMs),
     },
     {
       id: `follow-up:${last.id}`,
       kind: "follow-up",
-      dueAt: from + NEXT_WINDOW_CLOSES_AFTER_MS,
-      hours: 4,
+      dueAt: from + softReminderMs,
+      hours: wholeHours(softReminderMs),
     },
   ];
   for (
-    let hours = LONG_GAP_AFTER_MS / HOUR_MS;
+    let hours = wholeHours(softReminderMs + LONG_GAP_AFTER_SOFT_MS);
     from + hours * HOUR_MS < endsAt;
     hours++
   ) {
@@ -130,17 +127,38 @@ function slots(input: NudgeInput, endsAt: number): Slot[] {
   return out.filter((slot) => slot.dueAt < endsAt);
 }
 
-/** What is due now, and when the next nudge comes. */
-export function planNudges(input: NudgeInput): NudgePlan {
-  const endsAt = input.closed
+/**
+ * When the day's nudges end: at Going to bed (or the midnight auto-close), or earlier at Settings'
+ * "Stop nudges at". A stop time before the day cutoff (1 am with a 5 am cutoff) is that night's.
+ */
+export function nudgesEndAt(input: NudgeInput): number {
+  const dayEnd = input.closed
     ? input.closed.closedAt
     : autoCloseAt(input.day, input.tz);
+  const stopAt = (input.timing ?? DEFAULT_TIMING).stopAtMinutes;
+  if (stopAt === 0) return dayEnd;
+  const date = parseDayKey(
+    stopAt < input.cutoffMinutes ? addDays(input.day, 1) : input.day,
+  );
+  const stop = zonedTimeToUtc(
+    { ...date, hour: Math.floor(stopAt / 60), minute: stopAt % 60 },
+    input.tz,
+  );
+  return Math.min(dayEnd, stop);
+}
+
+/** What is due now, and when the next nudge comes. */
+export function planNudges(input: NudgeInput): NudgePlan {
+  const endsAt = nudgesEndAt(input);
   if (input.now >= endsAt) return { current: null, nextAt: null };
   const all = slots(input, endsAt);
   const due = all.filter((slot) => slot.dueAt <= input.now).at(-1);
   const upcoming = all.find((slot) => slot.dueAt > input.now)?.dueAt ?? null;
   return { current: due ? worded(due, input) : null, nextAt: upcoming };
 }
+
+/** "3 hours", "1 hour". */
+const hoursWord = (hours: number) => (hours === 1 ? "1 hour" : `${hours} hours`);
 
 /** "lunch", "an afternoon snack": a name as it reads after "Time for". */
 function asFood(name: EntryName): string {
@@ -173,12 +191,12 @@ function worded(slot: Slot, input: NudgeInput): Nudge {
     case "window":
       title = evening ? `Time for ${asFood(coming)}?` : `Time for ${asFood(coming)}`;
       body = evening
-        ? `It's been about 3 hours since ${since}. Eat something, or heading to bed?`
-        : `It's been about 3 hours since ${since}. Eat something to stay on track.`;
+        ? `It's been about ${hoursWord(slot.hours)} since ${since}. Eat something, or heading to bed?`
+        : `It's been about ${hoursWord(slot.hours)} since ${since}. Eat something to stay on track.`;
       break;
     case "follow-up":
       title = `Still time for ${asFood(coming)}`;
-      body = `It's been about 4 hours since ${since}. Even a snack helps you stay on track.`;
+      body = `It's been about ${hoursWord(slot.hours)} since ${since}. Even a snack helps you stay on track.`;
       break;
     case "long-gap":
       if (slot.hours === 5) {
@@ -229,9 +247,7 @@ export function daySchedule(
   wholeDay = false,
 ): { nudges: ScheduledNudge[]; tomorrowMorning: ScheduledNudge } {
   const full: NudgeInput = input;
-  const endsAt = input.closed
-    ? input.closed.closedAt
-    : autoCloseAt(input.day, input.tz);
+  const endsAt = nudgesEndAt(input);
   const nudges =
     input.now >= endsAt
       ? []

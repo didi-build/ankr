@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { MemoryAuthStore } from "../src/adapters/memory/auth-store.ts";
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
+import { alertsView, DEFAULT_ALERTS } from "../src/core/alerts.ts";
 import type { Authenticator } from "../src/worker/auth.ts";
 import { sha256Hex } from "../src/worker/crypto.ts";
 import { createNudgeRoutes, nudgeKeyHash, safeNext } from "../src/worker/nudges.ts";
@@ -174,6 +175,58 @@ describe("the nudge list", () => {
     const before = await (await list()).json();
     setNow(at("2026-12-14T13:00"));
     expect(await (await list()).json()).toEqual(before);
+  });
+
+  it("applies Settings › Nudges and sends them as `alerts` (ADR 0027)", async () => {
+    const { alice, repo, register, list } = await setup();
+    await repo.putEntry(
+      alice.id,
+      entryFor(alice.id, {
+        id: "e0",
+        startedAt: at("2026-12-14T09:40"),
+        day: "2026-12-14",
+      }),
+    );
+    await register(alice.id);
+    const before = (await (await list()).json()) as { alerts: unknown };
+    expect(before.alerts).toEqual(alertsView(DEFAULT_ALERTS));
+
+    const sooner = {
+      ...DEFAULT_ALERTS,
+      nudgeAfterMinutes: 120,
+      softReminderMinutes: 180,
+    };
+    await repo.putAlerts(alice.id, sooner, at("2026-12-14T10:00"));
+    const body = (await (await list()).json()) as {
+      nudges: { id: string; at: number }[];
+      alerts: unknown;
+    };
+    expect(body.nudges.slice(0, 2)).toMatchObject([
+      { id: "2026-12-14:window:e0", at: at("2026-12-14T11:40") },
+      { id: "2026-12-14:follow-up:e0", at: at("2026-12-14T12:40") },
+    ]);
+    expect(body.alerts).toEqual(alertsView(sooner));
+  });
+
+  it("sends no nudges for the day while Nudges is off, but keeps the channels' own values", async () => {
+    const { alice, repo, register, list } = await setup();
+    await repo.putEntry(
+      alice.id,
+      entryFor(alice.id, {
+        id: "e0",
+        startedAt: at("2026-12-14T09:40"),
+        day: "2026-12-14",
+      }),
+    );
+    await register(alice.id);
+    await repo.putAlerts(alice.id, { ...DEFAULT_ALERTS, nudgesOn: false }, 0);
+    const body = (await (await list()).json()) as {
+      nudges: unknown[];
+      alerts: { nudgesOn: boolean; alarms: { on: boolean } };
+    };
+    expect(body.nudges).toEqual([]);
+    expect(body.alerts.nudgesOn).toBe(false);
+    expect(body.alerts.alarms.on).toBe(true);
   });
 
   it("uses the time zone saved in Settings over the phone's", async () => {

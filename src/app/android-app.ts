@@ -1,12 +1,14 @@
 // The Android app (a Trusted Web Activity shell, ADR 0021) and the web app it wraps.
 //
-// Settings shows one Android row, picked by androidAppRow():
-// - in Chrome on Android without the app: "Get the Android app" (the APK from the latest release);
-// - in Chrome on Android with the app installed: "Open in the Android app" (an intent link);
-// - inside an older Android app: "New app version" (the same APK link);
-// - inside the newest Android app: "Alarm while using the phone", which opens Android's "Display
-//   over other apps" switch for Ankr (the app's OverlaySettingsActivity, ADR 0026);
+// Settings › Account › Developer shows one Android row, picked by androidAppRow():
+// - in Chrome on Android without the app: get it (the APK from the latest release);
+// - in Chrome on Android with the app installed: open it (an intent link);
+// - inside an older Android app: update it (the same APK link);
+// - inside the newest Android app: its version, with Test nudge and Developer log (ADR 0027);
 // - anywhere else (iPhone, a computer): nothing.
+//
+// From version 19 the app also says which Android permissions it has (`&perms=`, ADR 0027), so
+// My rhythm can ask for a missing one through the app (`ankr://permission/...`).
 //
 // The app opens https://ankr.didi.build/?android=<versionCode> (android/app/build.gradle), and on
 // its first launch Chrome also sets document.referrer to android-app://build.didi.ankr/. Either
@@ -30,11 +32,17 @@ export const ANDROID_APK_URL =
 /** Opens the site in the installed Android app (its https intent filter), from Chrome. */
 export const ANDROID_OPEN_URL = `intent://ankr.didi.build/#Intent;scheme=https;package=${ANDROID_PACKAGE};end`;
 
+/** Rings a test nudge in 10 seconds, with the alarm settings. Only the app from version 19. */
+export const ANDROID_TEST_NUDGE_URL = `intent://test-nudge#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
+export const TEST_NUDGE_FROM_VERSION = 19;
+
 /**
- * Opens the Android app's alarm settings step (OverlaySettingsActivity), which shows Android's
- * "Display over other apps" switch for Ankr. Only the app from version 15 answers it.
+ * Asks Android for what a channel needs, through the app (from version 19): notifications opens
+ * Android's pop-up; alarms opens Display over other apps, then Full screen notifications. The app
+ * then reopens `/settings?android=<v>&perms=<list>`.
  */
-export const ANDROID_ALARM_SETTINGS_URL = `intent://alarm-settings#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
+export const androidPermissionUrl = (channel: "notifications" | "alarms") =>
+  `intent://permission/${channel}#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
 
 /**
  * Opens the Android app's developer log (DevLogActivity): recent nudge steps, permissions and the
@@ -44,15 +52,21 @@ export const ANDROID_DEV_LOG_URL = `intent://dev-log#Intent;scheme=ankr;package=
 
 /** sessionStorage key for the Android app's versionCode, set only inside the app. */
 export const ANDROID_VERSION_KEY = "ankr.androidAppVersion";
+/** sessionStorage key for the permissions the app last said it has (comma-separated). */
+export const ANDROID_PERMS_KEY = "ankr.androidPerms";
 
 const LAUNCH_PARAM = "android";
+const PERMS_PARAM = "perms";
+
+/** An Android permission the app reports: `notifications`, `overlay`, `fullscreen`, `exact`. */
+export type AndroidPermission = "notifications" | "overlay" | "fullscreen" | "exact";
 export const APP_REFERRER = `android-app://${ANDROID_PACKAGE}`;
 
 export type AndroidAppRow =
   | { kind: "get"; href: string }
   | { kind: "open"; href: string }
   | { kind: "update"; href: string }
-  | { kind: "alarm"; href: string; devLogHref: string }
+  | { kind: "current"; version: number; devLogHref: string; testNudgeHref?: string }
   | { kind: "none" };
 
 export interface AndroidAppFacts {
@@ -67,13 +81,17 @@ export interface AndroidAppFacts {
 /** Which Android row Settings shows. Pure, so every case is tested. */
 export function androidAppRow(f: AndroidAppFacts): AndroidAppRow {
   if (f.appVersion !== undefined) {
-    return f.appVersion < LATEST_ANDROID_VERSION_CODE
-      ? { kind: "update", href: ANDROID_APK_URL }
-      : {
-          kind: "alarm",
-          href: ANDROID_ALARM_SETTINGS_URL,
-          devLogHref: ANDROID_DEV_LOG_URL,
-        };
+    if (f.appVersion < LATEST_ANDROID_VERSION_CODE) {
+      return { kind: "update", href: ANDROID_APK_URL };
+    }
+    return {
+      kind: "current",
+      version: f.appVersion,
+      devLogHref: ANDROID_DEV_LOG_URL,
+      ...(f.appVersion >= TEST_NUDGE_FROM_VERSION
+        ? { testNudgeHref: ANDROID_TEST_NUDGE_URL }
+        : {}),
+    };
   }
   if (!f.onAndroid) return { kind: "none" };
   return f.appInstalled
@@ -82,8 +100,8 @@ export function androidAppRow(f: AndroidAppFacts): AndroidAppRow {
 }
 
 /**
- * Reads the launch marks (`?android=<versionCode>`, the android-app referrer) and remembers the
- * version. Returns the URL without the `android` parameter when it had one, so the caller can
+ * Reads the launch marks (`?android=<versionCode>`, `&perms=<list>`, the android-app referrer) and
+ * remembers them. Returns the URL without those parameters when it had one, so the caller can
  * tidy the address; otherwise undefined.
  */
 export function noteAndroidLaunch(
@@ -96,6 +114,11 @@ export function noteAndroidLaunch(
   if (Number.isInteger(version) && version > 0) {
     storage.setItem(ANDROID_VERSION_KEY, String(version));
     url.searchParams.delete(LAUNCH_PARAM);
+    const perms = url.searchParams.get(PERMS_PARAM);
+    if (perms !== null) {
+      storage.setItem(ANDROID_PERMS_KEY, perms);
+      url.searchParams.delete(PERMS_PARAM);
+    }
     return url.pathname + url.search + url.hash;
   }
   // An app launched before it sent its version (versionCode 1) is still the app.
@@ -114,6 +137,34 @@ export function storedAndroidVersion(
 ): number | undefined {
   const version = Number(storage.getItem(ANDROID_VERSION_KEY));
   return Number.isInteger(version) && version > 0 ? version : undefined;
+}
+
+/**
+ * The permissions the Android app last reported, or undefined when it never did (plain Chrome, a
+ * computer, or an app older than version 19): then nothing is known and nothing is asked.
+ */
+export function storedAndroidPerms(
+  storage: Pick<Storage, "getItem">,
+): ReadonlySet<AndroidPermission> | undefined {
+  const raw = storage.getItem(ANDROID_PERMS_KEY);
+  if (raw === null) return undefined;
+  const known = new Set<string>(["notifications", "overlay", "fullscreen", "exact"]);
+  return new Set(
+    raw
+      .split(",")
+      .map((p) => p.trim())
+      .filter((p): p is AndroidPermission => known.has(p)),
+  );
+}
+
+/** Whether a channel has what it needs: alarms need both the banner and the full screen. */
+export function channelAllowed(
+  perms: ReadonlySet<AndroidPermission>,
+  channel: "notifications" | "alarms",
+): boolean {
+  return channel === "notifications"
+    ? perms.has("notifications")
+    : perms.has("overlay") && perms.has("fullscreen");
 }
 
 interface RelatedApp {

@@ -183,3 +183,65 @@ describe("daySchedule: the list the Android app rings", () => {
     expect(daySchedule({ ...input, closed }, "2026-12-16").nudges).toEqual([]);
   });
 });
+
+describe("Settings › Nudges timings (ADR 0027)", () => {
+  const breakfast = [entry("b", 9, 30)];
+  const timing = (after: number, soft: number, stopAt = 0) => ({
+    nudgeAfterMs: after * HOUR_MS,
+    softReminderMs: soft * HOUR_MS,
+    stopAtMinutes: stopAt,
+  });
+
+  it("nudges after the chosen gap and says so", () => {
+    const { current, nextAt } = plan({
+      entries: breakfast,
+      now: at(11, 31),
+      timing: timing(2, 3),
+    });
+    expect(current).toMatchObject({ kind: "window", dueAt: at(11, 30) });
+    expect(current!.body).toContain("about 2 hours since breakfast");
+    expect(nextAt).toBe(at(12, 30));
+  });
+
+  it("starts the long-gap nudges an hour after the soft reminder", () => {
+    const { nudges } = daySchedule(
+      {
+        day,
+        entries: breakfast,
+        closed: null,
+        tz,
+        cutoffMinutes: 300,
+        now: at(9, 31),
+        timing: timing(2, 3),
+      },
+      "2026-12-16",
+    );
+    expect(nudges.map((n) => n.at).slice(0, 3)).toEqual([
+      at(11, 30),
+      at(12, 30),
+      at(13, 30),
+    ]);
+    expect(nudges[2]!.id).toBe("2026-12-15:long-gap:b:4");
+  });
+
+  it("stops at the chosen time, that night when it is before the day cutoff", () => {
+    const evening = [entry("d", 18)];
+    const base = {
+      day,
+      entries: evening,
+      closed: null,
+      tz,
+      cutoffMinutes: 300,
+      now: at(18, 1),
+    };
+    const at10pm = daySchedule(
+      { ...base, timing: timing(3, 4, 22 * 60) },
+      "2026-12-16",
+    );
+    expect(at10pm.nudges.map((n) => n.at)).toEqual([at(21)]);
+    // 1 am is the next calendar day, past the midnight auto-close: midnight still ends the day.
+    const at1am = daySchedule({ ...base, timing: timing(3, 4, 60) }, "2026-12-16");
+    const midnight = daySchedule(base, "2026-12-16");
+    expect(at1am.nudges).toEqual(midnight.nudges);
+  });
+});

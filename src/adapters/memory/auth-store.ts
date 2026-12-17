@@ -14,7 +14,14 @@ export class MemoryAuthStore implements AuthStore {
     const existing = [...this.#users.values()].find(
       (user) => user.googleSub === newUser.googleSub,
     );
-    const user = existing ? { ...existing, email: newUser.email } : { ...newUser };
+    const user = existing
+      ? {
+          ...existing,
+          email: newUser.email,
+          name: newUser.name,
+          pictureUrl: newUser.pictureUrl,
+        }
+      : { ...newUser };
     this.#users.set(user.id, user);
     return { ...user };
   }

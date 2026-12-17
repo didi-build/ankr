@@ -58,7 +58,7 @@ The server works out the nudges; the app only rings them ([ADR 0022](../decision
 - **Fetches say `not connected yet`:** the key isn't registered. Check the log has `opened Ankr through the connect step`, that you were signed in at that moment (signed out, Ankr opens sign-in; sign in, then swipe Ankr away and open it again), and that Ankr was opened from its icon, not resumed from recents.
 - **Anything odd:** Settings > Android app > **Developer log** shows the app version, the switches nudges need, the next alarm, the stored list, the recent steps (fetches, rings, the alarm screen opening and drawing) and the last crash. **Copy** puts it all on the clipboard to paste into a chat.
 - **No sound:** the alarm volume is down, or Do Not Disturb doesn't allow alarms. Settings > Apps > Ankr > Notifications > Nudges shows the channel's sound.
-- **Only a banner while using the phone:** turn on **Display over other apps** for Ankr (Settings > Android app > **Alarm while using the phone**).
+- **Only a banner while using the phone:** turn on **Display over other apps** for Ankr (from app version 19, turning on **Alarms** in My rhythm asks for it; a "Grant permission" line shows when it is missing).
 - **Fetches say `fetch failed`:** no signal or the server is down. The alarms already armed still ring.
 
 ## Install on the phone

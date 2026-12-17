@@ -1,88 +1,83 @@
 import "../../components/rhythm-base/rhythm.css";
 import "./SettingsScreen.css";
+import type { ReactNode } from "react";
 import { BackIcon } from "../../components/rhythm-base/icons.js";
-import { Button } from "../../components/button/Button.js";
+import { PersonButton } from "../../components/person-button/PersonButton.js";
 import {
-  SettingsLinkRow,
+  SettingsGrantLine,
   SettingsSection,
   SettingsStepperRow,
   SettingsSwitchRow,
+  SettingsTextRow,
   SettingsValueRow,
 } from "../../components/settings-list/SettingsList.js";
 
+/** A switch on My rhythm that the person can flip. */
+export type RhythmSwitch =
+  | "nudges"
+  | "notifications"
+  | "bar"
+  | "pinned"
+  | "popup"
+  | "notificationVibrate"
+  | "alarms"
+  | "alarmVibrate"
+  | "louder";
+
 export type SettingsScreenProps = {
-  /** Ideal day template: "8:30 to 9:30", "around 9:30". */
+  /** The person button: their Google name (or email) and profile photo. */
+  person: { name: string; pictureUrl?: string };
+  onOpenAccount?: () => void;
+  onBack?: () => void;
+
+  // Nudges: the logic (Settings canvas, C3_Rhythm).
+  nudges: boolean;
+  /** "3 h", "4 h" */
+  nudgeAfter: string;
+  softReminder: string;
+  /** Each stepper's ends: that button does nothing. */
+  nudgeAfterAt?: { least: boolean; most: boolean };
+  softReminderAt?: { least: boolean; most: boolean };
+  onStep?: (which: "nudgeAfter" | "softReminder", delta: -1 | 1) => void;
+  /** "12:00 am", "30 min" */
+  stopNudgesAt: string;
+  snoozeFor: string;
+
+  // The two ways a nudge reaches the phone. Their switches show off while Nudges is off.
+  notifications: boolean;
+  bar: boolean;
+  pinned: boolean;
+  popup: boolean;
+  notificationSound: string;
+  notificationVibrate: boolean;
+  alarms: boolean;
+  alarmSound: string;
+  alarmVibrate: boolean;
+  louder: boolean;
+  /** Inside the Android app, when Android took the channel's permission away. */
+  notificationsNeedPermission?: boolean;
+  alarmsNeedPermission?: boolean;
+  onGrant?: (channel: "notifications" | "alarms") => void;
+  onToggle?: (which: RhythmSwitch) => void;
+  /** Why the last change didn't save, in plain words. */
+  saveNotice?: string;
+
+  // Your day: the ideal day template.
+  /** "8:30 to 9:30", "around 9:30" */
   gym: string;
   firstMeal: string;
-  /** The window opens this long after a log, and the soft reminder comes at its end: "3 h", "4 h". */
-  windowOpens: string;
-  windowCloses: string;
   gentleAim: string;
-  nudges: boolean;
-  /** "9 pm", "12:00 am", "5:00 am" */
+  /** "9 pm", "5:00 am" */
   bedOfferAfter: string;
-  stopNudgesAt: string;
   newDayAt: string;
-  /** The steppers and switch show their values but do not change them (nudges are not built yet). */
-  readOnly?: boolean;
-  onBack?: () => void;
-  onWindowOpens?: (delta: -1 | 1) => void;
-  onWindowCloses?: (delta: -1 | 1) => void;
-  onToggleNudges?: () => void;
-  // Your data (ADR 0020).
-  /** The privacy notice (the landing page's privacy section). */
-  privacyHref?: string;
-  /** The export download. */
-  exportHref?: string;
-  /** Delete account: the row, then a confirmation, then waiting for the server. */
-  deleteStep?: DeleteStep;
-  /** Why the last delete didn't go through, in plain words. */
-  deleteNotice?: string;
-  onDeleteStart?: () => void;
-  onDeleteConfirm?: () => void;
-  onDeleteCancel?: () => void;
-  /** Sign out of this phone. True while the server is ending the session. */
-  signingOut?: boolean;
-  /** Why the last sign out didn't go through, in plain words. */
-  signOutNotice?: string;
-  onSignOut?: () => void;
-  /**
-   * The Android app row (ADR 0021): get it, open it, update it, or (inside the newest app) its
-   * alarm switch. Absent: no row.
-   */
-  androidApp?: {
-    kind: "get" | "open" | "update" | "alarm";
-    href: string;
-    /** Inside the newest app: the app's developer log (recent nudge steps, last crash). */
-    devLogHref?: string;
-  };
+
+  /** The Account sheet, drawn over the page while open. */
+  children?: ReactNode;
 };
-
-const ANDROID_ROW = {
-  get: {
-    label: "Get the Android app",
-    footnote:
-      "Adds a Log food widget and alarm-style nudges. Installs from here, not the Play Store.",
-  },
-  open: {
-    label: "Open in the Android app",
-    footnote: "The app is installed on this phone. Same account, no sign-in.",
-  },
-  update: {
-    label: "New app version",
-    footnote: "Download it, then tap Update when Android asks. Your entries stay.",
-  },
-  alarm: {
-    label: "Alarm while using the phone",
-    footnote:
-      "Turn on Display over other apps for Ankr to get the full-screen alarm while you use the phone. Off: a banner instead.",
-  },
-} as const;
-
-export type DeleteStep = "idle" | "confirm" | "deleting";
 
 /** My rhythm: pushed from Today's sliders button; back returns to Today. */
 export function SettingsScreen(p: SettingsScreenProps) {
+  const toggle = (which: RhythmSwitch) => () => p.onToggle?.(which);
   return (
     <div className="r-screen">
       <header className="r-settings-head">
@@ -95,124 +90,175 @@ export function SettingsScreen(p: SettingsScreenProps) {
           Today
         </button>
         <h1 className="r-headline">My rhythm</h1>
-        <p className="r-settings-lede">A guide, not a rulebook. Plans move with you.</p>
+        <div className="r-settings-person">
+          <PersonButton {...p.person} onClick={p.onOpenAccount} />
+        </div>
       </header>
       <main className="r-settings-main">
+        {p.saveNotice && (
+          <p className="r-settings-notice" role="alert">
+            {p.saveNotice}
+          </p>
+        )}
+
         <SettingsSection
-          title="Ideal day"
-          footnote="Your day starts with your first log and ends at bed, not by the clock."
+          footnote={
+            p.nudges
+              ? "The plan behind every reminder: when it comes, the softer one after, and how long a snooze lasts."
+              : "Off: no reminders. Your rhythm still shows on Today."
+          }
+        >
+          <SettingsSwitchRow
+            label="Nudges"
+            title
+            on={p.nudges}
+            onToggle={toggle("nudges")}
+          />
+          {p.nudges && (
+            <>
+              <SettingsStepperRow
+                label="Nudge me after"
+                value={p.nudgeAfter}
+                atLeast={p.nudgeAfterAt?.least}
+                atMost={p.nudgeAfterAt?.most}
+                onLess={() => p.onStep?.("nudgeAfter", -1)}
+                onMore={() => p.onStep?.("nudgeAfter", 1)}
+              />
+              <SettingsStepperRow
+                label="Soft reminder at"
+                value={p.softReminder}
+                atLeast={p.softReminderAt?.least}
+                atMost={p.softReminderAt?.most}
+                onLess={() => p.onStep?.("softReminder", -1)}
+                onMore={() => p.onStep?.("softReminder", 1)}
+              />
+              <SettingsValueRow label="Stop nudges at" value={p.stopNudgesAt} />
+              <SettingsValueRow label="Snooze for" value={p.snoozeFor} />
+            </>
+          )}
+        </SettingsSection>
+
+        <SettingsSection footnote={notificationsNote(p)}>
+          <SettingsSwitchRow
+            label="Notifications"
+            hint="In your notification bar and as a pop-up."
+            title
+            on={p.notifications}
+            onToggle={toggle("notifications")}
+          />
+          {p.notifications && p.notificationsNeedPermission && (
+            <SettingsGrantLine
+              text="Android isn’t letting Ankr show notifications."
+              action="Grant permission"
+              onAction={() => p.onGrant?.("notifications")}
+            />
+          )}
+          {p.notifications && (
+            <>
+              <SettingsSwitchRow
+                label="In the notification bar"
+                hint="Waits in your list when you pull down from the top."
+                on={p.bar}
+                onToggle={toggle("bar")}
+              />
+              {p.bar && (
+                <SettingsSwitchRow
+                  label="Keep it pinned"
+                  hint="Stays at the top of your notifications and lock screen, like music that’s playing, until you log or snooze."
+                  nested
+                  on={p.pinned}
+                  onToggle={toggle("pinned")}
+                />
+              )}
+              <SettingsSwitchRow
+                label="Pop-up"
+                hint={
+                  p.alarms
+                    ? "While alarms are on, the alarm’s large banner shows instead."
+                    : "Slides down over the app you are using."
+                }
+                on={p.popup}
+                onToggle={toggle("popup")}
+              />
+              <SettingsTextRow label="Sound" value={p.notificationSound} />
+              <SettingsSwitchRow
+                label="Vibrate"
+                on={p.notificationVibrate}
+                onToggle={toggle("notificationVibrate")}
+              />
+            </>
+          )}
+        </SettingsSection>
+
+        <SettingsSection footnote={alarmsNote(p)}>
+          <SettingsSwitchRow
+            label="Alarms"
+            hint="Rings until you answer."
+            title
+            on={p.alarms}
+            onToggle={toggle("alarms")}
+          />
+          {p.alarms && p.alarmsNeedPermission && (
+            <SettingsGrantLine
+              text="Android isn’t letting Ankr ring alarms."
+              action="Grant permission"
+              onAction={() => p.onGrant?.("alarms")}
+            />
+          )}
+          {p.alarms && (
+            <>
+              <SettingsTextRow label="Sound" value={p.alarmSound} />
+              <SettingsSwitchRow
+                label="Vibrate"
+                on={p.alarmVibrate}
+                onToggle={toggle("alarmVibrate")}
+              />
+              <SettingsSwitchRow
+                label="Start quiet, then louder"
+                hint="Volume rises over about 20 seconds."
+                on={p.louder}
+                onToggle={toggle("louder")}
+              />
+            </>
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Your day"
+          lede="A guide, not a rulebook. Plans move with you."
+          footnote={`Your day starts with your first log and ends at bed. A log before ${p.newDayAt.replace(/:00 /, " ")} stays with the day before.`}
         >
           <SettingsValueRow label="Gym" value={p.gym} />
           <SettingsValueRow label="First meal" value={p.firstMeal} />
-        </SettingsSection>
-        <SettingsSection
-          title="Eating rhythm"
-          footnote="Nudge when the window opens, with a 30 min snooze. One softer reminder at the end."
-        >
-          <SettingsStepperRow
-            label="Nudge me after"
-            value={p.windowOpens}
-            onLess={() => p.onWindowOpens?.(-1)}
-            onMore={() => p.onWindowOpens?.(1)}
-            disabled={p.readOnly}
-          />
-          <SettingsStepperRow
-            label="Soft reminder at"
-            value={p.windowCloses}
-            onLess={() => p.onWindowCloses?.(-1)}
-            onMore={() => p.onWindowCloses?.(1)}
-            disabled={p.readOnly}
-          />
           <SettingsValueRow label="Gentle aim" value={p.gentleAim} />
-          <SettingsSwitchRow
-            label="Nudges"
-            on={p.nudges}
-            onToggle={p.onToggleNudges}
-            disabled={p.readOnly}
-          />
-        </SettingsSection>
-        <SettingsSection
-          title="Evening"
-          footnote="A log after midnight and before 5 am stays with the day before."
-        >
           <SettingsValueRow
             label="Offer “Going to bed” after"
             value={p.bedOfferAfter}
           />
-          <SettingsValueRow label="Stop nudges at" value={p.stopNudgesAt} />
           <SettingsValueRow label="New day starts at" value={p.newDayAt} />
         </SettingsSection>
-        <SettingsSection
-          title="Your data"
-          footnote="Export gives you a zip of every entry and photo, any time."
-        >
-          <SettingsLinkRow label="Privacy" href={p.privacyHref ?? "/privacy"} />
-          <SettingsLinkRow label="Export my data" href={p.exportHref} download />
-          {(p.deleteStep ?? "idle") === "idle" ? (
-            <SettingsLinkRow label="Delete account" onClick={p.onDeleteStart} />
-          ) : (
-            <div className="r-settings-delete" role="group" aria-label="Delete account">
-              <p className="r-settings-delete-title">Delete everything?</p>
-              <p className="r-settings-delete-body">
-                Every entry, photo and setting leaves Ankr for good. Export first if
-                you’d like a copy. Your passkey stays in your phone’s password manager;
-                you can remove it there.
-              </p>
-              {p.deleteNotice && (
-                <p className="r-settings-delete-notice" role="alert">
-                  {p.deleteNotice}
-                </p>
-              )}
-              <div className="r-settings-delete-actions">
-                <Button
-                  variant="ink"
-                  full
-                  disabled={p.deleteStep === "deleting"}
-                  onClick={p.onDeleteConfirm}
-                >
-                  {p.deleteStep === "deleting" ? "Deleting…" : "Delete everything"}
-                </Button>
-                <Button
-                  variant="quiet"
-                  full
-                  disabled={p.deleteStep === "deleting"}
-                  onClick={p.onDeleteCancel}
-                >
-                  Keep my account
-                </Button>
-              </div>
-            </div>
-          )}
-        </SettingsSection>
-        {p.androidApp && (
-          <SettingsSection
-            title="Android app"
-            footnote={ANDROID_ROW[p.androidApp.kind].footnote}
-          >
-            <SettingsLinkRow
-              label={ANDROID_ROW[p.androidApp.kind].label}
-              href={p.androidApp.href}
-            />
-            {p.androidApp.devLogHref && (
-              <SettingsLinkRow label="Developer log" href={p.androidApp.devLogHref} />
-            )}
-          </SettingsSection>
-        )}
-        <SettingsSection
-          title="This phone"
-          footnote="Your entries stay. Sign back in with your fingerprint or Google."
-        >
-          <SettingsLinkRow
-            label={p.signingOut ? "Signing out…" : "Sign out"}
-            onClick={p.signingOut ? undefined : p.onSignOut}
-          />
-          {p.signOutNotice && (
-            <p className="r-settings-signout-notice" role="alert">
-              {p.signOutNotice}
-            </p>
-          )}
-        </SettingsSection>
       </main>
+      {p.children}
     </div>
   );
+}
+
+function notificationsNote(p: SettingsScreenProps): string {
+  if (p.notifications) {
+    return "Turning Notifications on turns both on. Turn either one off on its own.";
+  }
+  if (!p.nudges) return "Off because nudges are off.";
+  return p.alarms
+    ? "Off: no banners. Alarms still ring."
+    : "Off: nothing in your notification bar or as a pop-up.";
+}
+
+function alarmsNote(p: SettingsScreenProps): string {
+  if (p.alarms) {
+    return "Locked phone: the full anchor screen. In use: a large banner over the app. Turning Alarms on asks to display over other apps.";
+  }
+  if (!p.nudges) return "Off because nudges are off.";
+  return p.notifications
+    ? "Off: nudges come as a banner only."
+    : "Off: nudges don’t ring.";
 }

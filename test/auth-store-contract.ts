@@ -21,6 +21,8 @@ export function userFor(overrides: Partial<User> = {}): User {
     googleSub: `sub-${id}`,
     email: `${id}@example.test`,
     createdAt: T0,
+    name: null,
+    pictureUrl: null,
     ...overrides,
   };
 }

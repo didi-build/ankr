@@ -7,6 +7,7 @@
 
 import type { DayKey } from "../../core/local-time.ts";
 import { EntryNotFoundError, assertOwnedBy, type EntryRepo } from "../../core/ports.ts";
+import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
 import type { ClosedDay, Entry, Photo, Settings } from "../../core/types.ts";
 
 /** Oldest first; ties broken by id so the order is stable (the D1 adapter sorts the same way). */
@@ -20,6 +21,9 @@ export class MemoryEntryRepo implements EntryRepo {
   /** Keyed by `${userId}|${day}`. */
   readonly #closedDays = new Map<string, ClosedDay>();
   readonly #settings = new Map<string, Settings>();
+  readonly #alerts = new Map<string, AlertSettings>();
+  /** When each user's nudge settings changed, as D1's `updated_at` keeps it. */
+  readonly #alertsUpdatedAt = new Map<string, number>();
 
   async putEntry(userId: string, entry: Entry): Promise<{ created: boolean }> {
     assertOwnedBy(userId, entry);
@@ -127,6 +131,18 @@ export class MemoryEntryRepo implements EntryRepo {
       if (closed.userId === userId) this.#closedDays.delete(key);
     }
     this.#settings.delete(userId);
+    this.#alerts.delete(userId);
+    this.#alertsUpdatedAt.delete(userId);
+  }
+
+  async getAlerts(userId: string): Promise<AlertSettings | null> {
+    const alerts = this.#alerts.get(userId);
+    return alerts ? alertsFrom(alerts) : null;
+  }
+
+  async putAlerts(userId: string, alerts: AlertSettings, now: number): Promise<void> {
+    this.#alerts.set(userId, alertsFrom(alerts));
+    this.#alertsUpdatedAt.set(userId, now);
   }
 
   async putSettings(userId: string, settings: Settings): Promise<void> {
