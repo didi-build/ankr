@@ -186,7 +186,21 @@ final class PageLink {
             synchronized (PageLink.this) {
                 status("page loaded");
                 // A second try once the page has loaded, in case the first one came too early.
-                if (!channelOpen) askForChannel("after the page loaded");
+                if (!channelOpen) {
+                    askForChannel("after the page loaded");
+                } else {
+                    // The channel opened before Ankr's script was listening (Didi's v7 log: "open"
+                    // came before "page loaded", and no list followed), so the first hello was
+                    // lost. Say hello again to each loaded page, once now and once its script has
+                    // had time to start; the page answers each with its last list, which changes
+                    // nothing when it is the same.
+                    hello("after the page loaded");
+                    main.postDelayed(() -> {
+                        synchronized (PageLink.this) {
+                            hello("2 s after the page loaded");
+                        }
+                    }, 2000);
+                }
             }
         }
 
@@ -194,9 +208,8 @@ final class PageLink {
         public void onMessageChannelReady(Bundle extras) {
             synchronized (PageLink.this) {
                 channelOpen = true;
-                if (session == null) return;
-                int sent = session.postMessage(HELLO, null);
-                status(sent == CustomTabsService.RESULT_SUCCESS ? "open" : "open, hello failed");
+                status("open");
+                hello("when it opened");
             }
         }
 
@@ -211,6 +224,15 @@ final class PageLink {
             NudgeAlarms.replace(app, list);
         }
     };
+
+    /** Posts the hello that hands the page its port; the page answers with its list. */
+    private void hello(String when) {
+        if (session == null || !channelOpen) return;
+        int sent = session.postMessage(HELLO, null);
+        status(sent == CustomTabsService.RESULT_SUCCESS
+                ? "hello sent " + when
+                : "hello failed " + when + " (" + sent + ")");
+    }
 
     private void askForChannel(String when) {
         if (session == null) return;

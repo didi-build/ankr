@@ -14,7 +14,7 @@ final class NudgeStore {
     private static final String SNOOZE = "snooze";
     private static final String ARMED = "armed";
     private static final String LINK = "linkLog";
-    private static final int LINK_STEPS = 8;
+    private static final int LINK_STEPS = 12;
     private static final String ASKED_NOTIFICATIONS = "askedNotifications";
 
     private final SharedPreferences prefs;
