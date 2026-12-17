@@ -50,7 +50,12 @@ export type SettingsScreenProps = {
    * The Android app row (ADR 0021): get it, open it, update it, or (inside the newest app) its
    * alarm switch. Absent: no row.
    */
-  androidApp?: { kind: "get" | "open" | "update" | "alarm"; href: string };
+  androidApp?: {
+    kind: "get" | "open" | "update" | "alarm";
+    href: string;
+    /** Inside the newest app: the app's developer log (recent nudge steps, last crash). */
+    devLogHref?: string;
+  };
 };
 
 const ANDROID_ROW = {
@@ -188,6 +193,9 @@ export function SettingsScreen(p: SettingsScreenProps) {
               label={ANDROID_ROW[p.androidApp.kind].label}
               href={p.androidApp.href}
             />
+            {p.androidApp.devLogHref && (
+              <SettingsLinkRow label="Developer log" href={p.androidApp.devLogHref} />
+            )}
           </SettingsSection>
         )}
         <SettingsSection

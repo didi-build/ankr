@@ -78,14 +78,26 @@ public class AlarmActivity extends Activity {
             finish();
             return;
         }
-        showOverLockScreen();
+        NudgeStore steps = new NudgeStore(this);
+        steps.saveLink("alarm screen opening");
         try {
-            setContentView(layout());
+            showOverLockScreen();
         } catch (RuntimeException e) {
-            // Never lose a nudge to a drawing bug: log it (Test nudge shows it) and show a plain one.
             CrashLog.save(this, e);
-            setContentView(plainLayout());
+            steps.saveLink("alarm screen: lock screen setup failed: " + e);
         }
+        View screen;
+        try {
+            screen = layout();
+        } catch (RuntimeException e) {
+            // Never lose a nudge to a drawing bug: log it (Developer log) and show a plain one.
+            CrashLog.save(this, e);
+            steps.saveLink("alarm screen: anchor screen failed, plain one shown: " + e);
+            screen = plainLayout();
+        }
+        setContentView(screen);
+        steps.saveLink("alarm screen built");
+        getWindow().getDecorView().post(() -> steps.saveLink("alarm screen drawn"));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Android 13+ (predictive back) no longer calls onBackPressed.
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(

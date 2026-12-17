@@ -21,7 +21,7 @@ export const ANDROID_PACKAGE = "build.didi.ankr";
  * android/app/build.gradle `versionCode` (test/android-app.test.ts keeps all three equal). Main
  * publishes that build as the latest release, so this site and the APK link agree.
  */
-export const LATEST_ANDROID_VERSION_CODE = 16;
+export const LATEST_ANDROID_VERSION_CODE = 17;
 
 /** Always the newest APK: .github/workflows/android.yml publishes each main build as a release. */
 export const ANDROID_APK_URL =
@@ -36,6 +36,12 @@ export const ANDROID_OPEN_URL = `intent://ankr.didi.build/#Intent;scheme=https;p
  */
 export const ANDROID_ALARM_SETTINGS_URL = `intent://alarm-settings#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
 
+/**
+ * Opens the Android app's developer log (DevLogActivity): recent nudge steps, permissions and the
+ * last crash, with a Copy button. Only the app from version 17 answers it.
+ */
+export const ANDROID_DEV_LOG_URL = `intent://dev-log#Intent;scheme=ankr;package=${ANDROID_PACKAGE};end`;
+
 /** sessionStorage key for the Android app's versionCode, set only inside the app. */
 export const ANDROID_VERSION_KEY = "ankr.androidAppVersion";
 
@@ -46,7 +52,7 @@ export type AndroidAppRow =
   | { kind: "get"; href: string }
   | { kind: "open"; href: string }
   | { kind: "update"; href: string }
-  | { kind: "alarm"; href: string }
+  | { kind: "alarm"; href: string; devLogHref: string }
   | { kind: "none" };
 
 export interface AndroidAppFacts {
@@ -63,7 +69,11 @@ export function androidAppRow(f: AndroidAppFacts): AndroidAppRow {
   if (f.appVersion !== undefined) {
     return f.appVersion < LATEST_ANDROID_VERSION_CODE
       ? { kind: "update", href: ANDROID_APK_URL }
-      : { kind: "alarm", href: ANDROID_ALARM_SETTINGS_URL };
+      : {
+          kind: "alarm",
+          href: ANDROID_ALARM_SETTINGS_URL,
+          devLogHref: ANDROID_DEV_LOG_URL,
+        };
   }
   if (!f.onAndroid) return { kind: "none" };
   return f.appInstalled
