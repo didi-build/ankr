@@ -63,6 +63,10 @@ final class PageLink {
     /** Chrome's answer to the use_as_origin check: null while it is checking. */
     private Boolean validated;
     private boolean channelOpen;
+    /** Whether anything came back from the page on the current channel. */
+    private boolean heard;
+    /** How many times the channel was asked for again on this page (at most once). */
+    private int reasked;
     private Activity waitingActivity;
     private Uri waitingUri;
 
@@ -185,6 +189,8 @@ final class PageLink {
             if (navigationEvent != NAVIGATION_FINISHED) return;
             synchronized (PageLink.this) {
                 status("page loaded");
+                heard = false;
+                reasked = 0;
                 // A second try once the page has loaded, in case the first one came too early.
                 if (!channelOpen) {
                     askForChannel("after the page loaded");
@@ -200,6 +206,19 @@ final class PageLink {
                             hello("2 s after the page loaded");
                         }
                     }, 2000);
+                    // Chrome may hand the page its port only with the channel's first message, which
+                    // came before the page listened (Didi's v8 log: hellos sent, nothing back). If
+                    // the page hasn't answered 4 s after loading, open a new channel: its first
+                    // message reaches the loaded page.
+                    main.postDelayed(() -> {
+                        synchronized (PageLink.this) {
+                            if (!heard && reasked == 0 && session != null) {
+                                reasked++;
+                                channelOpen = false;
+                                askForChannel("again (no answer 4 s after the page loaded)");
+                            }
+                        }
+                    }, 4000);
                 }
             }
         }
@@ -215,6 +234,14 @@ final class PageLink {
 
         @Override
         public void onPostMessage(String message, Bundle extras) {
+            synchronized (PageLink.this) {
+                heard = true;
+            }
+            String refused = refusedOrigin(message);
+            if (refused != null) {
+                status("the page refused a port from '" + refused + "'");
+                return;
+            }
             NudgeList list = NudgeList.parse(message);
             if (list == null) {
                 status("a message that isn't a list");
@@ -224,6 +251,16 @@ final class PageLink {
             NudgeAlarms.replace(app, list);
         }
     };
+
+    /** The origin the page saw, when it says it refused the port ({type: "ankr.refused"}). */
+    private static String refusedOrigin(String message) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(message);
+            return "ankr.refused".equals(o.optString("type")) ? o.optString("origin") : null;
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
 
     /** Posts the hello that hands the page its port; the page answers with its list. */
     private void hello(String when) {
