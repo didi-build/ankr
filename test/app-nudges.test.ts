@@ -113,9 +113,12 @@ describe("the channel to the Android app", () => {
     channel.send(message);
     const port = fakePort();
     expect(channel.offer({ origin: ANDROID_APP_ORIGIN, ports: [port] })).toBe(true);
-    expect(port.posted).toEqual([JSON.stringify(message)]);
+    expect(port.posted).toEqual([
+      JSON.stringify({ type: "ankr.ack" }),
+      JSON.stringify(message),
+    ]);
     channel.send(message);
-    expect(port.posted).toHaveLength(2);
+    expect(port.posted).toHaveLength(3);
   });
 
   it("also takes the port when the app posts as the site itself (use_as_origin)", () => {
@@ -125,7 +128,13 @@ describe("the channel to the Android app", () => {
     expect(channel.offer({ origin: "https://ankr.didi.build", ports: [port] })).toBe(
       true,
     );
-    expect(port.posted).toEqual([JSON.stringify(message)]);
+    expect(port.posted).toEqual([
+      JSON.stringify({ type: "ankr.ack" }),
+      JSON.stringify(message),
+    ]);
+    expect(channel.status).toMatch(
+      /^port from https:\/\/ankr\.didi\.build, list of \d+ sent$/,
+    );
   });
 
   it("tells the app its origin, and nothing more, when its hello comes from an unknown origin", () => {
