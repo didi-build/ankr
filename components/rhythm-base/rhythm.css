@@ -67,6 +67,8 @@
   background: var(--r-ground);
   color: var(--r-ink);
   font-family: var(--r-font);
+  /* No highlight box on tap, for anything tappable (cards and rows too, not just buttons). */
+  -webkit-tap-highlight-color: transparent;
 }
 .r-screen *,
 .r-screen *::before,

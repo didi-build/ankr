@@ -1,6 +1,11 @@
 import "../rhythm-base/rhythm.css";
 import "./NavBar.css";
+import { useRef } from "react";
 import { DaysIcon, PlusIcon, TodayIcon } from "../rhythm-base/icons.js";
+import { usePillGlide } from "../rhythm-base/pill-glide.js";
+
+/** Each tab's width: the pill moves this far per tab. */
+const TAB_STEP_PX = 75;
 
 export type Tab = "today" | "add" | "days";
 
@@ -22,14 +27,12 @@ export function NavBar({ active, onGo }: NavBarProps) {
     0,
     TABS.findIndex((t) => t.tab === active),
   );
+  const thumb = useRef<HTMLSpanElement>(null);
+  usePillGlide(thumb, index, (i) => i * TAB_STEP_PX);
   return (
     <div className="r-nav">
       <nav aria-label="Main" className="r-nav-capsule">
-        <span
-          className="r-nav-thumb"
-          aria-hidden="true"
-          style={{ transform: `translateX(${index * 75}px)` }}
-        />
+        <span ref={thumb} className="r-nav-thumb" aria-hidden="true" />
         <div className="r-nav-tabs">
           {TABS.map(({ tab, label, Icon }) => (
             <button

@@ -42,6 +42,7 @@ import { tabPath } from "./pages/tabs.ts";
 import { dayQuery, recentDaysQuery } from "./queries.ts";
 import { forgetCutoff, rememberCutoff, rememberedCutoff } from "./remembered-cutoff.ts";
 import { runsInstalled, signedOutView } from "./signed-out.ts";
+import { useRubberBand } from "./rubber-band.ts";
 import { KEPT_PAGES, stageSlots, type SlotRole } from "./stage.ts";
 import { usePageSwipe } from "./swipe.ts";
 import { EXIT_MS, showsNav, transitionFor, type Transition } from "./transitions.ts";
@@ -209,6 +210,7 @@ function SignedIn({ api }: { api: AnkrApi }) {
     () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES, cache }),
     [api, tz, cutoff, cache],
   );
+  useRubberBand();
   const swipe = usePageSwipe(current.pathname, !overlay && previous === null, (path) =>
     navigate(path, { state: { swiped: true } }),
   );

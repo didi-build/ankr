@@ -5,6 +5,9 @@ body {
   height: 100%;
   background: #f4f4f2;
   overscroll-behavior: none;
+  /* No grey or blue box flashes over a tapped control (Didi, 2026-12-17); controls press instead
+     (.r-press). Inherited, so it covers the shared nav and everything drawn outside a screen. */
+  -webkit-tap-highlight-color: transparent;
 }
 #root {
   height: 100%;
@@ -36,6 +39,13 @@ body {
 .app-scr .r-today-main,
 .app-scr .r-days-main {
   touch-action: pan-y;
+}
+/* Rubber band past the edge (./rubber-band.ts): a stretched list moves its content, not itself. */
+.rb-band > * {
+  transform: translateY(var(--rb-y, 0px));
+}
+.rb-band.rb-release > * {
+  transition: transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .app-scr[class*=" in-"] {
   z-index: 2;

@@ -38,7 +38,9 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 40px 24px 24px;
+  /* The head already ends with 18px, so the first log sits just under the buttons (Didi,
+     2026-12-17: the 40px here left an empty band). */
+  padding: 6px 24px 24px;
 }
 
 /* Placeholder while the day loads (ADR 0023): the timeline's own grid and sizes, so the real rows
