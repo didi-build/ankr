@@ -26,7 +26,11 @@ import {
 import { HOUR_MS } from "../../core/local-time.ts";
 import { useAndroidAppRow } from "../use-android-app-row.ts";
 import { storedAndroidVersion } from "../android-app.ts";
-import { NUDGE_KEY_STATUS } from "../nudge-key.ts";
+import {
+  hasWaitingNudgeKey,
+  NUDGE_KEY_STATUS,
+  registerNudgeKey,
+} from "../nudge-key.ts";
 import { EXPORT_URL, SignedOutError } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { forgetCutoff } from "../remembered-cutoff.ts";
@@ -66,13 +70,28 @@ export function SettingsPage() {
       return false;
     }
   })();
-  const nudgeKeyStatus = (() => {
+  const readKeyState = () => {
     try {
-      return sessionStorage.getItem(NUDGE_KEY_STATUS);
+      return {
+        status: sessionStorage.getItem(NUDGE_KEY_STATUS),
+        waiting: hasWaitingNudgeKey(sessionStorage),
+      };
     } catch {
-      return null;
+      return { status: null, waiting: false };
     }
-  })();
+  };
+  const [nudgeKey, setNudgeKey] = useState(readKeyState);
+  const [connecting, setConnecting] = useState(false);
+  const connectNudges = async () => {
+    setConnecting(true);
+    try {
+      await registerNudgeKey(api, sessionStorage, true);
+    } catch {
+      // Storage blocked: nothing to register.
+    }
+    setNudgeKey(readKeyState());
+    setConnecting(false);
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -138,7 +157,12 @@ export function SettingsPage() {
       androidApp={android.kind === "none" ? undefined : android}
       nudgeLink={
         inAndroidApp
-          ? (nudgeKeyStatus ?? "already connected, or no key this time")
+          ? (nudgeKey.status ?? "no key from the app on this visit")
+          : undefined
+      }
+      connectNudges={
+        inAndroidApp && nudgeKey.waiting
+          ? { busy: connecting, onConnect: () => void connectNudges() }
           : undefined
       }
     />

@@ -50,6 +50,8 @@ export type SettingsScreenProps = {
   androidApp?: { kind: "get" | "open" | "update"; href: string };
   /** Inside the Android app: how its nudge key stands on this visit, in plain words (ADR 0025). */
   nudgeLink?: string;
+  /** Inside the Android app, while its nudge key waits: the Connect nudges row (ADR 0025). */
+  connectNudges?: { busy: boolean; onConnect: () => void };
 };
 
 const ANDROID_ROW = {
@@ -173,7 +175,7 @@ export function SettingsScreen(p: SettingsScreenProps) {
             </div>
           )}
         </SettingsSection>
-        {(p.androidApp || p.nudgeLink !== undefined) && (
+        {(p.androidApp || p.nudgeLink !== undefined || p.connectNudges) && (
           <SettingsSection
             title="Android app"
             footnote={[
@@ -187,6 +189,12 @@ export function SettingsScreen(p: SettingsScreenProps) {
               <SettingsLinkRow
                 label={ANDROID_ROW[p.androidApp.kind].label}
                 href={p.androidApp.href}
+              />
+            )}
+            {p.connectNudges && (
+              <SettingsLinkRow
+                label={p.connectNudges.busy ? "Connecting…" : "Connect nudges"}
+                onClick={p.connectNudges.busy ? undefined : p.connectNudges.onConnect}
               />
             )}
           </SettingsSection>

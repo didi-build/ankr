@@ -54,7 +54,7 @@ The server works out the nudges; the app only rings them ([ADR 0022](../decision
 
 - **No notification:** Settings > Apps > Ankr > Notifications must be on.
 - **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch (the test text says `Full screen: off`). **Test nudge** opens it when it is off.
-- **Fetches say `not connected yet`:** the page hasn't registered the key. Open Ankr while signed in and wait a minute; Settings > Android app shows how the key went.
+- **Fetches say `not connected yet`:** the page hasn't registered the key. Open Ankr while signed in, go to Settings > Android app and tap **Connect nudges**, then swipe Ankr away and open it again: the fetch on opening confirms it.
 - **Fetches say `fetch failed`:** no signal or the server is down. The alarms already armed still ring.
 
 ## Install on the phone
