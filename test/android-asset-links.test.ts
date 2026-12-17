@@ -9,6 +9,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { alertsView, DEFAULT_ALERTS } from "../src/core/alerts.ts";
+import {
+  ANDROID_DEV_LOG_URL,
+  ANDROID_TEST_NUDGE_URL,
+  androidPermissionUrl,
+} from "../src/app/android-app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -94,6 +100,9 @@ describe("Android app sources", () => {
       "NudgeReceiver",
       "RearmReceiver",
       "AlarmActivity",
+      "Alerts",
+      "BannerOverlay",
+      "PermissionActivity",
     ]) {
       expect(tracked).toContain(
         `android/app/src/main/java/build/didi/ankr/${name}.java`,
@@ -125,5 +134,47 @@ describe("Android app nudge list (ADR 0022, ADR 0025)", () => {
     const nudge = java("Nudge");
     for (const action of ["log", "snooze", "bed"])
       expect(nudge).toContain(`"${action}"`);
+  });
+
+  it("reads every alerts field the server sends (ADR 0027, 0028)", () => {
+    // The contract between src/core/alerts.ts and Alerts.java: a renamed field would silently
+    // fall back to its default on the phone.
+    const alerts = java("Alerts");
+    const view = alertsView(DEFAULT_ALERTS);
+    for (const key of ["nudgesOn", "snoozeMinutes", "notifications", "alarms"]) {
+      expect(view).toHaveProperty(key);
+      expect(alerts).toContain(`"${key}"`);
+    }
+    for (const key of Object.keys(view.notifications))
+      expect(alerts).toContain(`n.optBoolean("${key}"`);
+    for (const key of Object.keys(view.alarms))
+      expect(alerts).toContain(`a.optBoolean("${key}"`);
+  });
+
+  it("reads today's log times for the banner's knots", () => {
+    expect(java("NudgeList")).toContain('o.optJSONArray("logs")');
+  });
+
+  it("answers every ankr:// link the page opens", () => {
+    const manifest = readFileSync(
+      join(root, "android/app/src/main/AndroidManifest.xml"),
+      "utf8",
+    );
+    const urls = [
+      ANDROID_TEST_NUDGE_URL,
+      ANDROID_DEV_LOG_URL,
+      androidPermissionUrl("notifications"),
+      androidPermissionUrl("alarms"),
+    ];
+    for (const url of urls) {
+      const host = /^intent:\/\/([^/#]+)/.exec(url)?.[1];
+      expect(host, url).toBeTruthy();
+      expect(manifest).toContain(
+        `<data android:scheme="ankr" android:host="${host}" />`,
+      );
+    }
+    const permission = java("PermissionActivity");
+    for (const what of ["notifications", "alarms"])
+      expect(permission).toContain(`"${what}".equals(what)`);
   });
 });

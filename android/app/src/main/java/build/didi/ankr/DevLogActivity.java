@@ -130,6 +130,10 @@ public class DevLogActivity extends Activity {
             r.append("No list from the server yet.\n");
         } else {
             r.append("List received ").append(time(store.listAt())).append('\n');
+            r.append("  settings: ").append(list.alerts == null
+                    ? "none from the server (rings as alarms)" : list.alerts.describe())
+                    .append('\n');
+            r.append("  logs today: ").append(list.logs.size()).append('\n');
             for (Nudge n : list.all()) {
                 r.append("  ").append(time(n.at)).append("  ").append(n.title);
                 if (n.hasSince()) r.append("  (since ").append(n.sinceName).append(' ')

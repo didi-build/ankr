@@ -8,17 +8,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.format.DateFormat;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -28,9 +23,7 @@ import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextClock;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -38,14 +31,14 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * A nudge full screen, like an alarm (ADR 0026; design locked by Didi 2026-12-17, canvas rows
- * "R5Rope" and "R6Bubbles"). It shows over the lock screen when a nudge rings on a locked phone,
- * and over other apps when "Display over other apps" is on for Ankr.
+ * The full anchor screen (spec section 4, board P_Nudge "Locked"; locked by Didi 2026-12-17): an
+ * alarm nudge when the phone is locked, shown over the lock screen through the full-screen intent.
+ * While the phone is in use the large banner shows instead ({@link BannerOverlay}).
  *
- * Top, on white: Ankr and the time, the nudge's title, the live gap since the last log ("3h 12m
- * since breakfast") and its rail. Bottom: Sea glass water with an anchor on a rope
- * ({@link AnchorDrop}); dropping the anchor logs food. On the water: In 30 min (or Going to bed)
- * and Not now, which stops the ringing and leaves the nudge as a quiet notification.
+ * Top, on white: the nudge's title, the live gap since the last log ("3h 12m", "since breakfast")
+ * and its rail. Bottom: Sea glass water with the anchor on its rope ({@link AnchorDrop}); pulling
+ * anywhere on the water drops it and logs food. On the water, stacked: In 30 min (or Going to bed)
+ * and Not now, which stops the ringing and leaves the nudge in the bar (or pinned).
  */
 public class AlarmActivity extends Activity {
     private static final int PAGE = Color.WHITE;
@@ -181,35 +174,31 @@ public class AlarmActivity extends Activity {
         root.setBackgroundColor(PAGE);
 
         LinearLayout top = topColumn();
-        root.addView(top, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        root.addView(top, topLp);
 
-        water = new AnchorDrop.WaterView(this, reduceMotion());
+        water = new AnchorDrop.WaterView(this, AnchorDrop.reduceMotion(this));
         root.addView(water, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        // The buttons, stacked at the bottom; the water around them still pulls the anchor.
+        LinearLayout buttons = buttons();
         controls = new FrameLayout(this);
-        View hint = hint();
-        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        hintLp.rightMargin = dp(28);
-        controls.addView(hint, hintLp);
         FrameLayout.LayoutParams buttonsLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(56), Gravity.BOTTOM);
-        buttonsLp.leftMargin = dp(28);
-        buttonsLp.rightMargin = dp(28);
-        buttonsLp.bottomMargin = dp(36);
-        controls.addView(buttons(), buttonsLp);
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM);
+        buttonsLp.leftMargin = dp(22);
+        buttonsLp.rightMargin = dp(22);
+        buttonsLp.bottomMargin = dp(30);
+        controls.addView(buttons, buttonsLp);
         root.addView(controls, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        AnchorDrop.KnobView knob = new AnchorDrop.KnobView(this);
-        root.addView(knob, new FrameLayout.LayoutParams(dp(84), dp(84)));
-        water.attach(knob, new AnchorDrop.Listener() {
+        water.setListener(new AnchorDrop.Listener() {
             @Override
             public void onProgress(float progress) {
-                float fade = Math.max(0, 1 - progress / 0.4f);
+                float fade = Math.max(0, 1 - progress);
                 controls.setAlpha(fade);
                 controls.setVisibility(fade == 0 ? View.INVISIBLE : View.VISIBLE);
             }
@@ -222,82 +211,47 @@ public class AlarmActivity extends Activity {
 
         // Keep the text below the status bar and the buttons above the navigation bar.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            top.setPadding(dp(28), dp(40) + statusBar(insets), 0, 0);
-            int bottom = dp(36) + navigationBar(insets);
+            top.setPadding(dp(22), dp(46) + statusBar(insets), dp(22), 0);
+            int bottom = dp(30) + navigationBar(insets);
             if (buttonsLp.bottomMargin != bottom) {
                 buttonsLp.bottomMargin = bottom;
-                controls.getChildAt(1).setLayoutParams(buttonsLp);
+                buttons.setLayoutParams(buttonsLp);
             }
             return insets;
-        });
-
-        // Place what follows the design's proportions once the screen's size is known: the text
-        // column stays left of the rope, the hint sits just under the anchor.
-        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int width = r - l;
-            int height = b - t;
-            if (width == 0 || height == 0) return;
-            int column = Math.round(width * 328f / 390f) - dp(28) - dp(20);
-            int hintTop = Math.round(height * 548f / 844f);
-            v.post(() -> {
-                setColumnWidth(top, column);
-                if (hintLp.topMargin != hintTop) {
-                    hintLp.topMargin = hintTop;
-                    hint.setLayoutParams(hintLp);
-                }
-            });
         });
         return root;
     }
 
+    /** The white top: the title, the live gap, "since breakfast" and the rail. */
     private LinearLayout topColumn() {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(28), dp(40), 0, 0);
+        column.setPadding(dp(22), dp(46), dp(22), 0);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView mark = new ImageView(this);
-        Drawable anchor = getDrawable(R.drawable.ic_nudge).mutate();
-        anchor.setTint(AnchorDrop.ACCENT_DARK);
-        mark.setImageDrawable(anchor);
-        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        header.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        TextView name = text("Ankr", 15, 700, AnchorDrop.ACCENT_DARK);
-        name.setPadding(dp(8), 0, 0, 0);
-        header.addView(name, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextClock clock = new TextClock(this);
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        clock.setTextColor(MUTED);
-        clock.setTypeface(weight(600));
-        header.addView(clock);
-        column.addView(header, matchWidth(0));
-
-        TextView title = text(nudge.title, 40, 800, INK);
-        title.setLetterSpacing(-0.03f);
-        title.setLineSpacing(0, 1.05f);
-        column.addView(title, matchWidth(dp(36)));
+        TextView title = text(nudge.title, 20, 800, INK);
+        column.addView(title, wrap(0));
 
         if (nudge.hasSince()) {
-            gap = text("", 64, 800, INK);
-            gap.setLetterSpacing(-0.04f);
+            gap = text("", 52, 800, INK);
+            gap.setLetterSpacing(-0.02f);
             gap.setIncludeFontPadding(false);
-            column.addView(gap, matchWidth(dp(18)));
+            gap.setSingleLine(true);
+            column.addView(gap, wrap(dp(8)));
             TextView since = text("since " + nudge.sinceName.toLowerCase(java.util.Locale.ROOT),
-                    18, 600, SOFT_INK);
-            column.addView(since, matchWidth(dp(6)));
-            rail = new RailView(this, nudge.sinceAt);
-            column.addView(rail, matchWidthHeight(dp(22), dp(44)));
-        }
-        // The morning nudge comes before any log, so it says its words instead of a gap. The test
-        // nudge also shows its body: the fetch log Didi checks.
-        boolean test = nudge.id.endsWith(":test");
-        if (!nudge.hasSince() || test) {
-            TextView body = text(nudge.body, test ? 12 : 18, 600, SOFT_INK);
-            if (test) body.setMaxLines(14);
-            column.addView(body, matchWidth(dp(16)));
+                    14, 400, MUTED);
+            column.addView(since, wrap(dp(8)));
+            rail = new RailView(this, nudge.sinceAt, nudge.sinceName);
+            LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+            railLp.topMargin = dp(22);
+            railLp.rightMargin = dp(56);
+            column.addView(rail, railLp);
+        } else {
+            // The morning nudge comes before any log, so it says its words instead of a gap.
+            TextView body = text(nudge.body, 16, 400, SOFT_INK);
+            LinearLayout.LayoutParams bodyLp = wrap(dp(12));
+            bodyLp.rightMargin = dp(56);
+            column.addView(body, bodyLp);
         }
         return column;
     }
@@ -322,62 +276,40 @@ public class AlarmActivity extends Activity {
         return plain;
     }
 
-    /** The hint under the anchor: two down chevrons and "Drop anchor / to log food". */
-    private View hint() {
-        LinearLayout hint = new LinearLayout(this);
-        hint.setOrientation(LinearLayout.VERTICAL);
-        hint.setGravity(Gravity.END);
-        hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        ChevronsView chevrons = new ChevronsView(this);
-        LinearLayout.LayoutParams chevronsLp = new LinearLayout.LayoutParams(dp(22), dp(33));
-        chevronsLp.rightMargin = dp(31);
-        hint.addView(chevrons, chevronsLp);
-        TextView words = text("Drop anchor\nto log food", 16, 700, AnchorDrop.ON_WATER);
-        words.setGravity(Gravity.END);
-        LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        wordsLp.topMargin = dp(8);
-        hint.addView(words, wordsLp);
-        return hint;
-    }
-
-    /** In 30 min (or Going to bed), then Not now: side by side on the water. */
-    private View buttons() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+    /** In 30 min (or Going to bed), then Not now: stacked pill outlines on the water. */
+    private LinearLayout buttons() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
         List<View> buttons = new ArrayList<>();
+        int snoozeMinutes = NudgeAlarms.alerts(this).snoozeMinutes;
         for (String action : nudge.actions) {
             if (Nudge.LOG.equals(action)) continue; // Dropping the anchor logs food.
             final PendingIntent pi = NudgeAlarms.buttonIntent(this, nudge, action);
             if (pi == null) continue;
-            buttons.add(button(NudgeAlarms.label(action), true, () -> tap(pi)));
+            buttons.add(button(NudgeAlarms.label(action, snoozeMinutes), true, () -> tap(pi)));
         }
-        buttons.add(button("Not now", false, this::notNow));
+        buttons.add(button("Not now", true, this::notNow));
         for (int i = 0; i < buttons.size(); i++) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
-            if (i > 0) lp.leftMargin = dp(12);
-            row.addView(buttons.get(i), lp);
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            if (i > 0) lp.topMargin = dp(8);
+            column.addView(buttons.get(i), lp);
         }
-        return row;
+        return column;
     }
 
     private Button button(String label, boolean outlined, Runnable onTap) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        b.setTypeface(weight(600));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTypeface(weight(700));
         b.setTextColor(AnchorDrop.ON_WATER);
         b.setStateListAnimator(null);
         GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(28));
-        if (outlined) {
-            shape.setColor(Color.argb(56, 255, 255, 255));
-            shape.setStroke(Math.round(1.5f * density()), Color.argb(89, 4, 47, 43));
-        } else {
-            shape.setColor(Color.TRANSPARENT);
-        }
+        shape.setCornerRadius(dp(24));
+        shape.setColor(Color.TRANSPARENT);
+        if (outlined) shape.setStroke(Math.round(1.5f * density()), Color.argb(89, 4, 47, 43));
         b.setBackground(shape);
         b.setOnClickListener(v -> onTap.run());
         return b;
@@ -438,24 +370,10 @@ public class AlarmActivity extends Activity {
     private void updateGap() {
         if (gap == null) return;
         long minutes = Math.max(0, (System.currentTimeMillis() - nudge.sinceAt) / 60_000);
-        long hours = minutes / 60;
-        String mins = (minutes % 60) + "m";
-        SpannableStringBuilder s = new SpannableStringBuilder();
-        if (hours > 0) s.append(hours + "h ");
-        int from = s.length();
-        s.append(mins);
-        s.setSpan(new ForegroundColorSpan(AnchorDrop.ACCENT_DARK), from, s.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        gap.setText(s);
+        gap.setText(NudgeAlarms.gap(nudge.sinceAt, System.currentTimeMillis()));
         gap.setContentDescription(
-                (hours > 0 ? hours + " hours " : "") + (minutes % 60) + " minutes");
+                (minutes >= 60 ? minutes / 60 + " hours " : "") + (minutes % 60) + " minutes");
         if (rail != null) rail.invalidate();
-    }
-
-    /** Android's "Remove animations": the drop then skips the drift, bob and bubbles. */
-    private boolean reduceMotion() {
-        return Settings.Global.getFloat(getContentResolver(),
-                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
     }
 
     // Small helpers.
@@ -476,23 +394,9 @@ public class AlarmActivity extends Activity {
         return insets.getSystemWindowInsetBottom();
     }
 
-    private static void setColumnWidth(LinearLayout column, int width) {
-        for (int i = 0; i < column.getChildCount(); i++) {
-            View child = column.getChildAt(i);
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-            if (lp.width != width) {
-                lp.width = width;
-                child.setLayoutParams(lp);
-            }
-        }
-    }
-
-    private LinearLayout.LayoutParams matchWidth(int topMargin) {
-        return matchWidthHeight(topMargin, LinearLayout.LayoutParams.WRAP_CONTENT);
-    }
-
-    private LinearLayout.LayoutParams matchWidthHeight(int topMargin, int height) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(250), height);
+    private LinearLayout.LayoutParams wrap(int topMargin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = topMargin;
         return lp;
     }
@@ -523,89 +427,65 @@ public class AlarmActivity extends Activity {
     }
 
     /**
-     * The gap's rail: a grey track, a black dot at the last log (its time under it) and Sea glass
-     * filling to a "now" dot. Full width is four hours, the follow-up nudge.
+     * The gap's rail (board P_Nudge): a grey track, a Sea glass dot at the last log and Sea glass
+     * filling to a white "now" dot, "Breakfast 9:40" and "Now 12:52" under its ends. Full width
+     * is four hours, the soft reminder.
      */
     static final class RailView extends View {
         private static final long SPAN_MS = 4 * 60 * 60 * 1000L;
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final long sinceAt;
         private final String sinceLabel;
+        private final java.text.DateFormat clock;
         private final float density;
 
-        RailView(Context context, long sinceAt) {
+        RailView(Context context, long sinceAt, String sinceName) {
             super(context);
             this.sinceAt = sinceAt;
             density = getResources().getDisplayMetrics().density;
-            track.setColor(Color.parseColor("#E2E2DE"));
-            track.setStrokeWidth(3 * density);
-            track.setStrokeCap(Paint.Cap.ROUND);
+            track.setColor(Color.parseColor("#D6D6D1"));
+            track.setStrokeWidth(2 * density);
             fill.setColor(AnchorDrop.WATER);
-            fill.setStrokeWidth(3 * density);
-            fill.setStrokeCap(Paint.Cap.ROUND);
-            halo.setColor(Color.parseColor("#D5F5F1"));
-            label.setTextSize(13 * getResources().getDisplayMetrics().scaledDensity);
-            label.setTypeface(weight(700));
-            label.setTextAlign(Paint.Align.CENTER);
+            fill.setStrokeWidth(2 * density);
+            label.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11.5f,
+                    getResources().getDisplayMetrics()));
+            label.setColor(MUTED);
+            label.setTypeface(weight(400));
             String pattern = DateFormat.is24HourFormat(context) ? "H:mm" : "h:mm";
-            sinceLabel = DateFormat.format(pattern, new Date(sinceAt)).toString();
-            setContentDescription("Last log at " + DateFormat.getTimeFormat(context)
-                    .format(new Date(sinceAt)));
+            clock = new java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault());
+            sinceLabel = sinceName + " " + clock.format(new Date(sinceAt));
+            setContentDescription(sinceName + " at "
+                    + DateFormat.getTimeFormat(context).format(new Date(sinceAt)));
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth();
-            float lineY = 11.5f * density;
-            float from = 0.08f * w;
-            float gap = Math.max(0, System.currentTimeMillis() - sinceAt);
-            float now = from + 0.84f * w * Math.min(1f, gap / SPAN_MS);
-            canvas.drawLine(1.5f * density, lineY, w - 1.5f * density, lineY, track);
+            float lineY = 8 * density;
+            float from = 6 * density;
+            float to = w - 6 * density;
+            long nowMs = System.currentTimeMillis();
+            float gap = Math.max(0, nowMs - sinceAt);
+            float now = from + (to - from) * Math.min(1f, gap / SPAN_MS);
+            canvas.drawLine(from, lineY, to, lineY, track);
             canvas.drawLine(from, lineY, now, lineY, fill);
-            dot.setColor(INK);
-            canvas.drawCircle(from, lineY, 6.5f * density, dot);
-            canvas.drawCircle(now, lineY, 15.5f * density, halo);
+            dot.setStyle(Paint.Style.FILL);
             dot.setColor(AnchorDrop.WATER);
-            canvas.drawCircle(now, lineY, 9.5f * density, dot);
-            float textY = 26 * density - label.ascent();
-            label.setColor(INK);
-            canvas.drawText(sinceLabel, from, textY, label);
-            label.setColor(AnchorDrop.ACCENT_DARK);
-            canvas.drawText("now", now, textY, label);
-        }
-    }
-
-    /** Two down chevrons, the first faint: "pull down". */
-    static final class ChevronsView extends View {
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float density;
-
-        ChevronsView(Context context) {
-            super(context);
-            density = getResources().getDisplayMetrics().density;
-            stroke.setColor(AnchorDrop.ON_WATER);
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeWidth(2.2f * 22f / 24f * density);
-            stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float s = 22f / 24f * density;
-            stroke.setAlpha(Math.round(255 * 0.45f));
-            chevron(canvas, 0, s);
-            stroke.setAlpha(255);
-            chevron(canvas, 11 * density, s);
-        }
-
-        private void chevron(Canvas canvas, float top, float s) {
-            canvas.drawLine(6 * s, top + 9 * s, 12 * s, top + 15 * s, stroke);
-            canvas.drawLine(12 * s, top + 15 * s, 18 * s, top + 9 * s, stroke);
+            canvas.drawCircle(from, lineY, 6 * density, dot);
+            dot.setColor(Color.WHITE);
+            canvas.drawCircle(now, lineY, 8 * density, dot);
+            dot.setStyle(Paint.Style.STROKE);
+            dot.setStrokeWidth(3 * density);
+            dot.setColor(AnchorDrop.WATER);
+            canvas.drawCircle(now, lineY, 6.5f * density, dot);
+            float textY = 22 * density - label.ascent();
+            label.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(sinceLabel, 0, textY, label);
+            label.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText("Now " + clock.format(new Date(nowMs)), w, textY, label);
         }
     }
 }

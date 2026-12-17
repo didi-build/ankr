@@ -7,7 +7,7 @@
 //                         key may then read their nudges. Always redirects to `next` (a path on this
 //                         site), so the person lands where the app was going.
 //   GET /api/nudges?tz=   (`Authorization: Bearer <key>`) the whole day's list: `{ type:
-//                         "ankr.nudges", version: 1, nudges, tomorrowMorning, alerts }`
+//                         "ankr.nudges", version: 1, nudges, tomorrowMorning, alerts, logs }`
 //                         (src/core/nudges.ts). `alerts` is Settings › My rhythm (ADR 0027): the
 //                         stored values, so with `nudgesOn` false the app rings nothing and
 //                         `nudges` is empty. The timings are already applied to the list.
@@ -176,6 +176,8 @@ async function nudgeList(
       ...message,
       nudges: alerts.nudgesOn ? message.nudges : [],
       alerts: alertsView(alerts),
+      // Today's log times, earliest first: the knots on the large banner's rope (spec section 3).
+      logs: entries.map((e) => e.startedAt).sort((a, b) => a - b),
     },
     200,
     {

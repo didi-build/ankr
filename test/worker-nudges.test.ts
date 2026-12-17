@@ -148,8 +148,11 @@ describe("the nudge list", () => {
       version: number;
       nudges: { id: string; at: number }[];
       tomorrowMorning: { id: string; at: number };
+      logs: number[];
     };
     expect(body.type).toBe("ankr.nudges");
+    // Only Alice's logs: the knots on the banner's rope.
+    expect(body.logs).toEqual([at("2026-12-14T09:40")]);
     expect(body.version).toBe(1);
     expect(body.nudges[0]).toMatchObject({
       id: "2026-12-14:window:e0",

@@ -180,19 +180,19 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
-        <!-- Settings' "Alarm while using the phone" row (ankr://alarm-settings, ADR 0026): opens
-             Android's "Display over other apps" switch for Ankr. Asks nothing and changes
-             nothing itself, so any page may open it. -->
-        <activity android:name=".OverlaySettingsActivity"
+        <!-- My rhythm's permission asks and Test nudge (ADR 0027): ankr://permission/notifications,
+             ankr://permission/alarms and ankr://test-nudge. Each only opens Android's own pop-up or
+             settings page (or rings a test), so any page may open it. -->
+        <activity android:name=".PermissionActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ankr" android:host="alarm-settings" />
+                <data android:scheme="ankr" android:host="permission" />
+                <data android:scheme="ankr" android:host="test-nudge" />
             </intent-filter>
         </activity>
 

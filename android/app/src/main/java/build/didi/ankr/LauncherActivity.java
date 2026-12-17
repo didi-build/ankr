@@ -26,20 +26,14 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent intent = getIntent();
-        // Opening Ankr (from its icon, a shortcut or a nudge) means the nudge was seen: clear it, and
-        // the badge on the icon with it. Its alarms and any snooze stay.
-        NudgeAlarms.notifications(this).cancel(NudgeAlarms.NOTIFICATION_ID);
+        // Opening Ankr (from its icon, a shortcut or a nudge) means the nudge was seen: stop it
+        // ringing. A pinned nudge stays until a log or snooze; Log food from a nudge clears it.
+        // Its alarms and any snooze stay.
+        Uri target = intent.getData();
+        boolean logging = intent.getBooleanExtra(AppLinks.EXTRA_FROM_NUDGE, false)
+                && target != null && "/add".equals(target.getPath());
+        NudgeAlarms.seen(this, logging);
         if (ACTION_TEST_NUDGE.equals(intent.getAction())) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                    && !NudgeAlarms.canShowFullScreen(this)) {
-                // Android 14+: full-screen nudges are a per-app switch. Open it, then test again.
-                Toast.makeText(this, "Turn on full screen for Ankr, then try Test nudge again.",
-                        Toast.LENGTH_LONG).show();
-                startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                        Uri.parse("package:" + getPackageName())));
-                finish();
-                return;
-            }
             NudgeAlarms.ringTest(this, TEST_DELAY_MS);
             Toast.makeText(this, "Test nudge in 10 seconds. Lock the phone to see it full screen.",
                     Toast.LENGTH_LONG).show();
