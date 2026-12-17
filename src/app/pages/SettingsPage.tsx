@@ -30,6 +30,7 @@ import { useApp } from "../context.tsx";
 import { forgetCutoff } from "../remembered-cutoff.ts";
 import { HAS_PASSKEY_KEY } from "./SignInPage.tsx";
 import { minuteAsClock } from "../view/format.ts";
+import { useSplashReady } from "../splash.ts";
 
 /** "5:00 am"; with `short`, a time on the hour drops its minutes ("9 pm"). */
 const clock = (minute: number, short = false) => {
@@ -48,6 +49,7 @@ async function leaveAfterDelete(): Promise<void> {
 }
 
 export function SettingsPage() {
+  useSplashReady(true);
   const { api, cutoffMinutes } = useApp();
   const navigate = useNavigate();
   const [deleteStep, setDeleteStep] = useState<DeleteStep>("idle");

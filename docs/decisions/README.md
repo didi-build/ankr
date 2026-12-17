@@ -31,3 +31,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0020](./0020-export-delete-and-session-purge.md)                                          | Export as a streamed zip, delete in place, purge sessions at sign-in       |
 | [0021](./0021-android-app-as-trusted-web-activity.md)                                      | Wrap the web app in a Trusted Web Activity for Android                     |
 | [0023](./0023-keep-pages-mounted-and-cache-reads.md)                                       | Keep Today and Days mounted, share one read cache, draw placeholders first |
+| [0024](./0024-splash-tide-follows-loading.md)                                              | A splash drawn by the page, whose tide is the loading progress             |

@@ -10,7 +10,8 @@
       name="description"
       content="Ankr is a routine anchor: snap a meal and the moment is marked, then see the steady rhythm of your days."
     />
-    <meta name="theme-color" content="#F4F4F2" />
+    <!-- Sea glass while the splash shows; src/app/splash.ts sets the warm ground once it is gone. -->
+    <meta name="theme-color" content="#14B8A6" />
     <meta name="color-scheme" content="light" />
     <!--
       Installing on the phone (public/manifest.webmanifest): the home-screen icon opens Today at /,
@@ -24,6 +25,157 @@
     <meta name="apple-mobile-web-app-title" content="Ankr" />
     <title>Ankr</title>
     <!--
+      The splash (ADR 0024): drawn by this page before any script arrives, so it is the first frame.
+      The anchor drops on its rope and settles, the words fade in, and the tide (--tide, 0 to 1)
+      creeps a little until src/app/splash.ts takes over and raises it with the real loading
+      progress. The tide is the warm ground rising from the bottom: .sp-tide moves the Sea glass up
+      and .sp-hold moves its contents back down, so the anchor and words stay put while the
+      waterline passes them and uncovers the first screen underneath.
+    -->
+    <link
+      rel="preload"
+      href="/components/rhythm-base/fonts/hanken-grotesk-latin-800-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <style>
+      @font-face {
+        font-family: "Ankr Splash";
+        font-weight: 600 800;
+        font-display: block;
+        src: url("/components/rhythm-base/fonts/hanken-grotesk-latin-800-normal.woff2")
+          format("woff2");
+      }
+      @property --tide {
+        syntax: "<number>";
+        inherits: true;
+        initial-value: 0;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #f4f4f2;
+      }
+      #splash {
+        --tide: 0;
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        overflow: hidden;
+        pointer-events: none;
+        color: #042f2b;
+        font-family: "Ankr Splash", system-ui, sans-serif;
+        animation: sp-creep 2.6s cubic-bezier(0.23, 1, 0.32, 1) 0.65s both;
+      }
+      #splash.is-leaving {
+        opacity: 0;
+        transition: opacity 200ms ease-out;
+      }
+      .sp-tide {
+        position: absolute;
+        inset: 0;
+        transform: translateY(calc(var(--tide) * (-100% - 20px)));
+        will-change: transform;
+      }
+      .sp-sea {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: #14b8a6;
+      }
+      .sp-hold {
+        position: absolute;
+        inset: 0;
+        transform: translateY(calc(var(--tide) * (100% + 20px)));
+      }
+      .sp-wave {
+        position: absolute;
+        left: 0;
+        top: calc(100% - 1px);
+        width: 200%;
+        height: 18px;
+        animation: sp-wave 2.4s linear infinite;
+      }
+      .sp-wave svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .sp-mark {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translateX(-50%);
+        animation: sp-drop 650ms cubic-bezier(0.34, 1.18, 0.64, 1) both;
+      }
+      .sp-rope {
+        width: 2px;
+        height: 34vh;
+        height: 34dvh;
+        background: #042f2b;
+      }
+      .sp-mark svg {
+        margin-top: -3px;
+      }
+      .sp-words {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(34vh + 130px);
+        top: calc(34dvh + 130px);
+        margin: 0;
+        text-align: center;
+        animation: sp-fade 450ms cubic-bezier(0.23, 1, 0.32, 1) 0.3s both;
+      }
+      .sp-name {
+        display: block;
+        font-size: 88px;
+        line-height: 1;
+        font-weight: 800;
+        letter-spacing: -0.045em;
+      }
+      .sp-line {
+        display: block;
+        margin-top: 10px;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      @keyframes sp-drop {
+        from {
+          transform: translate(-50%, -180px);
+          opacity: 0;
+        }
+      }
+      @keyframes sp-fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes sp-creep {
+        from {
+          --tide: 0;
+        }
+        to {
+          --tide: 0.2;
+        }
+      }
+      @keyframes sp-wave {
+        to {
+          transform: translateX(-50%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash,
+        #splash * {
+          animation: none !important;
+        }
+      }
+    </style>
+    <!--
       The app (src/app/main.tsx): Today at / (the landing page when signed out), Add at /add, Days,
       Settings, Sign-in and /privacy. Cloudflare
       serves this page for every navigation that matches no file, so the app's router picks the
@@ -32,6 +184,44 @@
     -->
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Loading Ankr">
+      <div class="sp-tide">
+        <div class="sp-sea">
+          <div class="sp-hold" aria-hidden="true">
+            <div class="sp-mark">
+              <div class="sp-rope"></div>
+              <svg
+                width="88"
+                height="88"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="5" r="3" />
+                <path d="M12 22V8" />
+                <path d="M8 11h8" />
+                <path d="M5 12H2a10 10 0 0 0 20 0h-3" />
+              </svg>
+            </div>
+            <p class="sp-words">
+              <span class="sp-name">Ankr</span>
+              <span class="sp-line">Anchor your day</span>
+            </p>
+          </div>
+        </div>
+        <div class="sp-wave" aria-hidden="true">
+          <svg viewBox="0 0 780 18" preserveAspectRatio="none">
+            <path
+              d="M0 0H780V9Q731.25 18 682.5 9T585 9T487.5 9T390 9T292.5 9T195 9T97.5 9T0 9Z"
+              fill="#14B8A6"
+            />
+          </svg>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

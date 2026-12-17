@@ -65,8 +65,9 @@ describe("web app manifest", () => {
     expect(manifest.shortcuts[0]!.url).toBe(tabPath("add"));
   });
 
-  it("uses Rhythm's ground for the splash and status bar", () => {
-    expect(manifest.background_color).toBe("#F4F4F2");
+  it("opens on the splash's Sea glass, and the app's status bar is Rhythm's ground", () => {
+    // The phone's own launch screen matches the splash index.html draws next (ADR 0024).
+    expect(manifest.background_color).toBe("#14B8A6");
     expect(manifest.theme_color).toBe("#F4F4F2");
   });
 
@@ -92,9 +93,12 @@ describe("index.html", () => {
     });
   });
 
-  it("keeps the status bar colour in step with the manifest", () => {
+  it("starts the status bar on the splash's Sea glass (src/app/splash.ts then sets the manifest's)", () => {
     expect(html).toContain(
-      `<meta name="theme-color" content="${manifest.theme_color}" />`,
+      `<meta name="theme-color" content="${manifest.background_color}" />`,
+    );
+    expect(readFileSync(join(root, "src/app/splash.ts"), "utf8")).toContain(
+      `const APP_THEME = "${manifest.theme_color}";`,
     );
   });
 });

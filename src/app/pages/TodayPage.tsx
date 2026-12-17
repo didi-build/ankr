@@ -14,6 +14,7 @@ import { dayLabel } from "../view/format.ts";
 import { nudgeMessage } from "../view/nudges.ts";
 import { buildToday } from "../view/today.ts";
 import { tabPath } from "./tabs.ts";
+import { useSplashReady } from "../splash.ts";
 
 export function TodayPage() {
   const { api, tz, cutoffMinutes } = useApp();
@@ -24,6 +25,8 @@ export function TodayPage() {
   guardRef.current = guard;
   const day = dayFor(clock.now(), tz, cutoffMinutes);
   const [loaded, reload] = useLoad(dayQuery(api, day));
+  // The splash leaves once the day has arrived (or failed: the screen says so) (ADR 0024).
+  useSplashReady(loaded.state !== "loading");
   const [openId, setOpenId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   useOverlay(openId !== null && !closing);
