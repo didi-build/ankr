@@ -1,0 +1,73 @@
+name: Android smoke
+
+# Runs the release-built Android app on an emulator and rings a nudge, so a crash in the nudge
+# screens shows up here instead of on Didi's phone (2026-12-17: v15 to v17 crashed there).
+# android/smoke/run.sh drives it with adb; screenshots and logcat are uploaded as an artifact.
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  smoke:
+    name: android-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the release APK and sign it with a throwaway key
+        working-directory: android
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon assembleRelease
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smokepass -keypass smokepass \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=smoke"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          [ -f "$apk" ] || apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          "$bt/zipalign" -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:smokepass \
+            --out "$RUNNER_TEMP/ankr-smoke.apk" "$RUNNER_TEMP/aligned.apk"
+      - name: Start an emulator (Android 15)
+        run: |
+          set -euo pipefail
+          image="system-images;android-35;google_apis;x86_64"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > /dev/null
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n smoke -k "$image" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" wait-for-device
+          for i in $(seq 1 120); do
+            [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+            sleep 5
+          done
+          "$adb" shell getprop sys.boot_completed
+      - name: Ring nudges and open the screens
+        run: bash android/smoke/run.sh "$RUNNER_TEMP/ankr-smoke.apk" "$RUNNER_TEMP/smoke-out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: android-smoke
+          path: ${{ runner.temp }}/smoke-out
+          retention-days: 7
