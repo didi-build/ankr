@@ -4,11 +4,10 @@ name: Android smoke
 # screens shows up here instead of on Didi's phone (2026-12-17: v15 to v17 crashed there).
 # android/smoke/run.sh drives it with adb; screenshots and logcat are uploaded as an artifact.
 
+# Manual only for now: on its first runs the emulator never finished starting within the job, so
+# it would leave every Android pull request waiting 40 minutes on a red check. Run it from the
+# Actions tab; turn the pull_request trigger back on once it boots reliably.
 on:
-  pull_request:
-    paths:
-      - "android/**"
-      - ".github/workflows/android-smoke.yml"
   workflow_dispatch:
 
 concurrency:
