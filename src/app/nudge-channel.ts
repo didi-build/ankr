@@ -3,6 +3,10 @@
 // and posts each new nudge list on it. Elsewhere (a browser, the PWA, an iPhone) no port comes,
 // so lists are kept but go nowhere.
 //
+// Chrome lets the app post either as its own origin (android-app://build.didi.ankr) or as an
+// origin the site vouches for in assetlinks.json (use_as_origin): the site's own. On Didi's phone
+// (Chrome, 2026-12-16) it refused the first, so the app posts as the site and the page accepts both.
+//
 // The last list is kept, so a port that opens after a log (the app was reopened) still gets it.
 // Lists go as JSON text: Chrome hands page messages to the Android app as strings.
 
@@ -18,6 +22,13 @@ export interface PortOffer {
 }
 
 export class NudgeChannel {
+  /** @param siteOrigin the page's own origin, which the app may also post as. */
+  private readonly siteOrigin: string | null;
+
+  constructor(siteOrigin: string | null = null) {
+    this.siteOrigin = siteOrigin;
+  }
+
   private port: Pick<MessagePort, "postMessage"> | null = null;
   private last: NudgeMessage | null = null;
 
@@ -27,7 +38,10 @@ export class NudgeChannel {
    */
   offer(event: PortOffer): boolean {
     const port = event.ports[0];
-    if (event.origin !== ANDROID_APP_ORIGIN || port === undefined) return false;
+    const fromApp =
+      event.origin === ANDROID_APP_ORIGIN ||
+      (this.siteOrigin !== null && event.origin === this.siteOrigin);
+    if (!fromApp || port === undefined) return false;
     this.port = port;
     if (this.last !== null) port.postMessage(JSON.stringify(this.last));
     return true;
@@ -41,7 +55,9 @@ export class NudgeChannel {
 }
 
 /** The page's one channel. */
-export const nudgeChannel = new NudgeChannel();
+export const nudgeChannel = new NudgeChannel(
+  typeof location === "undefined" ? null : location.origin,
+);
 
 /** Listens for the Android app's port. Call once, at start-up. */
 export function listenForAndroidApp(target: Pick<Window, "addEventListener">): void {

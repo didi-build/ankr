@@ -12,7 +12,7 @@
   "navigationDividerColorDark": "#F4F4F2",
   "backgroundColor": "#F4F4F2",
   "enableNotifications": false,
-  "startUrl": "/?android=6",
+  "startUrl": "/?android=7",
   "iconUrl": "https://ankr.didi.build/icons/icon-512.png",
   "maskableIconUrl": "https://ankr.didi.build/icons/icon-512.png",
   "splashScreenFadeOutDuration": 300,
@@ -20,13 +20,13 @@
     "path": "./ankr-release.keystore",
     "alias": "ankr"
   },
-  "appVersionName": "0.6.0",
-  "appVersionCode": 6,
+  "appVersionName": "0.7.0",
+  "appVersionCode": 7,
   "shortcuts": [
     {
       "name": "Log food",
       "shortName": "Log food",
-      "url": "https://ankr.didi.build/add?android=6",
+      "url": "https://ankr.didi.build/add?android=7",
       "chosenIconUrl": "https://ankr.didi.build/icons/shortcut-log-food-96.png"
     }
   ],
@@ -55,5 +55,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "0.6.0"
+  "appVersion": "0.7.0"
 }
