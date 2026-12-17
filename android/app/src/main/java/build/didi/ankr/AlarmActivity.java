@@ -96,6 +96,12 @@ public class AlarmActivity extends Activity {
             screen = plainLayout();
         }
         setContentView(screen);
+        try {
+            drawUnderSystemBars();
+        } catch (RuntimeException e) {
+            CrashLog.save(this, e);
+            steps.saveLink("alarm screen: system bar setup failed: " + e);
+        }
         steps.saveLink("alarm screen built");
         getWindow().getDecorView().post(() -> steps.saveLink("alarm screen drawn"));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -143,6 +149,13 @@ public class AlarmActivity extends Activity {
                     | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /**
+     * Must run after setContentView: before it the window has no decor view yet, and
+     * getInsetsController() throws a NullPointerException (Didi's phone, v15 to v17).
+     */
+    private void drawUnderSystemBars() {
         // The screen draws behind the status and navigation bars (white page on top, water below,
         // as Android 15+ requires anyway); dark status icons on the white.
         getWindow().setStatusBarColor(Color.TRANSPARENT);
