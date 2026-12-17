@@ -118,6 +118,16 @@ describe("the channel to the Android app", () => {
     expect(port.posted).toHaveLength(2);
   });
 
+  it("also takes the port when the app posts as the site itself (use_as_origin)", () => {
+    const channel = new NudgeChannel("https://ankr.didi.build");
+    channel.send(message);
+    const port = fakePort();
+    expect(channel.offer({ origin: "https://ankr.didi.build", ports: [port] })).toBe(
+      true,
+    );
+    expect(port.posted).toEqual([JSON.stringify(message)]);
+  });
+
   it("ignores a port from any other origin, or a message without one", () => {
     const channel = new NudgeChannel();
     channel.send(message);

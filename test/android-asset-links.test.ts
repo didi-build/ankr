@@ -40,7 +40,7 @@ describe("Android app trust link (assetlinks.json)", () => {
     const [statement] = assetLinks;
     expect(statement.relation).toEqual([
       "delegate_permission/common.handle_all_urls",
-      // Lets the app post to the page as android-app://build.didi.ankr (nudge lists, ADR 0022).
+      // Lets the app post to the page as the site itself (nudge lists, ADR 0022).
       "delegate_permission/common.use_as_origin",
     ]);
     expect(statement.target.namespace).toBe("android_app");

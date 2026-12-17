@@ -32,7 +32,8 @@ import java.util.Arrays;
  *
  * The channel, following https://developer.chrome.com/docs/android/post-message-twa:
  * 1. Ask Chrome to check the site lets this app use an origin (assetlinks.json's use_as_origin).
- * 2. Ask for a channel from android-app://build.didi.ankr to the site, while the app is in front
+ * 2. Ask for a channel from the site's origin (the one checked; Chrome refused
+ *    android-app://build.didi.ankr on Didi's phone) to the site, while the app is in front
  *    (Chrome refuses an app in the background), and again after a page load if it isn't open.
  *    Chrome binds to the app's PostMessageService (AndroidManifest.xml) to carry the messages.
  * 3. When it is ready, say hello: the page gets a message event with a port, and posts each new
@@ -217,8 +218,17 @@ final class PageLink {
             status("skipped asking " + when + " (check not passed)");
             return;
         }
-        boolean asked = session.requestPostMessageChannel(APP_ORIGIN, siteOrigin, new Bundle());
-        status(asked ? "asked " + when + ", waiting for Chrome" : "Chrome refused the channel " + when);
+        // Post as the site, the origin Chrome just checked (use_as_origin). Chrome refused the app's
+        // own origin on Didi's phone (2026-12-16), so that is only the fallback.
+        boolean asked = session.requestPostMessageChannel(siteOrigin, siteOrigin, new Bundle());
+        if (asked) {
+            status("asked as the site " + when + ", waiting for Chrome");
+            return;
+        }
+        asked = session.requestPostMessageChannel(APP_ORIGIN, siteOrigin, new Bundle());
+        status(asked
+                ? "asked as the app " + when + ", waiting for Chrome"
+                : "Chrome refused the channel " + when + " (as the site and as the app)");
     }
 
     private void status(String status) {

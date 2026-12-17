@@ -24,7 +24,7 @@ A web app can't schedule notifications on the phone. Web push from a server only
    - `planNudges` tells Today when the next nudge comes.
    - The Android app never computes a nudge itself. It only rings the list it was given, so the rules exist once.
 2. **The web app hands the list over after anything that changes it.** That means after a log is saved (offline too), when the day closes, and when the app opens. It sends `{ type: "ankr.nudges", version: 1, nudges, tomorrowMorning }` as JSON text (Chrome hands page messages to the app as strings) over the TWA postMessage channel (androidx.browser 1.6+ and Chrome 115+).
-   - The Android app opens the channel. The page gets a `message` event from the origin `android-app://build.didi.ankr`, checks that origin, and posts on the port it was given.
+   - The Android app opens the channel. The page gets a `message` event carrying a port, checks its origin, and posts on that port. The app posts as the site's own origin, which `use_as_origin` vouches for; Chrome refused `android-app://build.didi.ankr` on Didi's phone (2026-12-16), so the page accepts both.
    - The page keeps its last list, so a port that opens after a log still gets it.
    - `assetlinks.json` lists the `delegate_permission/common.use_as_origin` relation for the app.
    - In a plain browser, or the PWA, no port opens, so nothing is sent.
