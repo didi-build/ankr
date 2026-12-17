@@ -46,7 +46,7 @@ To ship a new app version, bump the versionCode in all of these together (`test/
 The page works out the nudges; the app only rings them ([ADR 0022](../decisions/0022-nudges-ring-on-the-phone.md)).
 
 1. `LauncherActivity` asks once (Android 13+) to show notifications, then `PageLink` opens the site full screen. `PageLink` replaces android-browser-helper's launcher so the app owns Chrome's session, which the channel needs; it has no splash screen.
-2. `PageLink` asks Chrome to check `assetlinks.json` lists `delegate_permission/common.use_as_origin` for the app, and after each page load asks for a postMessage channel posting as the site's own origin (falling back to `android-app://build.didi.ankr`, which Chrome refused on Didi's phone). When it opens, the app posts `{"type":"ankr.hello","version":1}`; the page answers on the port it got.
+2. `PageLink` follows Google's `twa-post-message` sample: every launch gets a brand-new Chrome session, the page opens on it at once, and only after the page loads does it ask for a postMessage channel posting as the site's own origin (falling back to `android-app://build.didi.ankr`). Chrome checks `assetlinks.json`'s `delegate_permission/common.use_as_origin` itself. A session is never reused, because on some Chrome versions a channel never works again once its page reloaded ([Chromium 533785362](https://issues.chromium.org/issues/533785362)). When the channel opens, the app posts `{"type":"ankr.hello","version":1}`; the page answers on the port it got. The step log's first line names Chrome's version.
 3. The page posts the list as a JSON string, `{"type":"ankr.nudges","version":1,"nudges":[...],"tomorrowMorning":{...}}`. `NudgeAlarms.replace` arms one exact alarm per nudge (`USE_EXACT_ALARM`). The same list again changes nothing; a new list cancels the old alarms, the snooze and the showing nudge. `RearmReceiver` arms the stored list again after a reboot or an app update.
 4. A nudge shows as notification id 1 in the **Nudges** channel (high importance, no badge on the icon). On a locked phone it opens full screen (`AlarmActivity`, `USE_FULL_SCREEN_INTENT`). **Log food** opens `/add`, tapping it opens `/`, **Going to bed** opens `/?bed=<day>` (the day is the start of the nudge id), **In 30 min** rings it again 30 minutes later without that button. Opening Ankr clears the showing nudge (and the icon's badge).
 
@@ -56,7 +56,7 @@ The channel only exists while Ankr is open in the app: a log made in plain Chrom
 
 - **No notification:** Settings > Apps > Ankr > Notifications must be on.
 - **Heads-up but never full screen on a locked phone:** Android 14+ has a per-app switch (the test text says `Full screen: off`). **Test nudge** opens it when it is off.
-- **Link says `Chrome refused the channel`:** Chrome only opens it for an app in front, and binds to the app's `PostMessageService`; `PageLink` asks before the page covers the launcher, then again after the page loads.
+- **Link says `Chrome refused the channel`:** check `PostMessageService` is in the manifest and `assetlinks.json` lists `use_as_origin` for the release key.
 - **Link says `refused`:** `assetlinks.json` lacks `use_as_origin`, or Chrome cached the old file: clear Chrome's data for the site or reinstall the app.
 
 ## Install on the phone
