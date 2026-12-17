@@ -86,8 +86,8 @@ describe("account routes: who and how", () => {
     const wrong = await call("POST", "/api/account/export", alice.id);
     expect(wrong.status).toBe(405);
     expect(wrong.headers.get("allow")).toBe("GET");
-    expect((await call("GET", "/api/account", alice.id)).headers.get("allow")).toBe(
-      "DELETE",
+    expect((await call("PUT", "/api/account", alice.id)).headers.get("allow")).toBe(
+      "GET, DELETE",
     );
     expect((await call("GET", "/api/account/other", alice.id)).status).toBe(404);
   });
@@ -117,7 +117,12 @@ describe("GET /api/account/export", () => {
 
     const raw = new TextDecoder().decode(files[1]!.bytes);
     const data = JSON.parse(raw);
-    expect(data.account).toEqual({ email: alice.email, createdAt: alice.createdAt });
+    expect(data.account).toEqual({
+      email: alice.email,
+      createdAt: alice.createdAt,
+      name: null,
+      pictureUrl: null,
+    });
     expect(data.settings).toEqual({ tz: "America/Toronto", dayCutoffMinutes: 300 });
     expect(data.entries).toHaveLength(1);
     expect(data.entries[0].note).toBe("soup by the window");

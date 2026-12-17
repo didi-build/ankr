@@ -244,6 +244,8 @@ async function googleCallback(call: Call): Promise<Response> {
     googleSub: identity.sub,
     email: identity.email,
     createdAt: now,
+    name: identity.name,
+    pictureUrl: identity.picture,
   });
   const sessionCookie = await startSession(store, user.id, now);
   return toSignInPage(url, [done, sessionCookie]);

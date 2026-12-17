@@ -5,6 +5,7 @@
 //
 // Each parser returns a clean value or throws `ApiError` (400) naming the field at fault.
 
+import { alertsFrom, validTiming, type AlertSettings } from "../core/alerts.ts";
 import { isValidTimeZone, parseDayKey, type DayKey } from "../core/local-time.ts";
 import { ApiError, invalid } from "./http.ts";
 
@@ -147,4 +148,38 @@ export function parseSettingsInput(body: Record<string, unknown>): SettingsInput
     throw invalid("dayCutoffMinutes");
   }
   return { tz: parseTimeZone(tz), dayCutoffMinutes };
+}
+
+/**
+ * The body of `PUT /api/alerts`: the whole `AlertSettings` (ADR 0027). Every field must be there
+ * with the right type (`notifications.on` may come too and is ignored: it is bar or pop-up), and
+ * the timings must make sense (`validTiming`).
+ */
+export function parseAlertsInput(body: Record<string, unknown>): AlertSettings {
+  const shape: Record<string, unknown> = {
+    nudgesOn: "boolean",
+    nudgeAfterMinutes: "number",
+    softReminderMinutes: "number",
+    stopAtMinutes: "number",
+    snoozeMinutes: "number",
+  };
+  for (const [field, type] of Object.entries(shape)) {
+    if (typeof body[field] !== type) throw invalid(field);
+  }
+  const groups = {
+    notifications: ["bar", "pinned", "popup", "sound", "vibrate"],
+    alarms: ["on", "sound", "vibrate", "louder"],
+  } as const;
+  for (const [group, fields] of Object.entries(groups)) {
+    const value = body[group];
+    if (typeof value !== "object" || value === null) throw invalid(group);
+    for (const field of fields) {
+      if (typeof (value as Record<string, unknown>)[field] !== "boolean") {
+        throw invalid(`${group}.${field}`);
+      }
+    }
+  }
+  const alerts = alertsFrom(body);
+  if (!validTiming(alerts)) throw invalid("timing");
+  return alerts;
 }

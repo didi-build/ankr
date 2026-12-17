@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_ALERTS } from "../src/core/alerts.ts";
 import {
   EntryNotFoundError,
   UserMismatchError,
@@ -255,6 +256,29 @@ export function entryRepoContract(
         await expect(
           repo.putSettings(a, { userId: b, tz: "UTC", dayCutoffMinutes: 300 }),
         ).rejects.toBeInstanceOf(UserMismatchError);
+      });
+    });
+
+    describe("nudge settings (ADR 0027)", () => {
+      it("answers null before any, then creates and replaces them, per user", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        expect(await repo.getAlerts(a)).toBeNull();
+        await repo.putAlerts(a, DEFAULT_ALERTS, T0);
+        const changed = { ...DEFAULT_ALERTS, nudgesOn: false, nudgeAfterMinutes: 120 };
+        await repo.putAlerts(a, changed, T0 + MIN);
+        expect(await repo.getAlerts(a)).toEqual(changed);
+        expect(await repo.getAlerts(b)).toBeNull();
+      });
+
+      it("go with Delete account", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        await repo.putAlerts(a, DEFAULT_ALERTS, T0);
+        await repo.putAlerts(b, DEFAULT_ALERTS, T0);
+        await repo.deleteAll(a);
+        expect(await repo.getAlerts(a)).toBeNull();
+        expect(await repo.getAlerts(b)).toEqual(DEFAULT_ALERTS);
       });
     });
 

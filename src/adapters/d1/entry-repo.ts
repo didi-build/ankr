@@ -10,6 +10,7 @@
 //   a name or a gap (ADR 0011).
 // - Rows are mapped to the camelCase records of src/core/types.ts here and nowhere else.
 
+import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
 import type { DayKey } from "../../core/local-time.ts";
 import { EntryNotFoundError, assertOwnedBy, type EntryRepo } from "../../core/ports.ts";
 import type { ClosedBy, ClosedDay, Entry, Photo, Settings } from "../../core/types.ts";
@@ -215,6 +216,25 @@ export class D1EntryRepo implements EntryRepo {
       .run();
   }
 
+  async getAlerts(userId: string): Promise<AlertSettings | null> {
+    const row = await this.#db
+      .prepare("SELECT prefs FROM alert_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ prefs: string }>();
+    return row ? alertsFrom(JSON.parse(row.prefs)) : null;
+  }
+
+  async putAlerts(userId: string, alerts: AlertSettings, now: number): Promise<void> {
+    await this.#db
+      .prepare(
+        `INSERT INTO alert_settings (user_id, prefs, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET
+           prefs = excluded.prefs, updated_at = excluded.updated_at`,
+      )
+      .bind(userId, JSON.stringify(alerts), now)
+      .run();
+  }
+
   async listAllEntries(userId: string): Promise<Entry[]> {
     const { results } = await this.#db
       .prepare(
@@ -256,6 +276,7 @@ export class D1EntryRepo implements EntryRepo {
       this.#db.prepare("DELETE FROM entries WHERE user_id = ?").bind(userId),
       this.#db.prepare("DELETE FROM days WHERE user_id = ?").bind(userId),
       this.#db.prepare("DELETE FROM settings WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM alert_settings WHERE user_id = ?").bind(userId),
     ]);
   }
 }

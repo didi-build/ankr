@@ -8,8 +8,10 @@
 //   GET  /api/days/{day}          one day's entries with names, gaps, night logs and photos
 //   GET  /api/days?from=&to=      the days in a range that have entries, each as above
 //   POST /api/days/{day}/close    Going to bed; a day already closed keeps its first close
-//   GET  /api/settings            time zone and cutoff (`tz` is null until the phone sets it)
-//   PUT  /api/settings            replace them
+//   GET  /api/settings            time zone and cutoff (`tz` is null until the phone sets it),
+//                                 and `alerts`, the nudge settings (ADR 0027)
+//   PUT  /api/settings            replace the time zone and cutoff
+//   PUT  /api/alerts              replace the nudge settings (src/core/alerts.ts); answers them
 //
 // Handlers depend only on ports (`EntryRepo`, `PhotoStore`, `Clock`) and an `Authenticator`;
 // src/worker/index.ts wires them to D1, R2 and the session cookie. Each request goes: match the route, check the method (405),
@@ -19,6 +21,7 @@
 // client, and so do a photo's width, height, size and position. Nothing here logs request data,
 // photo bytes or storage keys.
 
+import { alertsView, DEFAULT_ALERTS } from "../core/alerts.ts";
 import { dayFor, goToBed } from "../core/day-rules.ts";
 import { describeDay } from "../core/entry-rules.ts";
 import { cleanJpeg, NotAJpegError, type CleanJpeg } from "../core/jpeg.ts";
@@ -42,6 +45,7 @@ import {
   parseDay,
   parseEntryInput,
   parseId,
+  parseAlertsInput,
   parseLogTime,
   parseSettingsInput,
   PHOTO_CONTENT_TYPE,
@@ -89,6 +93,7 @@ const ROUTES: Route[] = [
   { path: ["days", "*"], methods: { GET: getDay } },
   { path: ["days", "*", "close"], methods: { POST: closeDay } },
   { path: ["settings"], methods: { GET: getSettings, PUT: putSettings } },
+  { path: ["alerts"], methods: { PUT: putAlerts } },
 ];
 
 /** Builds the `/api` handler. It answers every path under `/api/` except `/api/health`. */
@@ -349,12 +354,23 @@ async function closeDay({ params, userId, repo, clock }: Call): Promise<Response
 
 /** `GET /api/settings`: the stored settings, or `tz: null` and the default cutoff if none yet. */
 async function getSettings({ userId, repo }: Call): Promise<Response> {
-  const settings = await repo.getSettings(userId);
-  return json(
-    settings
+  const [settings, alerts] = await Promise.all([
+    repo.getSettings(userId),
+    repo.getAlerts(userId),
+  ]);
+  return json({
+    ...(settings
       ? settingsView(settings)
-      : { tz: null, dayCutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES },
-  );
+      : { tz: null, dayCutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES }),
+    alerts: alertsView(alerts ?? DEFAULT_ALERTS),
+  });
+}
+
+/** `PUT /api/alerts`: replaces the nudge settings. The Android app reads them with its next list. */
+async function putAlerts({ request, userId, repo, clock }: Call): Promise<Response> {
+  const alerts = parseAlertsInput(await readJsonObject(request));
+  await repo.putAlerts(userId, alerts, clock.now());
+  return json(alertsView(alerts));
 }
 
 /** `PUT /api/settings`: replaces the settings. Entries already stored keep their day (ADR 0011). */

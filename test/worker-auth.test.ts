@@ -68,6 +68,8 @@ const goodClaims =
     sub: "google-sub-1",
     email: "didi@example.test",
     email_verified: true,
+    name: "Didi",
+    picture: "https://lh3.googleusercontent.com/a/photo",
     exp: Math.floor(T0 / 1000) + 3600,
     nonce,
     ...overrides,
@@ -171,7 +173,7 @@ describe("Google sign-in", () => {
       client_id: CLIENT_ID,
       redirect_uri: `${ORIGIN}/api/auth/google/callback`,
       response_type: "code",
-      scope: "openid email",
+      scope: "openid email profile",
       code_challenge_method: "S256",
     });
     expect(jar.has(GOOGLE_FLOW_COOKIE)).toBe(true);
@@ -195,12 +197,14 @@ describe("Google sign-in", () => {
 
     const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
     const user = await store.getUser(session!.userId);
-    // Only Google's subject and email are kept, never its tokens.
+    // Only Google's subject, email, name and photo address are kept, never its tokens.
     expect(user).toEqual({
       id: session!.userId,
       googleSub: "google-sub-1",
       email: "didi@example.test",
       createdAt: T0,
+      name: "Didi",
+      pictureUrl: "https://lh3.googleusercontent.com/a/photo",
     });
   });
 
@@ -239,7 +243,14 @@ describe("Google sign-in", () => {
     expect(answer.headers.get("location")).toBe(`${ORIGIN}/signin/?error=not_allowed`);
     expect(jar.has(SESSION_COOKIE)).toBe(false);
     // The account was not stored: signing it in directly now makes a new user with the given id.
-    const probe = { id: "probe", googleSub: "other", email: "x", createdAt: 0 };
+    const probe = {
+      id: "probe",
+      googleSub: "other",
+      email: "x",
+      createdAt: 0,
+      name: null,
+      pictureUrl: null,
+    };
     expect((await store.signInWithGoogle(probe)).id).toBe("probe");
   });
 
@@ -256,6 +267,16 @@ describe("Google sign-in", () => {
       `${ORIGIN}/signin/?error=google_failed`,
     );
     expect(jar.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it("keeps no name or photo that isn't plain text or an https address", async () => {
+    const { googleSignIn, jar, store } = setup({
+      claims: goodClaims({ name: "   ", picture: "http://example.test/me.jpg" }),
+    });
+    await googleSignIn();
+    const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
+    const user = await store.getUser(session!.userId);
+    expect(user).toMatchObject({ name: null, pictureUrl: null });
   });
 
   it("answers expired for a wrong state, a missing flow cookie or a changed one", async () => {

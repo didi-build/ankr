@@ -4,7 +4,8 @@
 // trades the one-time code for an ID token at Google's token endpoint, server to server over TLS,
 // with the client secret. OpenID Connect Core 3.1.3.7 lets a client that gets the ID token straight
 // from the token endpoint this way skip the token's signature check; the claims below are still
-// checked. The Worker reads only `sub` and `email` from it and drops every Google token.
+// checked. The Worker reads only `sub`, `email`, `name` and `picture` from it (the last two for the
+// Account sheet, ADR 0027) and drops every Google token.
 //
 // Docs: https://developers.google.com/identity/openid-connect/openid-connect
 
@@ -18,6 +19,10 @@ const GOOGLE_ISSUERS = new Set(["https://accounts.google.com", "accounts.google.
 export interface GoogleIdentity {
   sub: string;
   email: string;
+  /** The account's display name, or null if Google sent none. */
+  name: string | null;
+  /** The account's photo (an https address on Google's servers), or null. */
+  picture: string | null;
 }
 
 /** Why a Google sign-in was refused. Carries no data from Google. */
@@ -41,7 +46,7 @@ export function googleAuthUrl(options: {
     client_id: options.clientId,
     redirect_uri: options.redirectUri,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email profile",
     state: options.state,
     nonce: options.nonce,
     code_challenge: options.codeChallenge,
@@ -108,7 +113,29 @@ export function readIdToken(
   if (typeof claims.email !== "string" || claims.email === "") {
     throw new GoogleSignInError("no_email");
   }
-  return { sub: claims.sub, email: claims.email };
+  return {
+    sub: claims.sub,
+    email: claims.email,
+    name: shortText(claims.name),
+    picture: httpsUrl(claims.picture),
+  };
+}
+
+/** A display name, trimmed and at most 200 characters; null for anything else. */
+function shortText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed.slice(0, 200);
+}
+
+/** An https address of at most 2,000 characters; null for anything else. */
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2000) return null;
+  try {
+    return new URL(value).protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 function decodeClaims(idToken: string): Record<string, unknown> {

@@ -6,6 +6,7 @@
 // contract tests (test/entry-repo-contract.ts); `PhotoStore` by src/adapters/r2 and
 // src/adapters/memory (test/photo-store-contract.ts). The day rules depend only on `Clock`.
 
+import type { AlertSettings } from "./alerts.ts";
 import type { DayKey } from "./local-time.ts";
 import type {
   ClosedDay,
@@ -74,6 +75,11 @@ export interface EntryRepo {
   /** Creates or replaces the user's settings. */
   putSettings(userId: string, settings: Settings): Promise<void>;
 
+  /** Settings › Nudges (ADR 0027); null when the user never changed them (the defaults). */
+  getAlerts(userId: string): Promise<AlertSettings | null>;
+  /** Creates or replaces them. */
+  putAlerts(userId: string, alerts: AlertSettings, now: number): Promise<void>;
+
   // Export and Delete account (ADR 0020).
   /** Every entry of the user's, oldest first. */
   listAllEntries(userId: string): Promise<Entry[]>;
@@ -81,7 +87,8 @@ export interface EntryRepo {
   listAllPhotos(userId: string): Promise<Photo[]>;
   /** Every day the user closed, oldest first. */
   listClosedDays(userId: string): Promise<ClosedDay[]>;
-  /** Removes the user's entries, photo records, closed days and settings. Other users' stay. */
+  /** Removes the user's entries, photo records, closed days and settings (nudge settings too).
+   * Other users' stay. */
   deleteAll(userId: string): Promise<void>;
 }
 
@@ -96,7 +103,8 @@ export interface EntryRepo {
 export interface AuthStore {
   /**
    * The user for this Google account, made with `newUser.id` if there is none yet. An existing
-   * user keeps their id and creation time; their email is updated to what Google reports now.
+   * user keeps their id and creation time; their email, name and photo are updated to what Google
+   * reports now.
    */
   signInWithGoogle(newUser: User): Promise<User>;
   getUser(userId: string): Promise<User | null>;

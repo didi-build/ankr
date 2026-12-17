@@ -88,24 +88,24 @@ const KEPT = [
   {
     what: "Your account",
     detail:
-      "Your email and Google account ID, plus a passkey’s public key so your fingerprint or face unlocks it next time.",
+      "Your email, Google account ID, name and profile photo link, plus a passkey’s public key so your fingerprint or face unlocks it next time.",
     why: "so only you get in.",
   },
   {
     what: "A few settings",
-    detail: "Your time zone and when your day ends.",
-    why: "so days split where you expect.",
+    detail: "Your time zone, when your day ends, and how and when you want nudges.",
+    why: "so days split and reminders come where you expect.",
   },
 ];
 
 const FACTS = [
   {
     h: "Where it lives",
-    p: "On Cloudflare (servers, database, photo storage), which may process data outside Canada. Google only confirms who you are at sign-in; Ankr keeps no Google tokens. Whoever runs this Ankr can reach the stored data through Cloudflare; nobody else can.",
+    p: "On Cloudflare (servers, database, photo storage), which may process data outside Canada. Google only confirms who you are at sign-in, and your profile photo loads from Google; Ankr keeps no Google tokens. Whoever runs this Ankr can reach the stored data through Cloudflare; nobody else can.",
   },
   {
     h: "Take it with you",
-    p: "Settings › Export gives a zip of every entry and photo. Settings › Delete account removes everything, photos included. Database backups age out within 30 days.",
+    p: "Settings › Account › Export gives a zip of every entry and photo. Settings › Account › Delete account removes everything, photos included. Database backups age out within 30 days.",
   },
   {
     h: "How long",
