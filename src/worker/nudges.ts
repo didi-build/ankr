@@ -9,10 +9,10 @@
 //   GET /api/nudges?tz=   (`Authorization: Bearer <key>`) the whole day's list: `{ type:
 //                         "ankr.nudges", version: 1, nudges, tomorrowMorning }` (src/core/nudges.ts).
 //
-// The connect step only registers on a navigation the person started outside any page
-// (`Sec-Fetch-Site: none`: an app opening Chrome, or a typed address). A link on another site
-// can't quietly plant its own key on this account. (A link opened from another app still could;
-// the key then reads only the nudge list, and Delete account removes it.)
+// Anyone who gets the signed-in person to open a connect link with their own key could read that
+// person's nudge list (meal-gap times only, nothing else) until the key ends or Delete account
+// removes it. Accepted for a one-person app (ADR 0025): Chrome doesn't mark the Android app's
+// launch in a way a page can't copy (Didi's phone sent no `Sec-Fetch-Site: none`, 2026-12-17).
 //
 // A key is stored like a session (ADR 0012): D1 keeps only SHA-256 of "nudge-key:" + key, so a key
 // is never a session cookie and a session cookie is never a key. It lasts 30 days from its last
@@ -78,8 +78,8 @@ const notAllowed = (allow: string) =>
 
 /**
  * Lets the app's key read the signed-in person's nudges, then redirects to `next`. Nothing is
- * registered without a session, for a navigation from another page, for a malformed key, or for a
- * key that already reads someone else's nudges; the redirect happens anyway.
+ * registered without a session, for a malformed key, or for a key that already reads someone
+ * else's nudges; the redirect happens anyway.
  */
 async function connect(
   request: Request,
@@ -88,7 +88,7 @@ async function connect(
   const url = new URL(request.url);
   const key = url.searchParams.get("key") ?? "";
   const next = safeNext(url.searchParams.get("next"));
-  if (request.headers.get("sec-fetch-site") === "none" && KEY_PATTERN.test(key)) {
+  if (KEY_PATTERN.test(key)) {
     const userId = await auth.userIdFor(request);
     if (userId) await register(store, userId, key, clock.now());
   }
