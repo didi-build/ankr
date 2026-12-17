@@ -137,4 +137,26 @@ describe("DataCache", () => {
     cache.invalidateAll();
     expect(calls).toBe(2);
   });
+
+  it("settles when idle only after every request, including one that starts while waiting", async () => {
+    const { cache } = setup();
+    const a = deferred<number>();
+    const b = deferred<number>();
+    void cache.load({ key: "a", load: () => a.promise });
+    let idle = false;
+    const waiting = cache.whenIdle().then(() => (idle = true));
+    void cache.load({ key: "b", load: () => b.promise }).catch(() => undefined);
+    a.resolve(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    b.reject(new Error("offline"));
+    await waiting;
+    expect(idle).toBe(true);
+  });
+
+  it("is idle at once with nothing in flight", async () => {
+    const { cache } = setup();
+    await expect(cache.whenIdle()).resolves.toBeUndefined();
+  });
 });

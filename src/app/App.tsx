@@ -42,6 +42,7 @@ import { tabPath } from "./pages/tabs.ts";
 import { dayQuery, recentDaysQuery } from "./queries.ts";
 import { forgetCutoff, rememberCutoff, rememberedCutoff } from "./remembered-cutoff.ts";
 import { runsInstalled, signedOutView } from "./signed-out.ts";
+import { newerDeployAvailable } from "./new-version.ts";
 import { useRubberBand } from "./rubber-band.ts";
 import { KEPT_PAGES, stageSlots, type SlotRole } from "./stage.ts";
 import { usePageSwipe } from "./swipe.ts";
@@ -210,7 +211,17 @@ function SignedIn({ api }: { api: AnkrApi }) {
     () => ({ api, tz, cutoffMinutes: cutoff ?? DEFAULT_DAY_CUTOFF_MINUTES, cache }),
     [api, tz, cutoff, cache],
   );
-  useRubberBand();
+  // Pull to refresh (./rubber-band.ts): fresh data for every page, and a newer deploy if there is
+  // one (the page reloads into it, so Settings can show what the new version brings).
+  const refresh = useCallback(async () => {
+    const newer = newerDeployAvailable();
+    cache.invalidateAll();
+    // Let the mounted pages' effects start their requests, then wait for the answers.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await cache.whenIdle();
+    if (await newer) window.location.reload();
+  }, [cache]);
+  useRubberBand(refresh);
   const swipe = usePageSwipe(current.pathname, !overlay && previous === null, (path) =>
     navigate(path, { state: { swiped: true } }),
   );

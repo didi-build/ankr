@@ -1,7 +1,7 @@
 // Unit seam: the rubber-band resistance curve (src/app/rubber-band.ts). The touch wiring is
 // checked by hand in a phone-sized browser; this pins the feel of the stretch.
 import { describe, expect, it } from "vitest";
-import { rubberBand } from "../src/app/rubber-band.ts";
+import { REFRESH_AT_PX, refreshProgress, rubberBand } from "../src/app/rubber-band.ts";
 
 describe("rubberBand", () => {
   it("does not move at the edge itself", () => {
@@ -27,5 +27,23 @@ describe("rubberBand", () => {
 
   it("does nothing on a list with no height", () => {
     expect(rubberBand(50, 0)).toBe(0);
+  });
+});
+
+describe("refreshProgress", () => {
+  it("grows with the pull and arms at REFRESH_AT_PX", () => {
+    expect(refreshProgress(0)).toBe(0);
+    expect(refreshProgress(REFRESH_AT_PX / 2)).toBeCloseTo(0.5);
+    expect(refreshProgress(REFRESH_AT_PX)).toBe(1);
+    expect(refreshProgress(REFRESH_AT_PX * 3)).toBe(1);
+  });
+
+  it("never arms on a bottom pull (negative offset)", () => {
+    expect(refreshProgress(-200)).toBe(0);
+  });
+
+  it("is reachable with a comfortable pull on a phone-sized list", () => {
+    // About 170px of finger travel on a 600px list.
+    expect(refreshProgress(rubberBand(170, 600))).toBe(1);
   });
 });
