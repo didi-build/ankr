@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Alarms are lost on a reboot and an app update: arm the stored list again. */
+/** Alarms are lost on a reboot and an app update: arm the stored list again, and the fetches. */
 public class RearmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -13,6 +13,7 @@ public class RearmReceiver extends BroadcastReceiver {
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
             NudgeAlarms.arm(context);
+            NudgeFetch.schedule(context);
         }
     }
 }

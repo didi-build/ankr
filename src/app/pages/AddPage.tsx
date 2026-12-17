@@ -30,12 +30,10 @@ import {
 import type { DayEntryView } from "../api.ts";
 import { useCamera, type CameraState } from "../camera.ts";
 import { useApp, useMinuteClock } from "../context.tsx";
-import { nudgeChannel } from "../nudge-channel.ts";
 import { preparePhoto } from "../photo-prep.ts";
 import { dayQuery } from "../queries.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
 import { clockTime, clockWithPeriod, dayLabel, period } from "../view/format.ts";
-import { nudgeMessage } from "../view/nudges.ts";
 import { photoOf } from "../view/photos.ts";
 import { pickTime, timeInputValue } from "../view/time-pick.ts";
 import { tabPath } from "./tabs.ts";
@@ -225,12 +223,6 @@ export function AddPage() {
               title: `${name} saved`,
               next: `Next: something around ${opens} to ${closes} ${period(window.closesAt, tz)}.`,
             },
-      );
-      // The log moves every nudge to come (ADR 0022): hand the Android app the new list now,
-      // not only when Today loads, in case the app is closed on the saved screen.
-      api.day(today).then(
-        (view) => nudgeChannel.send(nudgeMessage(view, tz, cutoffMinutes, Date.now())),
-        () => {}, // Today sends it when it next loads.
       );
     } catch (error) {
       guard(error);

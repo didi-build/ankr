@@ -24,6 +24,7 @@ import {
   type EntryName,
 } from "./entry-rules.ts";
 import {
+  addDays,
   type DayKey,
   HOUR_MS,
   MINUTE_MS,
@@ -220,6 +221,7 @@ export interface ScheduledNudge {
 export function daySchedule(
   input: NudgeInput,
   tomorrow: DayKey,
+  wholeDay = false,
 ): { nudges: ScheduledNudge[]; tomorrowMorning: ScheduledNudge } {
   const full: NudgeInput = input;
   const endsAt = input.closed
@@ -229,7 +231,7 @@ export function daySchedule(
     input.now >= endsAt
       ? []
       : slots(full, endsAt)
-          .filter((slot) => slot.dueAt > input.now)
+          .filter((slot) => wholeDay || slot.dueAt > input.now)
           .map((slot) => toRingFor(slot, full, input.day));
   const next: NudgeInput = { ...full, day: tomorrow, entries: [], closed: null };
   const morning = slots(next, autoCloseAt(tomorrow, input.tz))[0]!;
@@ -245,4 +247,31 @@ function toRingFor(slot: Slot, input: NudgeInput, day: DayKey): ScheduledNudge {
     body: nudge.body,
     actions: nudge.actions,
   };
+}
+
+/**
+ * The nudge list the Android app rings from (ADR 0022, version 1). The app fetches it from
+ * `GET /api/nudges` (ADR 0025); it is the same whether the page or the server builds it.
+ */
+export interface NudgeMessage {
+  type: "ankr.nudges";
+  version: 1;
+  /** Every nudge still to come today, earliest first. */
+  nudges: ScheduledNudge[];
+  /** The next day's 9:30 morning nudge, rung only if no new list replaces this one first. */
+  tomorrowMorning: ScheduledNudge;
+}
+
+/**
+ * The list for `input`'s day: the rest of its nudges, and the next day's morning nudge. With
+ * `wholeDay`, the day's past nudges stay in it too, so the list changes only when a log, Going to
+ * bed or a new day changes the plan; the app rings only the nudges still to come.
+ */
+export function nudgeMessage(input: NudgeInput, wholeDay = false): NudgeMessage {
+  const { nudges, tomorrowMorning } = daySchedule(
+    input,
+    addDays(input.day, 1),
+    wholeDay,
+  );
+  return { type: "ankr.nudges", version: 1, nudges, tomorrowMorning };
 }

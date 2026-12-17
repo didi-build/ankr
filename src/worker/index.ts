@@ -17,6 +17,8 @@
 //   then passkeys, on hashed session cookies (./session.ts).
 // - `/api/account` and `/api/account/export` are Delete account and Export (./account.ts,
 //   ADR 0020).
+// - `/api/nudges` and `/api/nudges/keys` are the Android app's nudge list (./nudges.ts,
+//   ADR 0025): read with the app's own key, registered by the signed-in page.
 // - Every other path under `/api/` goes to the data routes in ./api.ts (entries, photos, days,
 //   settings), wired here to D1 (`DB`), R2 (`BUCKET`) and the session cookie: no session, no data
 //   (401).
@@ -37,6 +39,7 @@ import { createApi } from "./api.ts";
 import { createAuthRoutes, type AuthSecrets } from "./auth-routes.ts";
 import { withCookies } from "./cookies.ts";
 import { ApiError, json } from "./http.ts";
+import { createNudgeRoutes, NUDGES_PATH } from "./nudges.ts";
 import { PRIVACY_CONTACT_PATH, privacyContact } from "./privacy.ts";
 import { SESSION_COOKIE, SessionAuthenticator } from "./session.ts";
 
@@ -108,7 +111,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             clock: systemClock,
             auth: session,
           })
-        : createApi({ repo, photos, clock: systemClock, auth: session });
+        : pathname === NUDGES_PATH || pathname.startsWith(`${NUDGES_PATH}/`)
+          ? createNudgeRoutes({ repo, store, clock: systemClock, auth: session })
+          : createApi({ repo, photos, clock: systemClock, auth: session });
     const answer = await handler(request);
     // An answer that sets the session cookie itself (Delete account clears it) keeps its own.
     const setsSession =

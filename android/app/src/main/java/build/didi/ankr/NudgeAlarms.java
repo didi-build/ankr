@@ -12,7 +12,7 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 
 /**
- * Rings the page's nudges on the phone, so they come with no network (ADR 0022).
+ * Rings the nudge list on the phone, so it comes with no network (ADR 0022, ADR 0025).
  *
  * - Each new list replaces every alarm (exact, and allowed while the phone dozes).
  * - The same list sent again changes nothing.
@@ -42,7 +42,7 @@ final class NudgeAlarms {
 
     private NudgeAlarms() {}
 
-    /** Takes a list from the page. Returns false when it was the list already armed. */
+    /** Takes a list from the server. Returns false when it was the list already armed. */
     static boolean replace(Context context, NudgeList list) {
         NudgeStore store = new NudgeStore(context);
         NudgeList old = store.list();
@@ -88,18 +88,31 @@ final class NudgeAlarms {
         NudgeStore store = new NudgeStore(context);
         NudgeList list = store.list();
         String lists = list == null
-                ? "No list from the page yet."
+                ? "No list from the server yet."
                 : "Last list: " + list.nudges.size() + " today, received "
                         + android.text.format.DateFormat.getTimeFormat(context)
                                 .format(new java.util.Date(store.listAt())) + ".";
         String body = "This is a test. Full screen: " + (canShowFullScreen(context) ? "on" : "off")
-                + ". " + lists + "\nLink to the page:\n" + store.link();
+                + ". " + lists + "\nFetches:\n" + store.link();
         java.util.List<String> actions = java.util.Arrays.asList(Nudge.LOG, Nudge.SNOOZE);
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
         Nudge test = new Nudge(today + ":test", System.currentTimeMillis() + delayMs,
                 "Test nudge", body, actions);
         set(context, TEST_ALARM, test);
+    }
+
+    /**
+     * False when the stored list no longer has this nudge: a fetch just before it rang brought a
+     * new plan (a log, or Going to bed). A snoozed nudge counts while its original is planned.
+     */
+    static boolean stillPlanned(Context context, Nudge nudge) {
+        NudgeList list = new NudgeStore(context).list();
+        if (list == null) return true;
+        for (Nudge planned : list.all()) {
+            if (planned.id.equals(nudge.id)) return true;
+        }
+        return false;
     }
 
     /** Called when an alarm rings. */

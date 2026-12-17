@@ -89,6 +89,7 @@ describe("Android app sources", () => {
       "Application",
       "DelegationService",
       "PageLink",
+      "NudgeFetch",
       "NudgeAlarms",
       "NudgeReceiver",
       "RearmReceiver",
@@ -101,15 +102,17 @@ describe("Android app sources", () => {
   });
 });
 
-describe("Android app nudge channel (ADR 0022)", () => {
+describe("Android app nudge list (ADR 0022, ADR 0025)", () => {
   const java = (name: string) =>
     readFileSync(
       join(root, `android/app/src/main/java/build/didi/ankr/${name}.java`),
       "utf8",
     );
 
-  it("posts as the origin the page checks, built from the app's package", () => {
-    expect(java("PageLink")).toContain(`Uri.parse("android-app://${twa.packageId}")`);
+  it("fetches the list from the server with its own key (ADR 0025)", () => {
+    const fetch = java("NudgeFetch");
+    expect(fetch).toContain('"/api/nudges?tz="');
+    expect(fetch).toContain('"Bearer " + store.key()');
   });
 
   it("reads version 1 of the ankr.nudges message", () => {

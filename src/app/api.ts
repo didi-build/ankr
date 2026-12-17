@@ -142,6 +142,11 @@ export class AnkrApi {
     await this.call("/api/settings", this.sendJson("PUT", settings));
   }
 
+  /** Lets the Android app's key read this account's nudge list (ADR 0025). */
+  async registerNudgeKey(key: string): Promise<void> {
+    await this.call("/api/nudges/keys", this.sendJson("POST", { key }));
+  }
+
   // --- Your data (ADR 0020) -----------------------------------------------------------------
 
   /** Delete account: every entry, photo, setting, passkey and session on the server. */

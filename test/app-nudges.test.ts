@@ -1,20 +1,38 @@
-// Seam: the web side of nudges (ADR 0022). Unit: the nudge list handed to the Android app from a
-// day answer (pure, fixed times), the channel to the app (a fake port, no browser), and the
+// Seam: the web side of nudges (ADR 0022, 0025). Unit: the nudge list the server hands the
+// Android app, built from a day answer (pure, fixed times), Today's "next nudge at", and the
 // Going to bed link. The rules themselves are tested in core-nudges.test.ts.
 import { describe, expect, it } from "vitest";
 
 import { HOUR_MS } from "../src/core/local-time.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 import type { DayView } from "../src/app/api.ts";
-import { ANDROID_APP_ORIGIN, NudgeChannel } from "../src/app/nudge-channel.ts";
 import { bedDayFrom } from "../src/app/view/bed-link.ts";
-import { nextNudgeAt, nudgeMessage } from "../src/app/view/nudges.ts";
+import {
+  NUDGE_KEY_KEY,
+  NUDGE_KEY_STATUS,
+  registerNudgeKey,
+  takeNudgeKey,
+} from "../src/app/nudge-key.ts";
+import { nextNudgeAt } from "../src/app/view/nudges.ts";
+import { nudgeMessage as coreNudgeMessage } from "../src/core/nudges.ts";
 
 const TZ = "America/Toronto";
 const CUTOFF = DEFAULT_DAY_CUTOFF_MINUTES;
 const DAY = "2026-12-14";
 /** A Toronto local time in December (UTC-5). */
 const at = (local: string) => Date.parse(`${local}-05:00`);
+
+/** The list for a day answer, as `GET /api/nudges` builds it. */
+function nudgeMessage(view: DayView, tz: string, cutoffMinutes: number, now: number) {
+  return coreNudgeMessage({
+    day: view.day,
+    entries: view.entries,
+    closed: view.closed ? { userId: "", day: view.day, ...view.closed } : null,
+    tz,
+    cutoffMinutes,
+    now,
+  });
+}
 
 function dayView(times: string[], closedAt?: string): DayView {
   return {
@@ -91,76 +109,6 @@ describe("the nudge list for the Android app", () => {
   });
 });
 
-describe("the channel to the Android app", () => {
-  const message = nudgeMessage(
-    dayView(["2026-12-14T09:40"]),
-    TZ,
-    CUTOFF,
-    at("2026-12-14T10:00"),
-  );
-  const fakePort = () => {
-    const posted: unknown[] = [];
-    return { posted, postMessage: (m: unknown) => posted.push(m) };
-  };
-
-  it("sends nothing anywhere until the app offers a port", () => {
-    const channel = new NudgeChannel();
-    expect(() => channel.send(message)).not.toThrow();
-  });
-
-  it("sends the last list, as JSON text, as soon as the app's port arrives, then every new one", () => {
-    const channel = new NudgeChannel();
-    channel.send(message);
-    const port = fakePort();
-    expect(channel.offer({ origin: ANDROID_APP_ORIGIN, ports: [port] })).toBe(true);
-    expect(port.posted).toEqual([
-      JSON.stringify({ type: "ankr.ack" }),
-      JSON.stringify(message),
-    ]);
-    channel.send(message);
-    expect(port.posted).toHaveLength(3);
-  });
-
-  it("also takes the port when the app posts as the site itself (use_as_origin)", () => {
-    const channel = new NudgeChannel("https://ankr.didi.build");
-    channel.send(message);
-    const port = fakePort();
-    expect(channel.offer({ origin: "https://ankr.didi.build", ports: [port] })).toBe(
-      true,
-    );
-    expect(port.posted).toEqual([
-      JSON.stringify({ type: "ankr.ack" }),
-      JSON.stringify(message),
-    ]);
-    expect(channel.status).toMatch(
-      /^port from https:\/\/ankr\.didi\.build, list of \d+ sent$/,
-    );
-  });
-
-  it("tells the app its origin, and nothing more, when its hello comes from an unknown origin", () => {
-    const channel = new NudgeChannel("https://ankr.didi.build");
-    channel.send(message);
-    const port = fakePort();
-    const hello = JSON.stringify({ type: "ankr.hello", version: 1 });
-    expect(
-      channel.offer({ origin: "https://other.example", data: hello, ports: [port] }),
-    ).toBe(false);
-    expect(port.posted).toEqual([
-      JSON.stringify({ type: "ankr.refused", origin: "https://other.example" }),
-    ]);
-  });
-
-  it("ignores a port from any other origin, or a message without one", () => {
-    const channel = new NudgeChannel();
-    channel.send(message);
-    const port = fakePort();
-    expect(channel.offer({ origin: "https://example.com", ports: [port] })).toBe(false);
-    expect(channel.offer({ origin: ANDROID_APP_ORIGIN, ports: [] })).toBe(false);
-    channel.send(message);
-    expect(port.posted).toEqual([]);
-  });
-});
-
 describe("the Going to bed link", () => {
   it("reads the day from /?bed=<day>", () => {
     expect(bedDayFrom("?bed=2026-12-14")).toBe("2026-12-14");
@@ -170,5 +118,69 @@ describe("the Going to bed link", () => {
     expect(bedDayFrom("")).toBeNull();
     expect(bedDayFrom("?bed=tonight")).toBeNull();
     expect(bedDayFrom("?bed=2026-02-30")).toBeNull();
+  });
+});
+
+describe("the Android app's nudge key", () => {
+  const KEY = "k".repeat(43);
+  const APP = "android-app://build.didi.ankr/";
+  const memory = () => {
+    const items = new Map<string, string>();
+    return {
+      items,
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+      removeItem: (k: string) => void items.delete(k),
+    };
+  };
+
+  it("keeps a key the app brought, and drops it from the address", () => {
+    const storage = memory();
+    const tidy = takeNudgeKey(
+      `https://ankr.didi.build/add#nudgeKey=${KEY}`,
+      APP,
+      storage,
+    );
+    expect(tidy).toBe("/add");
+    expect(storage.getItem(NUDGE_KEY_KEY)).toBe(KEY);
+  });
+
+  it("ignores a key in a link from outside the app, but still drops it", () => {
+    const storage = memory();
+    const tidy = takeNudgeKey(
+      `https://ankr.didi.build/#nudgeKey=${KEY}`,
+      "https://example.com/",
+      storage,
+    );
+    expect(tidy).toBe("/");
+    expect(storage.getItem(NUDGE_KEY_KEY)).toBeNull();
+    expect(storage.getItem(NUDGE_KEY_STATUS)).toMatch(/ignored/);
+  });
+
+  it("leaves an address without a key alone", () => {
+    expect(
+      takeNudgeKey("https://ankr.didi.build/?bed=x", APP, memory()),
+    ).toBeUndefined();
+  });
+
+  it("registers a waiting key once, and keeps it after a failure to retry", async () => {
+    const storage = memory();
+    storage.setItem(NUDGE_KEY_KEY, KEY);
+    const sent: string[] = [];
+    await registerNudgeKey(
+      { registerNudgeKey: async () => Promise.reject(new Error("offline")) },
+      storage,
+    );
+    expect(storage.getItem(NUDGE_KEY_KEY)).toBe(KEY);
+    await registerNudgeKey(
+      { registerNudgeKey: async (k) => void sent.push(k) },
+      storage,
+    );
+    await registerNudgeKey(
+      { registerNudgeKey: async (k) => void sent.push(k) },
+      storage,
+    );
+    expect(sent).toEqual([KEY]);
+    expect(storage.getItem(NUDGE_KEY_STATUS)).toBe("connected");
   });
 });

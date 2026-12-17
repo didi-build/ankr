@@ -6,20 +6,21 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.tsx";
 import { noteAndroidLaunch } from "./android-app.ts";
-import { listenForAndroidApp } from "./nudge-channel.ts";
+import { takeNudgeKey } from "./nudge-key.ts";
 import { startPageSplash } from "./splash.ts";
 
 // First: index.html's splash hands its tide to the real loading progress (ADR 0024).
 startPageSplash(document);
-
-// Before React starts, so the Android app's port is never missed (ADR 0022).
-listenForAndroidApp(window);
 
 // Opened by the Android app (?android=<versionCode>): remember that for this tab, then drop the
 // parameter from the address before the router reads it.
 try {
   const tidy = noteAndroidLaunch(location.href, document.referrer, sessionStorage);
   if (tidy) history.replaceState(history.state, "", tidy);
+  // The app's nudge key (#nudgeKey=, ADR 0025): kept for Today to register, never left in the
+  // address.
+  const withoutKey = takeNudgeKey(location.href, document.referrer, sessionStorage);
+  if (withoutKey) history.replaceState(history.state, "", withoutKey);
 } catch {
   // Storage blocked: the app still works, Settings just shows no Android row.
 }

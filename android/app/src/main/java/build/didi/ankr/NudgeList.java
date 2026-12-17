@@ -9,7 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The message the page posts: {type: "ankr.nudges", version: 1, nudges, tomorrowMorning}
+ * The list GET /api/nudges answers (ADR 0025): {type: "ankr.nudges", version: 1, nudges, tomorrowMorning}
  * (ADR 0022, NudgeMessage in src/app/view/nudges.ts).
  */
 final class NudgeList {
@@ -34,8 +34,9 @@ final class NudgeList {
     }
 
     /**
-     * What makes two lists the same: their nudges' ids and times. The page sends a list again on
-     * every load; the same list changes nothing, so nothing rings twice and a snooze survives.
+     * What makes two lists the same: their nudges' ids and times. The server sends the same list
+     * on every fetch until the plan changes; the same list changes nothing, so nothing rings twice
+     * and a snooze survives.
      */
     String key() {
         StringBuilder key = new StringBuilder();
@@ -43,7 +44,7 @@ final class NudgeList {
         return key.toString();
     }
 
-    /** Parses a message from the page, or null if it isn't a nudge list this app reads. */
+    /** Parses a list from the server, or null if it isn't a nudge list this app reads. */
     static NudgeList parse(String message) {
         if (message == null) return null;
         try {

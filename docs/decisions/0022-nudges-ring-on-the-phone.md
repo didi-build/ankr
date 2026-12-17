@@ -1,6 +1,6 @@
 # 0022. Nudges ring on the phone, from a list the web app hands the Android app
 
-- **Status:** proposed
+- **Status:** proposed; decision 2 (the postMessage hand-over) superseded by [0025](./0025-nudge-list-from-the-server.md)
 - **Date:** 2026-12-15
 - **Related:** [0011](./0011-day-rules-in-shared-core.md) (day and window rules), [0010](./0010-offline-first-with-phone-made-ids.md) (offline first), the Android shell (PR #19, its own ADR)
 

@@ -6,12 +6,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { TodayScreen } from "../../../screens/today/TodayScreen.js";
 import { dayFor } from "../../core/day-rules.ts";
 import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
-import { nudgeChannel } from "../nudge-channel.ts";
 import { dayQuery } from "../queries.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
+import { registerNudgeKey } from "../nudge-key.ts";
 import { bedDayFrom } from "../view/bed-link.ts";
 import { dayLabel } from "../view/format.ts";
-import { nudgeMessage } from "../view/nudges.ts";
 import { buildToday } from "../view/today.ts";
 import { tabPath } from "./tabs.ts";
 import { useSplashReady } from "../splash.ts";
@@ -31,12 +30,15 @@ export function TodayPage() {
   const [closing, setClosing] = useState(false);
   useOverlay(openId !== null && !closing);
 
-  // Every fresh answer for the day (app opened, back from a log, day closed) refreshes the nudges
-  // the Android app rings (ADR 0022).
-  const data = loaded.state === "ready" ? loaded.data : null;
+  // The Android app's nudge key, if it brought one: register it now that someone is signed in
+  // (ADR 0025).
   useEffect(() => {
-    if (data) nudgeChannel.send(nudgeMessage(data, tz, cutoffMinutes, Date.now()));
-  }, [data, tz, cutoffMinutes]);
+    try {
+      void registerNudgeKey(api, sessionStorage);
+    } catch {
+      // Storage blocked: the app keeps sending its key until a fetch with it works.
+    }
+  }, [api]);
 
   // A nudge's Going to bed opens /?bed=<day>: close that day, then drop the link so a reload
   // doesn't close it again.
