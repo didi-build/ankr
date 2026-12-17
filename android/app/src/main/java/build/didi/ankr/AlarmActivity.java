@@ -79,7 +79,13 @@ public class AlarmActivity extends Activity {
             return;
         }
         showOverLockScreen();
-        setContentView(layout());
+        try {
+            setContentView(layout());
+        } catch (RuntimeException e) {
+            // Never lose a nudge to a drawing bug: log it (Test nudge shows it) and show a plain one.
+            CrashLog.save(this, e);
+            setContentView(plainLayout());
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Android 13+ (predictive back) no longer calls onBackPressed.
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -269,6 +275,26 @@ public class AlarmActivity extends Activity {
             column.addView(body, matchWidth(dp(16)));
         }
         return column;
+    }
+
+    /** The fallback screen: the title, Log food and Not now. */
+    private View plainLayout() {
+        LinearLayout plain = new LinearLayout(this);
+        plain.setOrientation(LinearLayout.VERTICAL);
+        plain.setGravity(Gravity.CENTER_VERTICAL);
+        plain.setBackgroundColor(PAGE);
+        plain.setPadding(dp(28), dp(28), dp(28), dp(28));
+        plain.addView(text(nudge.title, 34, 800, INK));
+        Button log = button("Log food", true, this::logFood);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        lp.topMargin = dp(24);
+        plain.addView(log, lp);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        lp2.topMargin = dp(12);
+        plain.addView(button("Not now", false, this::notNow), lp2);
+        return plain;
     }
 
     /** The hint under the anchor: two down chevrons and "Drop anchor / to log food". */
