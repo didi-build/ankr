@@ -63,10 +63,6 @@ final class PageLink {
     /** Chrome's answer to the use_as_origin check: null while it is checking. */
     private Boolean validated;
     private boolean channelOpen;
-    /** Whether anything came back from the page on the current channel. */
-    private boolean heard;
-    /** How many times the channel was asked for again on this page (at most once). */
-    private int reasked;
     private Activity waitingActivity;
     private Uri waitingUri;
 
@@ -189,37 +185,12 @@ final class PageLink {
             if (navigationEvent != NAVIGATION_FINISHED) return;
             synchronized (PageLink.this) {
                 status("page loaded");
-                heard = false;
-                reasked = 0;
-                // A second try once the page has loaded, in case the first one came too early.
-                if (!channelOpen) {
-                    askForChannel("after the page loaded");
-                } else {
-                    // The channel opened before Ankr's script was listening (Didi's v7 log: "open"
-                    // came before "page loaded", and no list followed), so the first hello was
-                    // lost. Say hello again to each loaded page, once now and once its script has
-                    // had time to start; the page answers each with its last list, which changes
-                    // nothing when it is the same.
-                    hello("after the page loaded");
-                    main.postDelayed(() -> {
-                        synchronized (PageLink.this) {
-                            hello("2 s after the page loaded");
-                        }
-                    }, 2000);
-                    // Chrome may hand the page its port only with the channel's first message, which
-                    // came before the page listened (Didi's v8 log: hellos sent, nothing back). If
-                    // the page hasn't answered 4 s after loading, open a new channel: its first
-                    // message reaches the loaded page.
-                    main.postDelayed(() -> {
-                        synchronized (PageLink.this) {
-                            if (!heard && reasked == 0 && session != null) {
-                                reasked++;
-                                channelOpen = false;
-                                askForChannel("again (no answer 4 s after the page loaded)");
-                            }
-                        }
-                    }, 4000);
-                }
+                // Chrome ties a channel to the page it was opened on and closes it when a new page
+                // loads (Didi's v9 log: "hello failed (-3)", a messaging error, right after the
+                // load). So open a new channel for every loaded page; its hello carries the port
+                // to that page, whose script is listening by now.
+                channelOpen = false;
+                askForChannel("after the page loaded");
             }
         }
 
@@ -234,9 +205,6 @@ final class PageLink {
 
         @Override
         public void onPostMessage(String message, Bundle extras) {
-            synchronized (PageLink.this) {
-                heard = true;
-            }
             String refused = refusedOrigin(message);
             if (refused != null) {
                 status("the page refused a port from '" + refused + "'");
