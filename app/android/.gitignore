@@ -13,6 +13,8 @@ key.properties
 **/*.keystore
 **/*.jks
 
-# The repo's root .gitignore ignores every build/ folder, which would also hide the Kotlin package
-# folder (the package is build.didi.ankr) and leave the APK without MainActivity. Keep it.
+# The repo's root .gitignore ignores every build/ folder, which would also hide the Kotlin and Java package
+# folders (the package is build.didi.ankr) and leave the APK without MainActivity or the alarm
+# code. Keep them.
 !/app/src/main/kotlin/build/
+!/app/src/main/java/build/
