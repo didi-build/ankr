@@ -3,3 +3,5 @@ dist/
 coverage/
 test-results/
 package-lock.json
+app/build/
+app/.dart_tool/

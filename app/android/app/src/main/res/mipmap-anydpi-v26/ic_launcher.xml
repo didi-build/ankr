@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ankr's adaptive launcher icon: a full-bleed Sea glass background and the anchor in the safe
+     zone, so Android's mask (circle, squircle, rounded square) never shows white corners
+     (Didi, 2026-12-18). Monochrome: the anchor alone, for themed icons. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
