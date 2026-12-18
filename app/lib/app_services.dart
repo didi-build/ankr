@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
 import 'add/camera.dart';
+import 'alarms/alarm_planner.dart';
 import 'add/photo_picker.dart';
 import 'add/photo_prep.dart';
 import 'auth/auth_client.dart';
@@ -44,6 +45,7 @@ class AppServices {
     this.prepare = preparePhoto,
     this.saveDownload = phoneSaveDownload,
     this.openUrl = phoneOpenUrl,
+    NudgeSink nudgeSink = phoneNudgeSink,
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -70,6 +72,15 @@ class AppServices {
       onSent: cache.invalidateAll,
     );
     signIn.addListener(_signInChanged);
+    alarms = AlarmPlanner(
+      cache: cache,
+      api: api,
+      outbox: outbox,
+      zone: this.zone,
+      signIn: signIn,
+      clock: clock,
+      sink: nudgeSink,
+    );
   }
 
   SignInStep? _lastStep;
@@ -115,6 +126,9 @@ class AppServices {
   late final Outbox outbox;
   late final PhotoStore photos;
 
+  /// Keeps the phone's nudge alarms in step with the day, the logs and My rhythm.
+  late final AlarmPlanner alarms;
+
   /// Add's live camera, made each time the viewfinder opens (a fake in tests).
   final AddCamera Function() newCamera;
 
@@ -135,6 +149,7 @@ class AppServices {
     await cache.restore();
     await outbox.restore();
     await signIn.start();
+    alarms.start();
   }
 
   /// The app came back to the screen: send what waits, and refresh what screens show.

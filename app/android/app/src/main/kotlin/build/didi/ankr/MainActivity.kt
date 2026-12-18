@@ -1,17 +1,32 @@
 package build.didi.ankr
 
+import android.content.Intent
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var credentials: CredentialsChannel? = null
     private var device: DeviceChannel? = null
+    private var alarms: AlarmsChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        nudgeSeen(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        nudgeSeen(intent)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         credentials = CredentialsChannel(this, messenger)
         device = DeviceChannel(applicationContext, messenger)
+        alarms = AlarmsChannel(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -19,6 +34,19 @@ class MainActivity : FlutterActivity() {
         credentials = null
         device?.close()
         device = null
+        alarms?.close()
+        alarms = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /**
+     * Opening Ankr (from its icon or a nudge) means the nudge was seen: stop it ringing. A pinned
+     * nudge stays until a log or snooze; Log food from a nudge clears it. Its alarms stay.
+     */
+    private fun nudgeSeen(intent: Intent?) {
+        val target = intent?.data
+        val logging = intent?.getBooleanExtra(AppLinks.EXTRA_FROM_NUDGE, false) == true &&
+            target != null && AppLinks.isPage(target) && target.path == "/add"
+        NudgeAlarms.seen(this, logging)
     }
 }
