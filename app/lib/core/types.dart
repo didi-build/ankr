@@ -67,3 +67,6 @@ abstract interface class TimedEntry {
   /// IANA time zone the entry was logged in.
   String get tz;
 }
+
+/// 5 AM, the default cutoff (`day_cutoff_minutes` = 300).
+const defaultDayCutoffMinutes = 300;

@@ -3,6 +3,7 @@
 // a 401 from any request, forgets the token and every kept answer; the outbox keeps its logs and
 // sends them after the next sign-in, so nothing saved is lost.
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
@@ -10,10 +11,13 @@ import 'auth/auth_client.dart';
 import 'auth/credentials.dart';
 import 'auth/sign_in.dart';
 import 'auth/token_store.dart';
+import 'core/local_time.dart';
+import 'core/types.dart';
 import 'data/api.dart';
 import 'data/data_cache.dart';
 import 'data/database.dart';
 import 'data/outbox.dart';
+import 'device.dart';
 
 class AppServices {
   AppServices({
@@ -23,12 +27,17 @@ class AppServices {
     required TokenStore tokens,
     AnswerStore? answers,
     OutboxStore? outboxStore,
-  }) : signIn = SignInFlow(
+    String zone = 'UTC',
+    this.zoneSource,
+    this.clock = const SystemClock(),
+  }) : zone = ValueNotifier(zone),
+       signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
          credentials: credentials,
          tokens: tokens,
        ),
-       cache = DataCache(store: answers) {
+       cache = DataCache(store: answers, clock: clock) {
+    initTimeZones();
     api = AnkrApi(
       client: client,
       baseUrl: baseUrl,
@@ -41,6 +50,7 @@ class AppServices {
     outbox = Outbox(
       store: outboxStore ?? MemoryOutboxStore(),
       transport: api,
+      clock: clock,
       onSent: cache.invalidateAll,
     );
     signIn.addListener(_signInChanged);
@@ -59,8 +69,11 @@ class AppServices {
 
   /// The phone's real parts: Android's account sheet, encrypted storage and SQLite.
   static Future<AppServices> open(Uri baseUrl) async {
+    initTimeZones();
     final Database db = await openAnkrDatabase();
     return AppServices(
+      zone: await _readZone(phoneTimeZone) ?? 'UTC',
+      zoneSource: phoneTimeZone,
       client: http.Client(),
       baseUrl: baseUrl,
       credentials: const PlatformCredentials(),
@@ -72,6 +85,13 @@ class AppServices {
 
   final SignInFlow signIn;
   final DataCache cache;
+
+  /// The phone's time zone (IANA), which Today and Days read times in.
+  final ValueNotifier<String> zone;
+
+  /// Reads the phone's zone again (null in tests: the zone stays as given).
+  final ZoneSource? zoneSource;
+  final Clock clock;
   late final AnkrApi api;
   late final Outbox outbox;
 
@@ -84,9 +104,26 @@ class AppServices {
 
   /// The app came back to the screen: send what waits, and refresh what screens show.
   void resumed() {
+    _refreshZone().ignore();
     if (signIn.step != SignInStep.signedIn) return;
     outbox.flush().ignore();
     cache.invalidateAll();
+  }
+
+  /// A trip across zones shows up on the next return to the app.
+  Future<void> _refreshZone() async {
+    final read = zoneSource;
+    if (read == null) return;
+    final now = await _readZone(read);
+    if (now != null) zone.value = now;
+  }
+
+  static Future<String?> _readZone(ZoneSource read) async {
+    try {
+      return await read();
+    } on Object {
+      return null;
+    }
   }
 
   /// Sign out: the server session, the token and every kept answer.

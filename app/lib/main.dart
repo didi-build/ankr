@@ -1,14 +1,17 @@
 // Ankr for Android, in Flutter (ADR 0029). The splash shows until sign-in has decided where the
-// app opens: on sign-in until a session token is stored, then on the frame. The screens arrive in
-// the following PRs.
+// app opens: on sign-in until a session token is stored, then on the frame. Today is ported; the
+// other pages are placeholders until their PRs land.
 
 import 'package:material_ui/material_ui.dart';
 
+import 'app_scope.dart';
 import 'app_services.dart';
 import 'auth/sign_in.dart';
 import 'screens/placeholder_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'screens/today/today_page.dart';
 import 'shell/app_shell.dart';
+import 'shell/routes.dart';
 import 'splash/splash.dart';
 import 'theme/rhythm.dart';
 
@@ -22,14 +25,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final services = await AppServices.open(Uri.parse(baseUrl));
   AppLifecycleListener(onResume: services.resumed);
-  runApp(AnkrApp(signIn: services.signIn));
+  runApp(AnkrApp(services: services));
   await services.start();
 }
 
 class AnkrApp extends StatefulWidget {
-  const AnkrApp({super.key, required this.signIn, this.splash = true});
+  const AnkrApp({super.key, required this.services, this.splash = true});
 
-  final SignInFlow signIn;
+  final AppServices services;
 
   /// Draw the splash over the first screen (off in widget tests).
   final bool splash;
@@ -44,7 +47,7 @@ class _AnkrAppState extends State<AnkrApp> {
   /// The first screen is ready once sign-in has decided which one it is.
   late final _ready = ValueNotifier(false);
 
-  SignInFlow get signIn => widget.signIn;
+  SignInFlow get signIn => widget.services.signIn;
 
   @override
   void initState() {
@@ -66,49 +69,55 @@ class _AnkrAppState extends State<AnkrApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Ankr',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        fontFamily: RhythmType.family,
-        scaffoldBackgroundColor: RhythmColors.ground,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: RhythmColors.accent,
-          primary: RhythmColors.accentText,
-          surface: RhythmColors.surface,
-          onSurface: RhythmColors.ink,
+    return AppScope(
+      services: widget.services,
+      child: MaterialApp(
+        title: 'Ankr',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          fontFamily: RhythmType.family,
+          scaffoldBackgroundColor: RhythmColors.ground,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: RhythmColors.accent,
+            primary: RhythmColors.accentText,
+            surface: RhythmColors.surface,
+            onSurface: RhythmColors.ink,
+          ),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
         ),
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-      ),
-      builder: (context, child) => Stack(
-        children: [
-          ?child,
-          if (_splash)
-            Positioned.fill(
-              child: Splash(
-                ready: _ready,
-                onDone: () => setState(() => _splash = false),
+        builder: (context, child) => Stack(
+          children: [
+            ?child,
+            if (_splash)
+              Positioned.fill(
+                child: Splash(
+                  ready: _ready,
+                  onDone: () => setState(() => _splash = false),
+                ),
               ),
-            ),
-        ],
-      ),
-      home: ListenableBuilder(
-        listenable: signIn,
-        builder: (context, _) => signIn.step == SignInStep.signedIn
-            ? AppShell(
-                pageBuilder: (context, page) => PlaceholderScreen(page: page),
-              )
-            : SignInScreen(
-                step: signIn.step,
-                notice: signIn.notice,
-                busy: signIn.busy,
-                onGoogle: signIn.google,
-                onSavePasskey: signIn.savePasskey,
-                onNotNow: signIn.notNow,
-                onContinue: signIn.retryPasskey,
-                onUseGoogle: signIn.useGoogle,
-              ),
+          ],
+        ),
+        home: ListenableBuilder(
+          listenable: signIn,
+          builder: (context, _) => signIn.step == SignInStep.signedIn
+              ? AppShell(
+                  pageBuilder: (context, page) => switch (page) {
+                    AppPage.today => const TodayPage(),
+                    _ => PlaceholderScreen(page: page),
+                  },
+                )
+              : SignInScreen(
+                  step: signIn.step,
+                  notice: signIn.notice,
+                  busy: signIn.busy,
+                  onGoogle: signIn.google,
+                  onSavePasskey: signIn.savePasskey,
+                  onNotNow: signIn.notNow,
+                  onContinue: signIn.retryPasskey,
+                  onUseGoogle: signIn.useGoogle,
+                ),
+        ),
       ),
     );
   }

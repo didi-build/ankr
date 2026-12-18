@@ -8,7 +8,8 @@ import '../theme/rhythm.dart';
 
 enum RhythmButtonVariant { ink, outline, accent, quiet }
 
-enum RhythmButtonSize { md, lg, xl }
+/// sm is the timeline's "Log food" (`.r-tl-log`: 40 px, 14 px type).
+enum RhythmButtonSize { sm, md, lg, xl }
 
 class RhythmButton extends StatefulWidget {
   const RhythmButton({
@@ -46,6 +47,7 @@ class _RhythmButtonState extends State<RhythmButton> {
     (RhythmButtonSize.xl, _) => 56,
     (RhythmButtonSize.lg, _) => 50,
     (RhythmButtonSize.md, _) => 46,
+    (RhythmButtonSize.sm, _) => 40,
   };
 
   double get _fontSize => switch ((widget.size, widget.variant)) {
@@ -53,6 +55,7 @@ class _RhythmButtonState extends State<RhythmButton> {
     (RhythmButtonSize.xl, _) => 17,
     (RhythmButtonSize.lg, _) => 16,
     (RhythmButtonSize.md, _) => 15,
+    (RhythmButtonSize.sm, _) => 14,
   };
 
   @override
@@ -103,7 +106,9 @@ class _RhythmButtonState extends State<RhythmButton> {
             child: Container(
               height: _height,
               width: widget.full ? double.infinity : null,
-              padding: const EdgeInsets.symmetric(horizontal: 22),
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.size == RhythmButtonSize.sm ? 16 : 22,
+              ),
               decoration: BoxDecoration(
                 color: background,
                 border: border,

@@ -177,8 +177,12 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   // --- Drawing ----------------------------------------------------------------------------------
 
+  /// One page in the stack. The widgets around a page are the same in every role (only their
+  /// values change), and the whole wrapper is keyed by page (in `build`), so a page changing roles or places
+  /// never moves its subtree under new parents: that keeps its state and its semantics intact.
   Widget _page(AppPage page, _Role role) {
     final away = role != _Role.current;
+    final parked = role == _Role.parked;
     Widget child = ShellScope(
       page: page,
       go: go,
@@ -186,116 +190,112 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
       child: Builder(builder: (context) => widget.pageBuilder(context, page)),
     );
     child = KeyedSubtree(key: _keys[page], child: child);
-    if (role == _Role.parked) {
-      return Visibility(visible: false, maintainState: true, child: child);
-    }
     child = ExcludeSemantics(
       excluding: away,
       child: IgnorePointer(ignoring: away, child: child),
     );
-    return switch (role) {
-      _Role.current when _peek != null || _dx != 0 => _swiped(
-        child,
-        _dx,
-        1 - _progress * 0.4,
-      ),
-      _Role.peek => _swiped(
-        child,
-        _dx + (_dx < 0 ? 1 : -1) * _width,
-        0.6 + _progress * 0.4,
-      ),
-      _Role.current ||
-      _Role.leaving => _changing(child, entering: role == _Role.current),
-      _Role.parked => child,
-    };
-  }
-
-  double get _progress => (_dx.abs() / _width).clamp(0, 1);
-
-  Widget _swiped(Widget child, double x, double opacity) => Opacity(
-    opacity: opacity,
-    child: Transform.translate(offset: Offset(x, 0), child: child),
-  );
-
-  /// A page entering or leaving during a page change, as app.css's `in-*` and `out-*`.
-  Widget _changing(Widget child, {required bool entering}) {
-    final transition = _transition;
-    if (_leaving == null || transition == null) return child;
-    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return AnimatedBuilder(
+    child = AnimatedBuilder(
       animation: _change,
       child: child,
       builder: (context, child) {
-        final ms = _change.value * _change.duration!.inMilliseconds;
-        double phase(int duration, Curve curve) =>
-            curve.transform((ms / duration).clamp(0, 1));
-        if (reduced) {
-          final t = phase(160, Curves.linear);
-          return Opacity(opacity: entering ? t : 1 - t, child: child);
-        }
-        final w = _width;
-        final (double x, double opacity, bool shadow) = switch ((
-          transition,
-          entering,
-        )) {
-          (PageTransition.tabRight, true) => _fadeSlide(
-            phase(300, RhythmCurves.easeOut),
-            28,
-            true,
+        final (x, opacity, shadow) = parked
+            ? (0.0, 1.0, false)
+            : _placement(role);
+        return Transform.translate(
+          offset: Offset(x, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(boxShadow: shadow ? _edgeShadow : null),
+            child: Opacity(opacity: opacity, child: child),
           ),
-          (PageTransition.tabLeft, true) => _fadeSlide(
-            phase(300, RhythmCurves.easeOut),
-            -28,
-            true,
-          ),
-          (PageTransition.tabRight, false) => _fadeSlide(
-            phase(200, RhythmCurves.easeOut),
-            -20,
-            false,
-          ),
-          (PageTransition.tabLeft, false) => _fadeSlide(
-            phase(200, RhythmCurves.easeOut),
-            20,
-            false,
-          ),
-          (PageTransition.push, true) => (
-            (1 - phase(360, RhythmCurves.easeSheet)) * w,
-            1.0,
-            true,
-          ),
-          (PageTransition.push, false) => _under(
-            phase(360, RhythmCurves.easeSheet),
-            w,
-          ),
-          (PageTransition.pop, true) => _under(
-            1 - phase(300, RhythmCurves.easeSheet),
-            w,
-          ),
-          (PageTransition.pop, false) => (
-            phase(300, RhythmCurves.easeSheet) * w,
-            1.0,
-            true,
-          ),
-        };
-        Widget page = Opacity(opacity: opacity, child: child);
-        if (shadow) {
-          page = DecoratedBox(
-            decoration: const BoxDecoration(
-              boxShadow: [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  offset: Offset(-12, 0),
-                  blurRadius: 32,
-                  spreadRadius: -16,
-                ),
-              ],
-            ),
-            child: page,
-          );
-        }
-        return Transform.translate(offset: Offset(x, 0), child: page);
+        );
       },
     );
+    return Visibility(visible: !parked, maintainState: true, child: child);
+  }
+
+  /// The shadow on the left edge of a page sliding over another.
+  static const _edgeShadow = [
+    BoxShadow(
+      color: Color(0x40000000),
+      offset: Offset(-12, 0),
+      blurRadius: 32,
+      spreadRadius: -16,
+    ),
+  ];
+
+  double get _progress => (_dx.abs() / _width).clamp(0, 1);
+
+  /// Where a page in [role] sits now: its x offset, opacity and whether it casts the edge shadow.
+  (double, double, bool) _placement(_Role role) {
+    return switch (role) {
+      _Role.current when _peek != null || _dx != 0 => (
+        _dx,
+        1 - _progress * 0.4,
+        false,
+      ),
+      _Role.peek => (
+        _dx + (_dx < 0 ? 1 : -1) * _width,
+        0.6 + _progress * 0.4,
+        false,
+      ),
+      _Role.current ||
+      _Role.leaving => _changing(entering: role == _Role.current),
+      _Role.parked => (0.0, 1.0, false),
+    };
+  }
+
+  /// A page entering or leaving during a page change, as app.css's `in-*` and `out-*`.
+  (double, double, bool) _changing({required bool entering}) {
+    final transition = _transition;
+    if (_leaving == null || transition == null) return (0, 1, false);
+    final ms = _change.value * _change.duration!.inMilliseconds;
+    double phase(int duration, Curve curve) =>
+        curve.transform((ms / duration).clamp(0, 1));
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      final t = phase(160, Curves.linear);
+      return (0, entering ? t : 1 - t, false);
+    }
+    final w = _width;
+    return switch ((transition, entering)) {
+      (PageTransition.tabRight, true) => _fadeSlide(
+        phase(300, RhythmCurves.easeOut),
+        28,
+        true,
+      ),
+      (PageTransition.tabLeft, true) => _fadeSlide(
+        phase(300, RhythmCurves.easeOut),
+        -28,
+        true,
+      ),
+      (PageTransition.tabRight, false) => _fadeSlide(
+        phase(200, RhythmCurves.easeOut),
+        -20,
+        false,
+      ),
+      (PageTransition.tabLeft, false) => _fadeSlide(
+        phase(200, RhythmCurves.easeOut),
+        20,
+        false,
+      ),
+      (PageTransition.push, true) => (
+        (1 - phase(360, RhythmCurves.easeSheet)) * w,
+        1.0,
+        true,
+      ),
+      (PageTransition.push, false) => _under(
+        phase(360, RhythmCurves.easeSheet),
+        w,
+      ),
+      (PageTransition.pop, true) => _under(
+        1 - phase(300, RhythmCurves.easeSheet),
+        w,
+      ),
+      (PageTransition.pop, false) => (
+        phase(300, RhythmCurves.easeSheet) * w,
+        1.0,
+        true,
+      ),
+    };
   }
 
   /// A tab arriving (fading in from [shift] px) or leaving (fading out toward [shift] px).
@@ -350,18 +350,18 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
               fit: StackFit.expand,
               children: [
                 for (final MapEntry(key: page, value: role) in order)
-                  role == _Role.current && swipeable
-                      ? GestureDetector(
-                          key: ValueKey('swipe-${page.name}'),
-                          onHorizontalDragUpdate: _snap.isAnimating
-                              ? null
-                              : _dragUpdate,
-                          onHorizontalDragEnd: _snap.isAnimating
-                              ? null
-                              : _dragEnd,
-                          child: _page(page, role),
-                        )
-                      : _page(page, role),
+                  GestureDetector(
+                    key: ValueKey(page),
+                    onHorizontalDragUpdate:
+                        role == _Role.current && swipeable && !_snap.isAnimating
+                        ? _dragUpdate
+                        : null,
+                    onHorizontalDragEnd:
+                        role == _Role.current && swipeable && !_snap.isAnimating
+                        ? _dragEnd
+                        : null,
+                    child: _page(page, role),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,

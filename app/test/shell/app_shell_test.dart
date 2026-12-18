@@ -25,18 +25,22 @@ class _PageState extends State<_Page> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => taps++),
-      child: Column(
-        children: [
-          Text('${widget.page.name} $taps'),
-          GestureDetector(
-            onTap: () => shell.go(AppPage.settings),
-            child: Text('open settings ${widget.page.name}'),
-          ),
-          GestureDetector(
-            onTap: () => shell.setOverlay(true),
-            child: Text('overlay ${widget.page.name}'),
-          ),
-        ],
+      // A scroll view, like the real pages: it has its own semantics, which broke when a page's
+      // subtree moved under new parents as it changed roles.
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            Text('${widget.page.name} $taps'),
+            GestureDetector(
+              onTap: () => shell.go(AppPage.settings),
+              child: Text('open settings ${widget.page.name}'),
+            ),
+            GestureDetector(
+              onTap: () => shell.setOverlay(true),
+              child: Text('overlay ${widget.page.name}'),
+            ),
+          ],
+        ),
       ),
     );
   }

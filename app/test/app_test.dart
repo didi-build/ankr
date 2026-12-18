@@ -1,7 +1,7 @@
-// Widget seam: the app opens on sign-in, then on the frame once signed in, in the Rhythm look.
+// Widget seam: the app opens on sign-in, then on Today once signed in, in the Rhythm look.
 
 import 'package:ankr/auth/credentials.dart';
-import 'package:ankr/auth/sign_in.dart';
+import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/theme/rhythm.dart';
@@ -16,15 +16,16 @@ void main() {
   ) async {
     final server = FakeServer();
     final sheet = FakeCredentials()..passkey = CredentialProblem.none;
-    final flow = SignInFlow(
-      client: server.auth,
+    final services = AppServices(
+      client: server.client,
+      baseUrl: Uri.parse('https://ankr.test'),
       credentials: sheet,
       tokens: MemoryTokenStore(),
     );
     server.routes['/api/auth/app/google'] = {'token': 't', 'hasPasskey': true};
 
-    await tester.pumpWidget(AnkrApp(signIn: flow, splash: false));
-    await tester.runAsync(flow.start);
+    await tester.pumpWidget(AnkrApp(services: services, splash: false));
+    await tester.runAsync(services.start);
     await tester.pumpAndSettle();
     expect(find.text('Continue with Google'), findsOneWidget);
 
@@ -32,8 +33,9 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
 
-    expect(find.text('TODAY'), findsOneWidget);
-    final theme = Theme.of(tester.element(find.text('TODAY')));
+    // No day from the (fake) server: Today says it can't reach Ankr, in the Rhythm look.
+    expect(find.text('Can’t reach Ankr'), findsOneWidget);
+    final theme = Theme.of(tester.element(find.text('Can’t reach Ankr')));
     expect(theme.scaffoldBackgroundColor, RhythmColors.ground);
     expect(theme.textTheme.bodyMedium?.fontFamily, RhythmType.family);
   });
