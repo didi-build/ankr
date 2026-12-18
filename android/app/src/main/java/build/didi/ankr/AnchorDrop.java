@@ -55,6 +55,10 @@ final class AnchorDrop {
     private static final long DRIFT_MS = 9_000;
     private static final long BOB_MS = 1_400;
     private static final long RIPPLE_MS = 2_400;
+    /** How far the rope hangs in from the right edge, dp: room for the ripples and the label. */
+    private static final float ROPE_INSET_DP = 62;
+    /** How much the ripples grow past the knob (1.1 = to 2.1x its radius), kept on screen. */
+    private static final float RIPPLE_GROWTH = 1.1f;
     private static final long FLOOD_MS = 700;
     private static final long REDUCED_FLOOD_MS = 180;
     /** When the first bubble starts after the drop; the rest follow BUBBLE_GAP_MS apart. */
@@ -252,7 +256,7 @@ final class AnchorDrop {
         }
 
         float ropeX() {
-            return getWidth() - dp(50);
+            return getWidth() - dp(ROPE_INSET_DP);
         }
 
         /** The knob's top, px, at rest plus the pull. */
@@ -375,15 +379,16 @@ final class AnchorDrop {
             float cy = knobTop + knob / 2;
             float fade = Math.max(0, 1 - pull / dp(45));
 
-            // The rope, from the top of the screen to the knob.
-            canvas.drawLine(ropeX, 0, ropeX, cy, rope);
-
             // The water rises with the pull (twice as fast), then floods the screen.
             float top = restWaterTop() - pull * 2;
             top = top - flood * (top + dp(20));
             float shift = reduceMotion ? 0 : ((now - start) % DRIFT_MS) / (float) DRIFT_MS;
             wave(wave, 0, w, top + dp(10), h, dp(5), w / 2f, shift * 2);
             canvas.drawPath(wave, water);
+
+            // The rope, from the top of the screen to the knob, over the water so it reaches the
+            // anchor.
+            canvas.drawLine(ropeX, 0, ropeX, cy, rope);
 
             // Two soft rings pulse out behind the knob, staggered.
             if (!reduceMotion && fade > 0 && flood == 0) {
@@ -392,7 +397,7 @@ final class AnchorDrop {
                     float u = t / (float) RIPPLE_MS;
                     float eased = 1 - (1 - u) * (1 - u) * (1 - u);
                     ripple.setAlpha(Math.round(255 * 0.5f * 0.9f * (1 - eased) * fade));
-                    canvas.drawCircle(cx, cy, knob / 2 * (1 + 1.6f * eased), ripple);
+                    canvas.drawCircle(cx, cy, knob / 2 * (1 + RIPPLE_GROWTH * eased), ripple);
                 }
             }
 
@@ -427,8 +432,12 @@ final class AnchorDrop {
             // stand outward).
             arc.reset();
             arc.addArc(oval, 100, 168);
-            curved.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawTextOnPath("DROP ANCHOR", arc, length(r, 168), 0, curved);
+            // Left-aligned with an explicit offset so the label ends at the arc's end. (With
+            // Align.RIGHT, Android already measures from the path's end, so an offset pushed the
+            // letters past it and they piled up into one block.)
+            curved.setTextAlign(Paint.Align.LEFT);
+            String left = "DROP ANCHOR";
+            canvas.drawTextOnPath(left, arc, length(r, 168) - curved.measureText(left), 0, curved);
             // Right: from just right of the rope down to three o'clock.
             arc.reset();
             arc.addArc(oval, 278, 82);
