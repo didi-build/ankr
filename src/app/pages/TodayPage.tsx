@@ -8,6 +8,7 @@ import { dayFor } from "../../core/day-rules.ts";
 import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
 import { dayQuery } from "../queries.ts";
 import { useLoad, useSignedOutGuard } from "../use-load.ts";
+import { useNudgeTiming } from "../use-nudge-timing.ts";
 import { bedDayFrom } from "../view/bed-link.ts";
 import { dayLabel } from "../view/format.ts";
 import { buildToday } from "../view/today.ts";
@@ -17,6 +18,7 @@ import { useSplashReady } from "../splash.ts";
 export function TodayPage() {
   const { api, tz, cutoffMinutes } = useApp();
   const clock = useMinuteClock();
+  const timing = useNudgeTiming();
   const navigate = useNavigate();
   const guard = useSignedOutGuard();
   const guardRef = useRef(guard);
@@ -62,7 +64,7 @@ export function TodayPage() {
     );
   }
 
-  const view = buildToday(loaded.data, tz, cutoffMinutes, clock);
+  const view = buildToday(loaded.data, tz, cutoffMinutes, clock, timing);
   const startIndex = view.pages.findIndex((p) => p.id === openId);
   return (
     <TodayScreen

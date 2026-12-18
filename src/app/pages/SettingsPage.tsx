@@ -111,7 +111,7 @@ function androidAppProps(row: AndroidAppRow) {
 }
 
 export function SettingsPage() {
-  const { api, cutoffMinutes } = useApp();
+  const { api, cache, cutoffMinutes } = useApp();
   const navigate = useNavigate();
   const guard = useSignedOutGuard();
   const [settings] = useLoad(settingsQuery(api));
@@ -138,6 +138,8 @@ export function SettingsPage() {
         try {
           await api.putAlerts(next);
           saved.current = next;
+          // Today, Add and Days read the timings from the shared settings answer.
+          cache.load(settingsQuery(api)).catch(() => undefined);
         } catch (error) {
           guard(error);
           setDraft(saved.current);
@@ -145,7 +147,7 @@ export function SettingsPage() {
         }
       });
     },
-    [api, guard],
+    [api, cache, guard],
   );
 
   // Back from Android's permission step: apply the tap if Android said yes.

@@ -1,6 +1,7 @@
 // What Days shows, from the days with entries in a range (Rhythm's Days: Photos and Trends).
 // Pure: names and gaps come from the Worker's answer (src/core); this only shapes them.
 
+import type { NudgeTiming } from "../../core/alerts.ts";
 import type { DayStripProps } from "../../../components/day-strip/DayStrip.js";
 import type { SheetPhoto } from "../../../components/entry-sheet/EntrySheet.js";
 import type { TrendSummaryProps } from "../../../components/trend-summary/TrendSummary.js";
@@ -100,6 +101,7 @@ export function buildSummary(
   today: DayKey,
   tz: string,
   cutoffMinutes: number,
+  timing?: Pick<NudgeTiming, "nudgeAfterMs" | "softReminderMs">,
 ): TrendSummaryProps {
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const inWeek = days.filter((d) => week.includes(d.day) && d.entries.length > 0);
@@ -118,7 +120,7 @@ export function buildSummary(
   const none = { time: "–", period: "" };
   return {
     averageGap: gaps.length ? duration(average(gaps)) : "–",
-    rhythmNote: `Your rhythm is ${NEXT_WINDOW_OPENS_AFTER_MS / HOUR_MS} to ${NEXT_WINDOW_CLOSES_AFTER_MS / HOUR_MS} h.`,
+    rhythmNote: `Your rhythm is ${(timing?.nudgeAfterMs ?? NEXT_WINDOW_OPENS_AFTER_MS) / HOUR_MS} to ${(timing?.softReminderMs ?? NEXT_WINDOW_CLOSES_AFTER_MS) / HOUR_MS} h.`,
     firstLog: firsts.length ? minuteAsClock(average(firsts)) : none,
     lastLog: lasts.length ? minuteAsClock(average(lasts)) : none,
     logsPerDay: fullDays.length

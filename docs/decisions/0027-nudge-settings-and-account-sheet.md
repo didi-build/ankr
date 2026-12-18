@@ -33,6 +33,7 @@ The Android app rings the nudges, so it must read these settings, and the page m
 
 ## Consequences
 
+- Today's countdown and window, the saved screen after a log and Days' rhythm note use the same timings (`useNudgeTiming`), from the shared settings answer; the defaults until it arrives.
 - A settings change reaches the phone's alarms at its next fetch: when Ankr opens, within 15 minutes, or just before a nudge rings.
 - Sound pickers (Soft chime, Ship's bell) show their value only; choosing a sound is later work. Stop nudges at and Snooze for show their value; the server already honours other values.
 - The data map gains `alert_settings` and `users.name`, `users.picture_url`; the privacy section says so. Export includes them; Delete account removes them.
