@@ -1,0 +1,44 @@
+// The server reads the screens share, named once so every screen uses the same cache key
+// (src/app/queries.ts on the web).
+
+import '../core/local_time.dart';
+import 'api.dart';
+import 'data_cache.dart';
+import 'models.dart';
+
+/// How far back Days looks, in days.
+const daysBack = 28;
+
+/// One day's entries (Today).
+Query<DayView> dayQuery(AnkrApi api, String day) => Query(
+  key: 'day:$day',
+  fetch: () => api.getJson('/api/days/$day'),
+  decode: (json) => DayView.fromJson(json! as Json),
+);
+
+/// The last [daysBack] days up to [today] (Days).
+Query<List<DayView>> recentDaysQuery(AnkrApi api, String today) {
+  final from = addDays(today, -(daysBack - 1));
+  return Query(
+    key: 'days:$from:$today',
+    fetch: () => api.getJson('/api/days?from=$from&to=$today'),
+    decode: (json) => [
+      for (final d in (json! as Json)['days'] as List<dynamic>)
+        DayView.fromJson(d as Json),
+    ],
+  );
+}
+
+/// The settings, with the nudge settings (My rhythm).
+Query<SettingsView> settingsQuery(AnkrApi api) => Query(
+  key: 'settings',
+  fetch: () => api.getJson('/api/settings'),
+  decode: (json) => SettingsView.fromJson(json! as Json),
+);
+
+/// Who is signed in (the person button and the Account sheet).
+Query<AccountView> accountQuery(AnkrApi api) => Query(
+  key: 'account',
+  fetch: () => api.getJson('/api/account'),
+  decode: (json) => AccountView.fromJson(json! as Json),
+);
