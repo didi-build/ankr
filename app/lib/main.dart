@@ -1,5 +1,6 @@
-// Ankr for Android, in Flutter (ADR 0029). The app opens on sign-in until a session token is
-// stored, then on the frame; the screens arrive in the following PRs.
+// Ankr for Android, in Flutter (ADR 0029). The splash shows until sign-in has decided where the
+// app opens: on sign-in until a session token is stored, then on the frame. The screens arrive in
+// the following PRs.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import 'auth/sign_in.dart';
 import 'screens/placeholder_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'shell/app_shell.dart';
+import 'splash/splash.dart';
 import 'theme/rhythm.dart';
 
 /// The server the app talks to. `--dart-define=ANKR_BASE_URL=...` points a build elsewhere.
@@ -24,10 +26,43 @@ Future<void> main() async {
   await services.start();
 }
 
-class AnkrApp extends StatelessWidget {
-  const AnkrApp({super.key, required this.signIn});
+class AnkrApp extends StatefulWidget {
+  const AnkrApp({super.key, required this.signIn, this.splash = true});
 
   final SignInFlow signIn;
+
+  /// Draw the splash over the first screen (off in widget tests).
+  final bool splash;
+
+  @override
+  State<AnkrApp> createState() => _AnkrAppState();
+}
+
+class _AnkrAppState extends State<AnkrApp> {
+  late bool _splash = widget.splash;
+
+  /// The first screen is ready once sign-in has decided which one it is.
+  late final _ready = ValueNotifier(false);
+
+  SignInFlow get signIn => widget.signIn;
+
+  @override
+  void initState() {
+    super.initState();
+    signIn.addListener(_signInChanged);
+    _signInChanged();
+  }
+
+  void _signInChanged() {
+    if (signIn.step != SignInStep.checking) _ready.value = true;
+  }
+
+  @override
+  void dispose() {
+    signIn.removeListener(_signInChanged);
+    _ready.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +80,18 @@ class AnkrApp extends StatelessWidget {
         ),
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
+      ),
+      builder: (context, child) => Stack(
+        children: [
+          ?child,
+          if (_splash)
+            Positioned.fill(
+              child: Splash(
+                ready: _ready,
+                onDone: () => setState(() => _splash = false),
+              ),
+            ),
+        ],
       ),
       home: ListenableBuilder(
         listenable: signIn,

@@ -23,7 +23,7 @@ void main() {
     );
     server.routes['/api/auth/app/google'] = {'token': 't', 'hasPasskey': true};
 
-    await tester.pumpWidget(AnkrApp(signIn: flow));
+    await tester.pumpWidget(AnkrApp(signIn: flow, splash: false));
     await tester.runAsync(flow.start);
     await tester.pumpAndSettle();
     expect(find.text('Continue with Google'), findsOneWidget);

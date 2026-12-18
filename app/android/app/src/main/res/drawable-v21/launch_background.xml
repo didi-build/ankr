@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The window shows Rhythm's ground (#F4F4F2) before Flutter's first frame, so opening the app
-     never flashes white or dark (ADR 0029). The designed splash comes with the app frame. -->
+<!-- Before Flutter's first frame the window is the splash's Sea glass (ADR 0024), so the anchor
+     splash that Flutter draws next starts on the same colour: no flash between the two. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/ground" />
+    <item android:drawable="@color/sea_glass" />
 </layer-list>
