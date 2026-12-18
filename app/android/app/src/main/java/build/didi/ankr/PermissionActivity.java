@@ -154,15 +154,21 @@ public class PermissionActivity extends Activity {
         return pages;
     }
 
-    private static String hint(String action) {
+    /**
+     * What to turn on, in the words the settings page uses: Samsung calls the full-screen switch
+     * "Full screen alerts", Pixel "Full screen notifications". Names the app as the phone shows it
+     * (Ankr next for test builds).
+     */
+    private String hint(String action) {
+        String app = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
         if (Settings.ACTION_MANAGE_OVERLAY_PERMISSION.equals(action)) {
-            return "Turn on \"Display over other apps\" for Ankr, then come back.";
+            return "Turn on \"Display over other apps\" for " + app + ", then come back.";
         }
         if (Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT.equals(action)) {
-            return "Turn on \"Full screen notifications\" for Ankr, then come back.";
+            return "Turn on full screen alerts for " + app + ", then come back.";
         }
         if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action)) {
-            return "Turn on notifications for Ankr, then come back.";
+            return "Turn on notifications for " + app + ", then come back.";
         }
         return null;
     }
