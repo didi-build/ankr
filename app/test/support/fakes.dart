@@ -35,7 +35,8 @@ class FakeCredentials implements Credentials {
       _answer('createPasskey', created);
 }
 
-/// The Worker: each route answers `routes[path]` (a JSON body, bytes, or a `(status, body)` record).
+/// The Worker: each route answers `routes['METHOD path']` or else `routes[path]` (a JSON body, bytes,
+/// or a `(status, body)` record), with `headers[path]` if any.
 class FakeServer {
   final routes = <String, Object>{
     '/api/auth/app/google/options': {
@@ -56,17 +57,23 @@ class FakeServer {
     '/api/auth/app/passkey/register/verify': {'registered': true},
     '/api/auth/sign-out': {'signedIn': false},
   };
+  final headers = <String, Map<String, String>>{};
   final requests = <http.Request>[];
   bool offline = false;
 
   late final client = MockClient((request) async {
     requests.add(request);
     if (offline) throw http.ClientException('no network');
-    final route = routes[request.url.path];
+    final route =
+        routes['${request.method} ${request.url.path}'] ??
+        routes[request.url.path];
     if (route == null) return http.Response('{"error":"not_found"}', 404);
     final (status, body) = route is (int, Object) ? route : (200, route);
-    if (body is List<int>) return http.Response.bytes(body, status);
-    return http.Response(jsonEncode(body), status);
+    final extra = headers[request.url.path] ?? const <String, String>{};
+    if (body is List<int>) {
+      return http.Response.bytes(body, status, headers: extra);
+    }
+    return http.Response(jsonEncode(body), status, headers: extra);
   });
 
   AuthClient get auth => AuthClient(client, Uri.parse('https://ankr.test'));

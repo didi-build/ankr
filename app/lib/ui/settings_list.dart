@@ -4,6 +4,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
+import '../theme/rhythm_icon.dart';
+import '../theme/rhythm_icons.g.dart';
 import 'chip.dart';
 import 'press.dart';
 
@@ -194,6 +196,55 @@ class SettingsTextRow extends StatelessWidget {
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: RhythmColors.inkMuted,
+      ),
+    ),
+  );
+}
+
+/// A row that goes somewhere or starts something, with a chevron.
+class SettingsLinkRow extends StatelessWidget {
+  const SettingsLinkRow({
+    super.key,
+    required this.label,
+    this.value,
+    this.hint,
+    this.onTap,
+  });
+
+  final String label;
+
+  /// Quiet text before the chevron.
+  final String? value;
+  final String? hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: label,
+    child: _Row(
+      label: label,
+      hint: hint,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          if (value case final value?)
+            Text(
+              value,
+              style: const TextStyle(
+                fontFamily: RhythmType.family,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: RhythmColors.inkMuted,
+              ),
+            ),
+          const RhythmIcon(
+            RhythmIcons.chevronRight,
+            size: 16,
+            color: RhythmColors.inkMuted,
+          ),
+        ],
       ),
     ),
   );

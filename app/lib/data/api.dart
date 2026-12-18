@@ -136,6 +136,17 @@ class AnkrApi implements OutboxTransport {
   Future<void> putAlerts(AlertSettings alerts) =>
       _send('PUT', '/api/alerts', json: alerts.toJson());
 
+  /// Export my data (ADR 0020): the zip and the name the server gives it.
+  Future<({String name, Uint8List bytes})> exportData() async {
+    final answer = await _send('GET', '/api/account/export');
+    final named = RegExp(r'filename="([^"]+)"')
+        .firstMatch(answer.headers['content-disposition'] ?? '');
+    return (
+      name: named?.group(1) ?? 'ankr-export.zip',
+      bytes: answer.bodyBytes,
+    );
+  }
+
   /// Delete account: every entry, photo, setting, passkey and session on the server.
   Future<void> deleteAccount() =>
       _send('DELETE', '/api/account', json: {'confirm': true});

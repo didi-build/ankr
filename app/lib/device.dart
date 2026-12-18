@@ -1,6 +1,7 @@
-// The phone's time zone, from DeviceChannel.kt. Today, Days and every new log read times in it
-// (the web app does the same with the browser's zone). It is read again whenever the app comes
-// back, so a trip across zones shows up without a restart.
+// Small things asked of the phone through DeviceChannel.kt. The phone's time zone: Today, Days and
+// every new log read times in it (the web app does the same with the browser's zone); it is read
+// again whenever the app comes back, so a trip across zones shows up without a restart. Saving a
+// file to Downloads (Export my data) and opening a page in the browser (Privacy).
 
 import 'package:flutter/services.dart';
 
@@ -16,3 +17,29 @@ Future<String> phoneTimeZone() async {
   final zone = await _channel.invokeMethod<String>('timeZone');
   return zone != null && isValidTimeZone(zone) ? zone : 'UTC';
 }
+
+/// Saves [bytes] as [name] in the phone's Downloads. Answers where it went ("Downloads").
+typedef SaveDownload = Future<String> Function(
+  String name,
+  String mime,
+  Uint8List bytes,
+);
+
+Future<String> phoneSaveDownload(
+  String name,
+  String mime,
+  Uint8List bytes,
+) async =>
+    await _channel.invokeMethod<String>('saveDownload', {
+      'name': name,
+      'mime': mime,
+      'bytes': bytes,
+    }) ??
+    'Downloads';
+
+/// Opens [url] in the phone's browser; false if nothing could open it.
+typedef OpenUrl = Future<bool> Function(Uri url);
+
+Future<bool> phoneOpenUrl(Uri url) async =>
+    await _channel.invokeMethod<bool>('openUrl', {'url': url.toString()}) ??
+    false;

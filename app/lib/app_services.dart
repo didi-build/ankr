@@ -2,7 +2,8 @@
 // the data cache with its copy on the phone, the photos kept on the phone, and the outbox of logs
 // not yet sent. Signing out, or a 401 from any request, forgets the token, every kept answer and
 // every kept photo; the outbox keeps its logs and
-// sends them after the next sign-in, so nothing saved is lost.
+// sends them after the next sign-in, so nothing saved is lost. Deleting the account forgets the
+// outbox too.
 
 import 'dart:io';
 
@@ -41,6 +42,8 @@ class AppServices {
     this.newCamera = DeviceCamera.new,
     this.picker = const DevicePhotoPicker(),
     this.prepare = preparePhoto,
+    this.saveDownload = phoneSaveDownload,
+    this.openUrl = phoneOpenUrl,
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -121,6 +124,12 @@ class AppServices {
   /// Gets a photo ready to queue (resized, upright, no metadata), off the main isolate.
   final Future<PreparedPhoto> Function(Uint8List raw) prepare;
 
+  /// Export my data's zip into the phone's Downloads.
+  final SaveDownload saveDownload;
+
+  /// The Privacy page, in the phone's browser.
+  final OpenUrl openUrl;
+
   /// Reads what the phone kept, then decides sign-in (which sends the outbox). Call once at open.
   Future<void> start() async {
     await cache.restore();
@@ -155,6 +164,16 @@ class AppServices {
   /// Sign out: the server session, the token and every kept answer.
   Future<void> signOut() async {
     await signIn.signOut();
+    await cache.clear();
+    await photos.clear();
+  }
+
+  /// Delete account: everything on the server, then everything this phone kept for it, unsent
+  /// logs too. A failure leaves the phone signed in, to try again.
+  Future<void> deleteAccount() async {
+    await api.deleteAccount();
+    await outbox.clear();
+    await signIn.sessionEnded();
     await cache.clear();
     await photos.clear();
   }

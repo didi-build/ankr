@@ -4,8 +4,13 @@
 // the screen goes back to the last saved settings and says so. Today and the nudge plan read the
 // timings from the same settings answer, which is refreshed after each save.
 //
-// Still to come: the Account sheet behind the person button (next PR) and Android's permission
-// step for Notifications and Alarms (phase 5).
+// The person button opens the Account sheet: Export my data saves the server's zip to the phone's
+// Downloads; Privacy opens the web page; Sign out is one tap; Delete account is staged and, once
+// the server has deleted, forgets everything this phone kept (unsent logs too). Either way the app
+// goes back to sign-in. Android's back closes the sheet first.
+//
+// Still to come: the Developer section and Android's permission step for Notifications and Alarms
+// (phase 5).
 
 import 'dart:async';
 
@@ -21,10 +26,14 @@ import '../../data/models.dart';
 import '../../data/queries.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
+import '../../ui/account_sheet.dart';
+import '../../ui/toast.dart';
 import '../../view/rhythm.dart';
 import 'settings_screen.dart';
 
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
+const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
+const notExported = 'Couldn’t export just now. Please try again.';
 const cannotReach =
     'Can’t reach Ankr. Your settings show once you’re back online.';
 
@@ -71,6 +80,81 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  // The Account sheet.
+  bool _sheetOpen = false;
+  final _sheet = GlobalKey<AccountSheetState>();
+  bool _exporting = false;
+  bool _signingOut = false;
+  bool _deleting = false;
+  String? _deleteNotice;
+  String? _toast;
+
+  void _openSheet() {
+    setState(() {
+      _sheetOpen = true;
+      _toast = null;
+      _deleteNotice = null;
+    });
+    ShellScope.of(context).setBack(() => _sheet.currentState?.close());
+  }
+
+  void _sheetClosing() {
+    ShellScope.of(context).setBack(null);
+    setState(() => _toast = null);
+  }
+
+  Future<void> _export() async {
+    final services = AppScope.of(context);
+    setState(() {
+      _exporting = true;
+      _toast = null;
+    });
+    String message;
+    try {
+      final file = await services.api.exportData();
+      final where = await services.saveDownload(
+        file.name,
+        'application/zip',
+        file.bytes,
+      );
+      message = 'Saved ${file.name} to $where.';
+    } on SignedOutException {
+      return;
+    } on Object {
+      message = notExported;
+    }
+    if (mounted) {
+      setState(() {
+        _exporting = false;
+        _toast = message;
+      });
+    }
+  }
+
+  Future<void> _signOut() async {
+    setState(() => _signingOut = true);
+    await AppScope.of(context).signOut();
+  }
+
+  Future<void> _delete() async {
+    setState(() {
+      _deleting = true;
+      _deleteNotice = null;
+    });
+    try {
+      await AppScope.of(context).deleteAccount();
+    } on SignedOutException {
+      // Signed out meanwhile: the app is already back at sign-in.
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _deleting = false;
+          _deleteNotice = notDeleted;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
@@ -87,11 +171,10 @@ class _SettingsPageState extends State<SettingsPage> {
           final alerts = _draft ?? loaded?.alerts;
           final who = account is Ready<AccountView> ? account.data : null;
           final cutoff = loaded?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
-          return SettingsScreen(
-            person: (
-              name: who?.name ?? who?.email ?? '',
-              pictureUrl: who?.pictureUrl,
-            ),
+          final name = who?.name ?? who?.email ?? '';
+          final screen = SettingsScreen(
+            person: (name: name, pictureUrl: who?.pictureUrl),
+            onOpenAccount: _openSheet,
             rhythm: RhythmView(alerts ?? defaultAlerts),
             day: (
               gym: '8:30 to 9:30',
@@ -118,6 +201,37 @@ class _SettingsPageState extends State<SettingsPage> {
                       delta,
                     ),
                   ),
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              screen,
+              if (_sheetOpen)
+                AccountSheet(
+                  key: _sheet,
+                  name: name,
+                  pictureUrl: who?.pictureUrl,
+                  onClosing: _sheetClosing,
+                  onClose: () => setState(() => _sheetOpen = false),
+                  exporting: _exporting,
+                  onExport: _export,
+                  onPrivacy: () => services.openUrl(
+                    services.api.baseUrl.resolve('/privacy'),
+                  ),
+                  signingOut: _signingOut,
+                  onSignOut: _signOut,
+                  deleting: _deleting,
+                  deleteNotice: _deleteNotice,
+                  onDelete: _delete,
+                ),
+              if (_toast case final toast?)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                  child: RhythmToast(message: toast),
+                ),
+            ],
           );
         },
       ),
