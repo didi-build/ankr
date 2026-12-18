@@ -5,6 +5,8 @@
 
 import 'package:flutter/services.dart';
 
+import 'speed_meter.dart';
+
 /// A channel My rhythm can turn on, and the permission it needs from Android.
 enum AlertChannel { notifications, alarms }
 
@@ -37,6 +39,12 @@ abstract class PhoneAlarms {
 
   /// "v1.0.0 (24)", or null off a phone.
   Future<String?> version();
+
+  /// The first screen is in view: the phone notes how long the app took to open.
+  Future<void> opened();
+
+  /// Frames drawn since the app opened, for the Developer log's speed readout.
+  Future<void> frames(FrameStats stats);
 }
 
 const _channel = MethodChannel('build.didi.ankr/alarms');
@@ -63,6 +71,16 @@ class DevicePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<String?> version() => _call<String>('version');
+
+  @override
+  Future<void> opened() => _call<void>('opened');
+
+  @override
+  Future<void> frames(FrameStats stats) => _call<void>('frames', {
+    'frames': stats.frames,
+    'slow': stats.slow,
+    'worstMs': stats.worstMs,
+  });
 
   Future<T?> _call<T>(String method, [Object? args]) async {
     try {
@@ -93,4 +111,10 @@ class NoPhoneAlarms implements PhoneAlarms {
 
   @override
   Future<String?> version() async => null;
+
+  @override
+  Future<void> opened() async {}
+
+  @override
+  Future<void> frames(FrameStats stats) async {}
 }

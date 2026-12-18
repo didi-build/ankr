@@ -16,6 +16,9 @@ final class NudgeStore {
     private static final String LINK = "linkLog";
     private static final int LINK_STEPS = 40;
     private static final String ASKED_NOTIFICATIONS = "askedNotifications";
+    private static final String OPENS = "speedOpens";
+    private static final int OPENS_KEPT = 5;
+    private static final String FRAMES = "speedFrames";
 
     private final SharedPreferences prefs;
 
@@ -81,6 +84,32 @@ final class NudgeStore {
         prefs.edit().putString(LINK, kept.toString()).apply();
     }
 
+
+    /** The last few open times, newest last ("09:12:03 opened in 840 ms"). */
+    String opens() {
+        return prefs.getString(OPENS, "");
+    }
+
+    synchronized void saveOpen(String line) {
+        String log = prefs.getString(OPENS, "");
+        String[] lines = (log.isEmpty() ? "" : log + "\n").concat(line).split("\n");
+        int from = Math.max(0, lines.length - OPENS_KEPT);
+        StringBuilder kept = new StringBuilder();
+        for (int i = from; i < lines.length; i++) {
+            if (kept.length() > 0) kept.append('\n');
+            kept.append(lines[i]);
+        }
+        prefs.edit().putString(OPENS, kept.toString()).apply();
+    }
+
+    /** Frames drawn since the app last opened, as the app last reported them. */
+    String frames() {
+        return prefs.getString(FRAMES, "");
+    }
+
+    void saveFrames(String line) {
+        prefs.edit().putString(FRAMES, line).apply();
+    }
 
     boolean askedNotifications() {
         return prefs.getBoolean(ASKED_NOTIFICATIONS, false);

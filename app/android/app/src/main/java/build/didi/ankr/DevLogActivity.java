@@ -144,6 +144,13 @@ public class DevLogActivity extends Activity {
         Nudge snooze = store.snooze();
         if (snooze != null) r.append("Snoozed to ").append(time(snooze.at)).append('\n');
 
+        r.append("\nSpeed\n");
+        String opens = store.opens();
+        r.append(opens.isEmpty() ? "  no open measured yet" : "  " + opens.replace("\n", "\n  "))
+                .append('\n');
+        String frames = store.frames();
+        r.append("  ").append(frames.isEmpty() ? "no frames reported yet" : frames).append('\n');
+
         r.append("\nRecent steps\n").append(store.link()).append('\n');
 
         String crash = CrashLog.last(this);

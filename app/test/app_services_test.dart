@@ -73,6 +73,28 @@ void main() {
     },
   );
 
+  test('the open time and frame counts go to the phone', () async {
+    final phone = FakePhoneAlarms();
+    final withPhone = AppServices(
+      client: server.client,
+      baseUrl: Uri.parse('https://ankr.test'),
+      credentials: FakeCredentials(),
+      tokens: tokens,
+      answers: answers,
+      takeLink: () async => null,
+      listenLinks: (_) {},
+      phoneAlarms: phone,
+    );
+    withPhone.firstScreenShown();
+    withPhone.speed
+      ..addFrame(5000)
+      ..addFrame(30000);
+    withPhone.paused();
+    await Future<void>.delayed(Duration.zero);
+    expect(phone.opens, 1);
+    expect(phone.reported, [(frames: 2, slow: 1, worstMs: 30)]);
+  });
+
   test('Going to bed from a nudge closes the day through the outbox', () async {
     await services.start();
     services.linkOpened(const AppLink(AppPage.today, bedDay: '2026-12-17'));

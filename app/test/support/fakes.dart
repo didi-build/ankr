@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/alarms/speed_meter.dart';
 import 'package:ankr/auth/auth_client.dart';
 import 'package:ankr/auth/credentials.dart';
 import 'package:http/http.dart' as http;
@@ -109,4 +110,13 @@ class FakePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<String?> version() async => appVersion;
+
+  int opens = 0;
+  final reported = <FrameStats>[];
+
+  @override
+  Future<void> opened() async => opens++;
+
+  @override
+  Future<void> frames(FrameStats stats) async => reported.add(stats);
 }

@@ -2,6 +2,7 @@
 // app opens: on sign-in until a session token is stored, then on the frame. Today is ported; the
 // other pages are placeholders until their PRs land.
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
@@ -27,7 +28,8 @@ const baseUrl = String.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final services = await AppServices.open(Uri.parse(baseUrl));
-  AppLifecycleListener(onResume: services.resumed);
+  AppLifecycleListener(onResume: services.resumed, onPause: services.paused);
+  SchedulerBinding.instance.addTimingsCallback(services.speed.addTimings);
   runApp(AnkrApp(services: services));
   await services.start();
 }
@@ -108,7 +110,10 @@ class _AnkrAppState extends State<AnkrApp> {
                 Positioned.fill(
                   child: Splash(
                     ready: _ready,
-                    onDone: () => setState(() => _splash = false),
+                    onDone: () {
+                      setState(() => _splash = false);
+                      widget.services.firstScreenShown();
+                    },
                   ),
                 ),
             ],
