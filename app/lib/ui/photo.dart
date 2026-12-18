@@ -30,6 +30,7 @@ class PhotoTile extends StatefulWidget {
     required this.radius,
     this.decodeWidth,
     this.shadow = true,
+    this.borderWidth = 2,
   });
 
   final PhotoLook photo;
@@ -39,6 +40,9 @@ class PhotoTile extends StatefulWidget {
   /// than the camera took).
   final double? decodeWidth;
   final bool shadow;
+
+  /// The white edge (2 on cards, 3 on Add's review stack).
+  final double borderWidth;
 
   @override
   State<PhotoTile> createState() => _PhotoTileState();
@@ -108,7 +112,10 @@ class _PhotoTileState extends State<PhotoTile> {
       child: Container(
         foregroundDecoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: const Color(0xFFFFFFFF), width: 2),
+          border: Border.all(
+            color: const Color(0xFFFFFFFF),
+            width: widget.borderWidth,
+          ),
         ),
         child: ClipRRect(
           borderRadius: radius,

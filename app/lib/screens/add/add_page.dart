@@ -7,23 +7,27 @@
 //   metadata) in the background, and Save waits for that.
 // - Save puts the log in the outbox, which sends it when it can: Today shows it at once, with or
 //   without signal (view/local_logs.dart).
-// - "Add photo" and a tap on a photo (retake) on the review open the viewfinder again for one shot.
-//
-// The review here is the plain first version; the next change ports the full one (photo stack,
-// time picker, join the last entry) and the "saved" screen.
+// - "Add photo" and Retake on the review open the viewfinder again for one shot.
+// - The review's time starts as the first photo's time (or now, with "No photo") and can be set
+//   with the phone's time picker to any earlier time in the same day (view/time_pick.dart). The
+//   name, the join offer and the saved screen follow it; photos keep their spacing from it.
+// - Within an hour of the last entry, the new photos join it by default (ADR 0011); the chip
+//   makes it separate (view/add.dart).
+// - After Save, a "saved" moment, then Today by itself (a tap skips the wait).
 
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
+import 'package:material_ui/material_ui.dart' show TimeOfDay, showTimePicker;
 
 import '../../add/camera.dart';
 import '../../add/photo_prep.dart';
 import '../../app_scope.dart';
 import '../../app_services.dart';
+import '../../core/alerts.dart';
 import '../../core/day_rules.dart';
+import '../../core/local_time.dart';
 import '../../core/entry_rules.dart';
 import '../../core/types.dart';
 import '../../data/load.dart';
@@ -33,16 +37,16 @@ import '../../shell/app_shell.dart';
 import '../../shell/nav_bar.dart';
 import '../../shell/routes.dart';
 import '../../theme/rhythm.dart';
-import '../../theme/rhythm_icon.dart';
-import '../../theme/rhythm_icons.g.dart';
 import '../../ui/minute_tick.dart';
-import '../../ui/orbit_button.dart';
-import '../../ui/photo.dart';
-import '../../ui/press.dart';
 import '../../ui/toast.dart';
+import '../../ui/review_stack.dart';
+import '../../view/add.dart';
 import '../../view/format.dart';
 import '../../view/local_logs.dart';
 import '../../view/photos.dart';
+import '../../view/time_pick.dart';
+import 'review.dart';
+import 'saved.dart';
 import 'viewfinder.dart';
 
 /// What the next photo is for.
@@ -75,6 +79,7 @@ class _Shot {
 const tookBadly = 'That photo didn’t take. Try again.';
 const openedBadly = 'That photo couldn’t be opened. Try another.';
 const savedBadly = 'Couldn’t save. Try again.';
+const otherDay = 'That’s in a day that has ended. Pick a time from today.';
 
 /// Why the frame is dark, when the live camera isn't showing.
 String? cameraNote(CameraState state) => switch (state) {
@@ -104,10 +109,17 @@ class _AddPageState extends State<AddPage> {
   _Pending? _capturing;
   bool _shooting = false;
   bool _saving = false;
+  bool _joinChoice = true;
   String? _toast;
+  ({String title, String next})? _saved;
+  Timer? _leave;
   final _note = TextEditingController();
 
-  bool get _showCamera => (_shots.isEmpty && !_noPhoto) || _capturing != null;
+  /// What the review showed last (the day's entries come through the cache), for Save.
+  AddReview? _review;
+
+  bool get _showCamera =>
+      _saved == null && ((_shots.isEmpty && !_noPhoto) || _capturing != null);
 
   @override
   void initState() {
@@ -160,6 +172,7 @@ class _AddPageState extends State<AddPage> {
 
   @override
   void dispose() {
+    _leave?.cancel();
     _life.dispose();
     _camera
       ?..removeListener(_cameraChanged)
@@ -241,38 +254,90 @@ class _AddPageState extends State<AddPage> {
     );
   }
 
-  // --- Save ---------------------------------------------------------------------------------------
+  // --- Review -----------------------------------------------------------------------------------
 
   int _startedAt() =>
       _chosenAt ?? _shots.firstOrNull?.takenAt ?? _services.clock.now();
 
-  Future<void> _save() async {
-    if (_saving || (_shots.isEmpty && !_noPhoto)) return;
+  /// The phone's time picker; a pick moves the log's time within today.
+  Future<void> _pickTime(int cutoff) async {
+    final zone = _services.zone.value;
+    final shown = localParts(_startedAt(), zone);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: shown.hour, minute: shown.minute),
+    );
+    if (picked == null || !mounted) return;
+    switch (pickTime(
+      picked.hour,
+      picked.minute,
+      _services.clock.now(),
+      zone,
+      cutoff,
+    )) {
+      case Picked(:final at):
+        setState(() {
+          _chosenAt = at;
+          _toast = null;
+        });
+      case Refused(reason: PickRefused.otherDay):
+        setState(() => _toast = otherDay);
+      case Refused():
+        break;
+    }
+  }
+
+  // --- Save ---------------------------------------------------------------------------------------
+
+  Future<void> _save(NudgeTiming timing) async {
+    final review = _review;
+    if (_saving || review == null || (_shots.isEmpty && !_noPhoto)) return;
     setState(() {
       _saving = true;
       _toast = null;
     });
     try {
       final startedAt = _startedAt();
+      final zone = _services.zone.value;
       final prepared = await Future.wait([for (final s in _shots) s.ready]);
       // A changed time moves the photos with it, keeping their spacing from the first.
       final shift = _shots.isEmpty ? 0 : startedAt - _shots.first.takenAt;
-      final note = _note.text.trim();
-      await _services.outbox.saveLog(
-        startedAt: startedAt,
-        tz: _services.zone.value,
-        note: note.isEmpty ? null : note,
-        photos: [
-          for (var i = 0; i < _shots.length; i++)
-            (takenAt: _shots[i].takenAt + shift, jpeg: prepared[i].bytes),
-        ],
-      );
-      if (mounted) ShellScope.of(context).go(AppPage.today);
+      final photos = [
+        for (var i = 0; i < _shots.length; i++)
+          (takenAt: _shots[i].takenAt + shift, jpeg: prepared[i].bytes),
+      ];
+      final last = review.last;
+      if (review.joined && last != null) {
+        await _services.outbox.addPhotos(last.id, photos);
+      } else {
+        final note = _note.text.trim();
+        await _services.outbox.saveLog(
+          startedAt: startedAt,
+          tz: zone,
+          note: note.isEmpty ? null : note,
+          photos: photos,
+        );
+      }
+      if (!mounted) return;
+      _update(() {
+        _saved = savedWords(
+          review,
+          startedAt: startedAt,
+          zone: zone,
+          timing: timing,
+        );
+      });
+      _leave = Timer(const Duration(milliseconds: savedScreenMs), _toToday);
     } on Object {
       if (mounted) setState(() => _toast = savedBadly);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _toToday() {
+    _leave?.cancel();
+    if (mounted) ShellScope.of(context).go(AppPage.today);
   }
 
   // --- Drawing ------------------------------------------------------------------------------------
@@ -282,13 +347,20 @@ class _AddPageState extends State<AddPage> {
     final services = _services;
     final camera = _camera!;
     final Widget step;
-    if (_showCamera) {
+    if (_saved case final saved?) {
+      step = SavedView(
+        key: const ValueKey('saved'),
+        title: saved.title,
+        next: saved.next,
+        onTap: _toToday,
+      );
+    } else if (_showCamera) {
       step = MinuteTick(
+        key: const ValueKey('viewfinder'),
         clock: services.clock,
         builder: (context, now) {
           final zone = services.zone.value;
           return Viewfinder(
-            key: const ValueKey('viewfinder'),
             time: clockTime(now, zone),
             period: period(now, zone),
             dateLabel: dayLabel(dayFor(now, zone, defaultDayCutoffMinutes)),
@@ -307,7 +379,10 @@ class _AddPageState extends State<AddPage> {
         },
       );
     } else {
-      step = _review(services);
+      step = KeyedSubtree(
+        key: const ValueKey('review'),
+        child: _reviewStep(services),
+      );
     }
     return ColoredBox(
       color: RhythmColors.ground,
@@ -332,25 +407,23 @@ class _AddPageState extends State<AddPage> {
     );
   }
 
-  /// The plain review: name, time, photos, note, Save.
-  Widget _review(AppServices services) {
+  Widget _reviewStep(AppServices services) {
     return ListenableBuilder(
       listenable: Listenable.merge([services.zone, services.outbox]),
       builder: (context, _) => QueryBuilder<SettingsView>(
         cache: services.cache,
         query: settingsQuery(services.api),
         builder: (context, settings) {
-          final cutoff = settings is Ready<SettingsView>
-              ? settings.data.dayCutoffMinutes
-              : defaultDayCutoffMinutes;
+          final known = settings is Ready<SettingsView> ? settings.data : null;
+          final cutoff = known?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
+          final timing = nudgeTiming(known?.alerts ?? defaultAlerts);
           final zone = services.zone.value;
           final startedAt = _startedAt();
-          final day = dayFor(startedAt, zone, cutoff);
           return QueryBuilder<DayView>(
             cache: services.cache,
-            query: dayQuery(services.api, day),
+            query: dayQuery(services.api, dayFor(startedAt, zone, cutoff)),
             builder: (context, loaded) {
-              final known = switch (loaded) {
+              final day = switch (loaded) {
                 Ready(:final data) => withLocalLogs(
                   data,
                   local: [
@@ -359,179 +432,62 @@ class _AddPageState extends State<AddPage> {
                   ],
                   zone: zone,
                   cutoffMinutes: cutoff,
-                ).entries,
-                _ => const <DayEntryView>[],
+                ),
+                _ => null,
               };
-              final name = nameEntries([
-                ...known,
-                _NewEntry(startedAt, zone),
-              ], cutoff).last;
-              return _Review(
-                name: name.label,
+              final review = _review = reviewFor(
+                day: day,
+                startedAt: startedAt,
+                hasPhotos: _shots.isNotEmpty,
+                joinChoice: _joinChoice,
+                zone: zone,
+                cutoffMinutes: cutoff,
+              );
+              final last = review.last;
+              final joined = review.joined && last != null;
+              final earlier = joined
+                  ? [
+                      for (final (i, p) in last.photos.indexed)
+                        ReviewPhoto(
+                          photoOf(p, i),
+                          tag: clockTime(last.startedAt, last.tz),
+                          earlier: true,
+                        ),
+                    ]
+                  : const <ReviewPhoto>[];
+              return AddReviewView(
+                name: review.name.label,
                 stamp: clockWithPeriod(startedAt, zone),
-                photos: [for (final s in _shots) s.raw],
+                photos: [
+                  ...earlier,
+                  for (final s in _shots)
+                    ReviewPhoto(
+                      PhotoLook(bytes: s.raw),
+                      tag: joined ? 'NEW' : null,
+                    ),
+                ],
                 note: _note,
                 saving: _saving,
-                onRetake: (i) => _update(() => _capturing = _Retake(i)),
+                recent: review.offer && last != null
+                    ? (
+                        time: clockTime(last.startedAt, last.tz),
+                        name: last.name.label,
+                        joined: review.joined,
+                      )
+                    : null,
+                joinedNote: joined ? last.note : null,
+                onTime: () => _pickTime(cutoff).ignore(),
+                onToggleJoin: () => setState(() => _joinChoice = !_joinChoice),
+                onRetake: (index) {
+                  final own = index - earlier.length;
+                  if (own >= 0) _update(() => _capturing = _Retake(own));
+                },
                 onAddPhoto: () => _update(() => _capturing = const _Another()),
-                onSave: () => _save().ignore(),
+                onSave: () => _save(timing).ignore(),
               );
             },
           );
         },
-      ),
-    );
-  }
-}
-
-/// The log being made, for naming it among the day's others.
-class _NewEntry implements TimedEntry {
-  const _NewEntry(this.startedAt, this.tz);
-
-  @override
-  String get id => '\u{10FFFF}';
-  @override
-  final int startedAt;
-  @override
-  final String tz;
-}
-
-class _Review extends StatelessWidget {
-  const _Review({
-    required this.name,
-    required this.stamp,
-    required this.photos,
-    required this.note,
-    required this.saving,
-    required this.onRetake,
-    required this.onAddPhoto,
-    required this.onSave,
-  });
-
-  final String name;
-  final String stamp;
-  final List<Uint8List> photos;
-  final TextEditingController note;
-  final bool saving;
-  final ValueChanged<int> onRetake;
-  final VoidCallback onAddPhoto;
-  final VoidCallback onSave;
-
-  static const _tile = 96.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(24, top + 54, 24, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(name, style: RhythmType.headline),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 44,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text.rich(
-                TextSpan(
-                  text: 'at ',
-                  children: [
-                    TextSpan(
-                      text: stamp,
-                      style: const TextStyle(color: RhythmColors.ink),
-                    ),
-                  ],
-                ),
-                style: const TextStyle(
-                  fontFamily: RhythmType.family,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 18 * -0.01,
-                  color: RhythmColors.inkMuted,
-                  fontFeatures: RhythmType.tabular,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < photos.length; i++)
-                Press(
-                  onTap: () => onRetake(i),
-                  label: 'Retake photo ${i + 1}',
-                  child: SizedBox.square(
-                    dimension: _tile,
-                    child: PhotoTile(
-                      photo: PhotoLook(bytes: photos[i]),
-                      radius: 18,
-                      decodeWidth: _tile,
-                    ),
-                  ),
-                ),
-              Press(
-                onTap: onAddPhoto,
-                label: 'Add photo',
-                child: Container(
-                  width: _tile,
-                  height: _tile,
-                  decoration: BoxDecoration(
-                    color: RhythmColors.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: RhythmColors.line),
-                  ),
-                  child: const Center(
-                    child: RhythmIcon(
-                      RhythmIcons.plus,
-                      size: 24,
-                      color: RhythmColors.accentText,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            constraints: const BoxConstraints(minHeight: 96),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: RhythmColors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: RhythmColors.line),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: note,
-                maxLines: null,
-                minLines: 3,
-                textCapitalization: TextCapitalization.sentences,
-                style: const TextStyle(
-                  fontFamily: RhythmType.family,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: RhythmColors.ink,
-                ),
-                decoration: const InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: 'Add a note, if you like',
-                  hintStyle: TextStyle(color: RhythmColors.inkMuted),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          OrbitButton(
-            shape: OrbitShape.wide,
-            label: saving ? 'Saving…' : 'Save',
-            onPressed: saving ? null : onSave,
-          ),
-        ],
       ),
     );
   }
