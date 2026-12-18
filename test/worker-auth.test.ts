@@ -20,6 +20,7 @@ import {
   SESSION_TTL_MS,
   SessionAuthenticator,
 } from "../src/worker/session.ts";
+import { GOOGLE_USERINFO_URL } from "../src/worker/google.ts";
 import { SoftPasskey } from "./soft-authenticator.ts";
 
 const ORIGIN = "https://ankr.didi.build";
@@ -40,11 +41,25 @@ function idToken(claims: Record<string, unknown>): string {
   return `${part({ alg: "RS256" })}.${part(claims)}.signature`;
 }
 
-/** A Google that answers the token exchange with `claims` (and records what it was sent). */
-function fakeGoogle(claims: (nonce: string) => Record<string, unknown>, status = 200) {
+/**
+ * A Google that answers the token exchange with `claims` and the userinfo endpoint with `profile`
+ * (null = 401), and records what it was sent.
+ */
+function fakeGoogle(
+  claims: (nonce: string) => Record<string, unknown>,
+  status = 200,
+  profile: Record<string, unknown> | null = null,
+) {
   const sent: URLSearchParams[] = [];
+  const userinfoAuth: (string | null)[] = [];
   let nonce = "";
-  const fetch = async (_url: RequestInfo | URL, init?: RequestInit) => {
+  const fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === GOOGLE_USERINFO_URL) {
+      userinfoAuth.push(new Headers(init?.headers).get("authorization"));
+      return profile
+        ? new Response(JSON.stringify(profile))
+        : new Response("{}", { status: 401 });
+    }
     sent.push(new URLSearchParams(String(init?.body)));
     return new Response(
       JSON.stringify({ id_token: idToken(claims(nonce)), access_token: "x" }),
@@ -56,6 +71,7 @@ function fakeGoogle(claims: (nonce: string) => Record<string, unknown>, status =
   return {
     fetch: fetch as typeof globalThis.fetch,
     sent,
+    userinfoAuth,
     setNonce: (n: string) => (nonce = n),
   };
 }
@@ -82,12 +98,18 @@ function setup(
     claims?: (nonce: string) => Record<string, unknown>;
     /** The token endpoint's status; 400 is Google refusing the code. */
     googleStatus?: number;
+    /** What the userinfo endpoint answers; null (default) = 401. */
+    profile?: Record<string, unknown> | null;
   } = {},
 ) {
   const store = new MemoryAuthStore();
   let now = T0;
   const clock = { now: () => now };
-  const google = fakeGoogle(options.claims ?? goodClaims(), options.googleStatus);
+  const google = fakeGoogle(
+    options.claims ?? goodClaims(),
+    options.googleStatus,
+    options.profile ?? null,
+  );
   const jar = new Map<string, string>();
   let lastSession: SessionAuthenticator | undefined;
 
@@ -277,6 +299,53 @@ describe("Google sign-in", () => {
     const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
     const user = await store.getUser(session!.userId);
     expect(user).toMatchObject({ name: null, pictureUrl: null });
+  });
+
+  it("asks userinfo once for a photo the ID token left out (some Workspace accounts)", async () => {
+    const { googleSignIn, jar, store, google } = setup({
+      claims: goodClaims({ picture: undefined }),
+      profile: {
+        sub: "google-sub-1",
+        name: "Someone else",
+        picture: "https://lh3.googleusercontent.com/a/from-userinfo",
+      },
+    });
+    await googleSignIn();
+    expect(google.userinfoAuth).toEqual(["Bearer x"]);
+    const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
+    const user = await store.getUser(session!.userId);
+    // The photo comes from userinfo; the ID token's name still wins.
+    expect(user).toMatchObject({
+      name: "Didi",
+      pictureUrl: "https://lh3.googleusercontent.com/a/from-userinfo",
+    });
+  });
+
+  it("skips userinfo when the ID token has both, and ignores another account's answer", async () => {
+    const full = setup({
+      profile: { sub: "google-sub-1", picture: "https://x.test/p" },
+    });
+    await full.googleSignIn();
+    expect(full.google.userinfoAuth).toEqual([]);
+
+    const other = setup({
+      claims: goodClaims({ picture: undefined }),
+      profile: { sub: "someone-else", picture: "https://x.test/p" },
+    });
+    await other.googleSignIn();
+    const session = await other.store.findSession(
+      sha256Hex(other.jar.get(SESSION_COOKIE)!),
+    );
+    expect(await other.store.getUser(session!.userId)).toMatchObject({
+      pictureUrl: null,
+    });
+  });
+
+  it("still signs in when userinfo fails", async () => {
+    const { googleSignIn, jar } = setup({ claims: goodClaims({ picture: undefined }) });
+    const answer = await googleSignIn();
+    expect(answer.headers.get("location")).toBe(`${ORIGIN}/signin/`);
+    expect(jar.has(SESSION_COOKIE)).toBe(true);
   });
 
   it("answers expired for a wrong state, a missing flow cookie or a changed one", async () => {

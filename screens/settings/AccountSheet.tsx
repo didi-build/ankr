@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import "../../components/rhythm-base/rhythm.css";
 import "./AccountSheet.css";
 import { DeleteAccountButton } from "../../components/delete-account/DeleteAccountButton.js";
@@ -7,6 +9,7 @@ import {
   SettingsSection,
   SettingsTextRow,
 } from "../../components/settings-list/SettingsList.js";
+import { useSheetDrag } from "./sheet-drag.js";
 
 export type AccountSheetProps = {
   /** Their Google name (or email when Google gave none) and profile photo. */
@@ -43,16 +46,22 @@ export type AccountSheetProps = {
 /** Account: the sheet behind My rhythm's person button (Settings canvas, C3_Account). */
 export function AccountSheet(p: AccountSheetProps) {
   const developer = p.androidApp || p.testNudgeHref || p.devLogHref;
+  const sheet = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLButtonElement>(null);
+  useSheetDrag(sheet, list, scrim, p.onClose, !p.closing);
   return (
     <div className={p.closing ? "r-acct is-closing" : "r-acct"}>
       <button
         type="button"
+        ref={scrim}
         className="r-acct-scrim"
         aria-label="Close Account"
         tabIndex={-1}
         onClick={p.onClose}
       />
       <div
+        ref={sheet}
         className="r-acct-sheet"
         role="dialog"
         aria-modal="true"
@@ -69,7 +78,7 @@ export function AccountSheet(p: AccountSheetProps) {
           </button>
           <h1 className="r-headline">Account</h1>
         </header>
-        <main className="r-acct-main">
+        <main ref={list} className="r-acct-main">
           <div className="r-acct-who">
             <PersonAvatar {...p.person} size={64} />
             <span className="r-acct-who-text">
