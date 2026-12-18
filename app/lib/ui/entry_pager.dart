@@ -81,7 +81,11 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
   double _dragRaw = 0;
   double _settleFrom = 0;
   bool _dragging = false;
-  DateTime? _dragStart;
+
+  /// The drag's first and latest event times, from the touch events themselves (not the wall
+  /// clock, which a busy frame or a test can stretch or shrink).
+  Duration? _dragStartAt;
+  Duration? _dragLastAt;
   bool _closing = false;
 
   bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -145,25 +149,30 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
 
   bool get _canDrag => !_closing && _grow.value == 1;
 
-  void _dragBy(double dy) {
+  void _dragBy(double dy, Duration? at) {
     if (!_canDrag) return;
     if (!_dragging) {
       if (dy <= 0) return;
       _dragging = true;
       _dragRaw = 0;
-      _dragStart = DateTime.now();
+      _dragStartAt = at;
       _settle.value = 1;
     }
+    _dragLastAt = at;
     setState(() => _dragRaw = math.max(0, _dragRaw + dy));
   }
 
   void _release([double velocityPxPerS = 0]) {
     if (!_dragging) return;
     final y = elasticDrag(_dragRaw);
-    final ms = DateTime.now()
-        .difference(_dragStart ?? DateTime.now())
-        .inMilliseconds;
-    final speed = math.max(velocityPxPerS / 1000, y / math.max(1, ms));
+    // The release velocity, or the drag's average speed where the events carry times (a drag
+    // handed over from a scroll view can report too little velocity).
+    final start = _dragStartAt;
+    final last = _dragLastAt;
+    final average = start == null || last == null
+        ? 0.0
+        : y / math.max(1, (last - start).inMilliseconds);
+    final speed = math.max(velocityPxPerS / 1000, average);
     _settleFrom = y;
     _dragging = false;
     if (y > closeDragPx || speed > closeFlick) {
@@ -180,8 +189,8 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
     if (n.metrics.axis != Axis.vertical) return false;
     switch (n) {
       // Past the top, a drag down pulls the pager; back up, it lets go of it.
-      case OverscrollNotification(:final overscroll, dragDetails: _?):
-        _dragBy(-overscroll);
+      case OverscrollNotification(:final overscroll, :final dragDetails?):
+        _dragBy(-overscroll, dragDetails.sourceTimeStamp);
       case ScrollEndNotification(:final dragDetails):
         _release(dragDetails?.velocity.pixelsPerSecond.dy ?? 0);
       default:
@@ -192,7 +201,7 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
   /// The handle, head and foot drag the pager directly.
   Widget _draggable(Widget child) => GestureDetector(
     behavior: HitTestBehavior.translucent,
-    onVerticalDragUpdate: (d) => _dragBy(d.delta.dy),
+    onVerticalDragUpdate: (d) => _dragBy(d.delta.dy, d.sourceTimeStamp),
     onVerticalDragEnd: (d) => _release(d.velocity.pixelsPerSecond.dy),
     onVerticalDragCancel: _release,
     child: child,
