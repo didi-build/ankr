@@ -157,6 +157,13 @@ class Outbox extends ChangeNotifier {
   Timer? _retry;
   int _failuresInARow = 0;
 
+  /// What this outbox sent since the app opened, newest last (at most [keepDelivered]). Screens
+  /// keep showing a log from here until the server's answer has it, so it never blinks out
+  /// between the send and the refresh. Memory only.
+  List<OutboxItem> get delivered => _delivered;
+  List<OutboxItem> _delivered = const [];
+  static const keepDelivered = 24;
+
   /// Everything not yet confirmed, in order.
   List<OutboxItem> get items => _items;
 
@@ -279,6 +286,10 @@ class Outbox extends ChangeNotifier {
           for (final i in _items)
             if (i.seq != item.seq) i,
         ];
+        final kept = [..._delivered, item];
+        _delivered = kept.length > keepDelivered
+            ? kept.sublist(kept.length - keepDelivered)
+            : kept;
         _failuresInARow = 0;
         sent = true;
         notifyListeners();

@@ -10,6 +10,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
+import 'add/camera.dart';
+import 'add/photo_picker.dart';
+import 'add/photo_prep.dart';
 import 'auth/auth_client.dart';
 import 'auth/credentials.dart';
 import 'auth/sign_in.dart';
@@ -35,6 +38,9 @@ class AppServices {
     String zone = 'UTC',
     this.zoneSource,
     this.clock = const SystemClock(),
+    this.newCamera = DeviceCamera.new,
+    this.picker = const DevicePhotoPicker(),
+    this.prepare = preparePhoto,
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -105,6 +111,15 @@ class AppServices {
   late final AnkrApi api;
   late final Outbox outbox;
   late final PhotoStore photos;
+
+  /// Add's live camera, made each time the viewfinder opens (a fake in tests).
+  final AddCamera Function() newCamera;
+
+  /// The photo library and the phone's camera app.
+  final PhotoPicker picker;
+
+  /// Gets a photo ready to queue (resized, upright, no metadata), off the main isolate.
+  final Future<PreparedPhoto> Function(Uint8List raw) prepare;
 
   /// Reads what the phone kept, then decides sign-in (which sends the outbox). Call once at open.
   Future<void> start() async {

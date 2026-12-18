@@ -2,6 +2,8 @@
 // model reads the JSON the server sends; the data cache keeps that JSON itself on the phone, so a
 // model never needs to write it back.
 
+import 'dart:typed_data';
+
 import '../core/alerts.dart';
 import '../core/entry_rules.dart';
 import '../core/types.dart';
@@ -19,6 +21,7 @@ class PhotoView {
     required this.height,
     required this.uploadedAt,
     required this.url,
+    this.bytes,
   });
 
   factory PhotoView.fromJson(Json j) => PhotoView(
@@ -42,6 +45,22 @@ class PhotoView {
 
   /// A path on the server (`/api/photos/{id}`), fetched with the session token.
   final String? url;
+
+  /// The JPEG itself, for a photo taken on this phone that the screens draw before (or without)
+  /// the server. Never from the server's answer.
+  final Uint8List? bytes;
+
+  PhotoView withBytes(Uint8List bytes) => PhotoView(
+    id: id,
+    entryId: entryId,
+    takenAt: takenAt,
+    position: position,
+    width: width,
+    height: height,
+    uploadedAt: uploadedAt,
+    url: url,
+    bytes: bytes,
+  );
 }
 
 /// An entry in a day, with what src/core derived for it on the server.

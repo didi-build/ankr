@@ -10,12 +10,15 @@ environment:
   sdk: ^3.14.3
 
 dependencies:
+  camera: ^0.12.2
   flutter:
     sdk: flutter
   # Material moved out of the framework into this package (Flutter 3.47).
   flutter_secure_storage: ^11.2.0
   flutter_svg: ^2.6.0
   http: ^1.7.0
+  image: ^4.13.1
+  image_picker: ^1.2.4
   material_ui: ^1.1.0
   path: ^1.9.1
   sqflite: ^2.4.7
