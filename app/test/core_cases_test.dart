@@ -5,9 +5,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ankr/core/alerts.dart';
 import 'package:ankr/core/day_rules.dart';
 import 'package:ankr/core/entry_rules.dart';
 import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/nudges.dart';
 import 'package:ankr/core/types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +85,38 @@ Json _countdownJson(Countdown c) => switch (c) {
     'msSinceClose': msSinceClose,
   },
 };
+
+Json _alertsJson(AlertSettings a) => a.toJson();
+
+NudgeInput _nudgeInput(Json j) {
+  final t = j['timing'] as Json?;
+  return NudgeInput(
+    day: j['day'] as String,
+    entries: _entries(j['entries']),
+    closed: _closed(j['closed']),
+    tz: j['tz'] as String,
+    cutoffMinutes: j['cutoffMinutes'] as int,
+    now: j['now'] as int,
+    timing: t == null
+        ? null
+        : NudgeTiming(
+            nudgeAfterMs: t['nudgeAfterMs'] as int,
+            softReminderMs: t['softReminderMs'] as int,
+            stopAtMinutes: t['stopAtMinutes'] as int,
+          ),
+  );
+}
+
+Json? _nudgeJson(Nudge? n) => n == null
+    ? null
+    : {
+        'id': n.id,
+        'kind': n.kind.id,
+        'dueAt': n.dueAt,
+        'title': n.title,
+        'body': n.body,
+        'actions': [for (final a in n.actions) a.name],
+      };
 
 void main() {
   initTimeZones();
@@ -240,6 +274,66 @@ void main() {
             .toList(),
   );
 
+  group_('alerts', 'alertsFrom', (c) => _alertsJson(alertsFrom(c['value'])));
+  group_('alerts', 'switches', (c) {
+    final a = alertsFrom(c['settings']);
+    final on = c['on'] as bool;
+    final out = switch (c['op']) {
+      'nudges' => setNudges(a, on),
+      'notifications' => setNotifications(a, on),
+      'way' => setNotificationWay(
+        a,
+        NotificationWay.values.byName(c['way'] as String),
+        on,
+      ),
+      _ => setAlarms(a, on),
+    };
+    final channels = effectiveChannels(out);
+    // The case's `channels` is checked alongside `out`.
+    expect(
+      {'notifications': channels.notifications, 'alarms': channels.alarms},
+      c['channels'],
+      reason: jsonEncode(c),
+    );
+    return _alertsJson(out);
+  });
+  group_('alerts', 'stepTiming', (c) {
+    final a = alertsFrom(c['settings']);
+    final which = TimingStepper.values.byName(c['which'] as String);
+    final delta = c['delta'] as int;
+    final b = stepTiming(a, which, delta);
+    return {
+      'nudgeAfterMinutes': b.nudgeAfterMinutes,
+      'softReminderMinutes': b.softReminderMinutes,
+      'canStep': canStep(a, which, delta),
+    };
+  });
+  group_(
+    'alerts',
+    'validTiming',
+    (c) => validTiming(alertsFrom(c['settings'])),
+  );
+
+  group_('nudges', 'planNudges', (c) {
+    final plan = planNudges(_nudgeInput(c['input'] as Json));
+    return {'current': _nudgeJson(plan.current), 'nextAt': plan.nextAt};
+  });
+  group_('nudges', 'nudgeMessage', (c) {
+    final planned =
+        ((cases['nudges'] as Json)['planNudges'] as List<dynamic>)[c['case']
+            as int];
+    final message = nudgeMessage(
+      _nudgeInput((planned as Json)['input'] as Json),
+      wholeDay: c['wholeDay'] as bool,
+    );
+    return {
+      'type': 'ankr.nudges',
+      'version': 1,
+      'nudges': [for (final n in message.nudges) n.toJson()],
+      'tomorrowMorning': message.tomorrowMorning.toJson(),
+    };
+  });
+
   test('every case group in the file is checked here', () {
     const checked = {
       'localTime': {
@@ -264,6 +358,8 @@ void main() {
         'offersJoinLastEntry',
         'describeDay',
       },
+      'alerts': {'alertsFrom', 'switches', 'stepTiming', 'validTiming'},
+      'nudges': {'planNudges', 'nudgeMessage'},
     };
     expect(cases.keys.toSet(), checked.keys.toSet());
     for (final area in checked.keys) {
