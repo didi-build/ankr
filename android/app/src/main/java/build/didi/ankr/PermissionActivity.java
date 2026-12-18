@@ -31,8 +31,14 @@ public class PermissionActivity extends Activity {
 
     /** Settings pages still to open for the alarms flow, in order. */
     private final java.util.ArrayDeque<String> pages = new java.util.ArrayDeque<>();
-    /** True while one of Android's settings pages is open over this screen. */
+    /** True once a settings page has been started for this flow. */
     private boolean away;
+    /**
+     * True once this screen has actually gone behind that page. The first onResume after
+     * startActivity comes before the page covers us, so only a resume after a pause means the
+     * person came back.
+     */
+    private boolean leftForPage;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,11 +101,18 @@ public class PermissionActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        if (away) leftForPage = true;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // Back from a settings page: the next one, or back to My rhythm.
-        if (away) {
+        if (away && leftForPage) {
             away = false;
+            leftForPage = false;
             nextPage();
         }
     }
@@ -118,6 +131,7 @@ public class PermissionActivity extends Activity {
                 try {
                     startActivity(page);
                     away = true;
+                    leftForPage = false;
                     store.saveLink("opened " + describe(page));
                     String hint = hint(action);
                     if (hint != null) Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
