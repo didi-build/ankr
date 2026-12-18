@@ -9,6 +9,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app_scope.dart';
+import '../../app_services.dart';
 import '../../core/alerts.dart';
 import '../../core/entry_rules.dart';
 import '../../core/day_rules.dart';
@@ -74,7 +75,7 @@ class _TodayPageState extends State<TodayPage> {
                     cutoff: cutoff,
                     timing: timing,
                     now: now,
-                    outbox: services.outbox,
+                    services: services,
                     shell: shell,
                   ),
                 },
@@ -92,10 +93,11 @@ class _TodayPageState extends State<TodayPage> {
     required int cutoff,
     required NudgeTiming timing,
     required int now,
-    required Outbox outbox,
+    required AppServices services,
     required ShellScope shell,
   }) {
     if (data.closed != null) _bedAt.remove(data.day);
+    final outbox = services.outbox;
     final waiting = outbox.items
         .whereType<CloseDayItem>()
         .where((item) => item.day == data.day)
@@ -108,6 +110,12 @@ class _TodayPageState extends State<TodayPage> {
       timing: timing,
       pendingCloseAt: _bedAt[data.day] ?? waiting?.createdAt,
     );
+    // Every photo of the day, so the cards and the pager draw them without waiting.
+    services.photos.prefetch([
+      for (final entry in data.entries)
+        for (final photo in entry.photos)
+          if (photo.url case final url?) (photo.id, url),
+    ]);
     return TodayScreen(
       dateLabel: view.dateLabel,
       headline: view.headline,
@@ -115,6 +123,8 @@ class _TodayPageState extends State<TodayPage> {
       sub: view.sub,
       showBed: view.showBed,
       rows: view.rows,
+      pages: view.pages,
+      onOverlay: shell.setOverlay,
       onLogFood: () => shell.go(AppPage.add),
       onSettings: () => shell.go(AppPage.settings),
       onGoingToBed: () {

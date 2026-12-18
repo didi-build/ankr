@@ -8,6 +8,7 @@ import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/models.dart';
 import 'package:ankr/view/format.dart';
+import 'package:ankr/view/photos.dart';
 import 'package:ankr/view/today.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -252,6 +253,26 @@ void main() {
     expect(view.headline, 'Day closed');
     final mark = view.rows.last as MarkRow;
     expect((mark.time, mark.label), ('12:00', 'Bed'));
+  });
+
+  test('keeps a plate placeholder for an entry whose photo never started uploading', () {
+    final view = dayView(monday, [log('2026-12-14T09:40', photos: 0)]);
+    final today = buildToday(view, zone, cutoff, clockAt('2026-12-14T10:00'));
+    expect((today.rows.first as EntryRow).photos, [const PhotoLook()]);
+  });
+
+  test('pages every entry with the gap after the one before', () {
+    final view = buildToday(
+      breakfastAndLunch,
+      zone,
+      cutoff,
+      clockAt('2026-12-14T14:22'),
+    );
+    expect(
+      [for (final p in view.pages) (p.name, p.gapLabel)],
+      [('Breakfast', null), ('Lunch', '2h 30m after breakfast')],
+    );
+    expect(view.pages.last.photos.map((p) => p.tone), [1, 2, 3]);
   });
 
   test('a Going to bed still waiting to send closes the day at once', () {

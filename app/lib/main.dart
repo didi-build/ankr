@@ -14,6 +14,7 @@ import 'shell/app_shell.dart';
 import 'shell/routes.dart';
 import 'splash/splash.dart';
 import 'theme/rhythm.dart';
+import 'ui/photo.dart';
 
 /// The server the app talks to. `--dart-define=ANKR_BASE_URL=...` points a build elsewhere.
 const baseUrl = String.fromEnvironment(
@@ -71,52 +72,55 @@ class _AnkrAppState extends State<AnkrApp> {
   Widget build(BuildContext context) {
     return AppScope(
       services: widget.services,
-      child: MaterialApp(
-        title: 'Ankr',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          fontFamily: RhythmType.family,
-          scaffoldBackgroundColor: RhythmColors.ground,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: RhythmColors.accent,
-            primary: RhythmColors.accentText,
-            surface: RhythmColors.surface,
-            onSurface: RhythmColors.ink,
+      child: PhotoScope(
+        store: widget.services.photos,
+        child: MaterialApp(
+          title: 'Ankr',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            fontFamily: RhythmType.family,
+            scaffoldBackgroundColor: RhythmColors.ground,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: RhythmColors.accent,
+              primary: RhythmColors.accentText,
+              surface: RhythmColors.surface,
+              onSurface: RhythmColors.ink,
+            ),
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
           ),
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-        ),
-        builder: (context, child) => Stack(
-          children: [
-            ?child,
-            if (_splash)
-              Positioned.fill(
-                child: Splash(
-                  ready: _ready,
-                  onDone: () => setState(() => _splash = false),
+          builder: (context, child) => Stack(
+            children: [
+              ?child,
+              if (_splash)
+                Positioned.fill(
+                  child: Splash(
+                    ready: _ready,
+                    onDone: () => setState(() => _splash = false),
+                  ),
                 ),
-              ),
-          ],
-        ),
-        home: ListenableBuilder(
-          listenable: signIn,
-          builder: (context, _) => signIn.step == SignInStep.signedIn
-              ? AppShell(
-                  pageBuilder: (context, page) => switch (page) {
-                    AppPage.today => const TodayPage(),
-                    _ => PlaceholderScreen(page: page),
-                  },
-                )
-              : SignInScreen(
-                  step: signIn.step,
-                  notice: signIn.notice,
-                  busy: signIn.busy,
-                  onGoogle: signIn.google,
-                  onSavePasskey: signIn.savePasskey,
-                  onNotNow: signIn.notNow,
-                  onContinue: signIn.retryPasskey,
-                  onUseGoogle: signIn.useGoogle,
-                ),
+            ],
+          ),
+          home: ListenableBuilder(
+            listenable: signIn,
+            builder: (context, _) => signIn.step == SignInStep.signedIn
+                ? AppShell(
+                    pageBuilder: (context, page) => switch (page) {
+                      AppPage.today => const TodayPage(),
+                      _ => PlaceholderScreen(page: page),
+                    },
+                  )
+                : SignInScreen(
+                    step: signIn.step,
+                    notice: signIn.notice,
+                    busy: signIn.busy,
+                    onGoogle: signIn.google,
+                    onSavePasskey: signIn.savePasskey,
+                    onNotNow: signIn.notNow,
+                    onContinue: signIn.retryPasskey,
+                    onUseGoogle: signIn.useGoogle,
+                  ),
+          ),
         ),
       ),
     );

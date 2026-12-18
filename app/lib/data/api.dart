@@ -83,6 +83,10 @@ class AnkrApi implements OutboxTransport {
     return answer;
   }
 
+  /// A GET whose answer is bytes (a photo).
+  Future<Uint8List> getBytes(String path) async =>
+      (await _send('GET', path)).bodyBytes;
+
   /// A GET whose answer is JSON.
   Future<Object?> getJson(String path) async =>
       jsonDecode((await _send('GET', path)).body);

@@ -8,13 +8,14 @@ import '../../theme/rhythm.dart';
 import '../../theme/rhythm_icon.dart';
 import '../../theme/rhythm_icons.g.dart';
 import '../../ui/motion.dart';
+import '../../ui/entry_pager.dart';
 import '../../ui/press.dart';
 import '../../ui/rhythm_button.dart';
 import '../../ui/skeleton.dart';
 import '../../ui/timeline.dart';
 import '../../view/today.dart';
 
-class TodayScreen extends StatelessWidget {
+class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
     required this.dateLabel,
@@ -23,8 +24,9 @@ class TodayScreen extends StatelessWidget {
     this.sub,
     this.showBed = false,
     this.rows = const [],
+    this.pages = const [],
     this.loading = false,
-    this.onOpenEntry,
+    this.onOverlay,
     this.onLogFood,
     this.onGoingToBed,
     this.onSettings,
@@ -46,14 +48,58 @@ class TodayScreen extends StatelessWidget {
   final bool showBed;
   final List<TimelineRow> rows;
 
+  /// The entries the pager pages through, in order.
+  final List<PagerEntry> pages;
+
+  /// The entry pager opened (true) or started closing (false): the frame hides or brings back
+  /// its nav.
+  final ValueChanged<bool>? onOverlay;
+
   /// The day's data is still on its way: the date shows, and the headline and timeline are
   /// placeholder shapes the data replaces in place (ADR 0023).
   final bool loading;
 
-  final void Function(String id)? onOpenEntry;
   final VoidCallback? onLogFood;
   final VoidCallback? onGoingToBed;
   final VoidCallback? onSettings;
+
+  @override
+  State<TodayScreen> createState() => TodayScreenState();
+}
+
+class TodayScreenState extends State<TodayScreen> {
+  final _cards = <String, GlobalKey>{};
+  final _pager = GlobalKey<EntryPagerState>();
+
+  /// The entry the pager opened on, while it is open.
+  String? _openId;
+
+  /// The page the pager shows now (its card hides under it).
+  int? _pagerAt;
+  bool _pagerClosing = false;
+
+  GlobalKey _cardKey(String id) => _cards.putIfAbsent(id, GlobalKey.new);
+
+  Rect? _cardRect(String id) {
+    final box = _cards[id]?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  void _open(String id) {
+    setState(() {
+      _openId = id;
+      _pagerAt = null;
+      _pagerClosing = false;
+    });
+    widget.onOverlay?.call(true);
+  }
+
+  /// Whether the pager is open (the Android back gesture closes it first).
+  bool get pagerOpen => _openId != null && !_pagerClosing;
+
+  /// Slides the pager away.
+  void closePager() => _pager.currentState?.close();
 
   static const _headline = TextStyle(
     fontFamily: RhythmType.family,
@@ -74,8 +120,25 @@ class TodayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TodayScreen(
+      :dateLabel,
+      :headline,
+      :countdown,
+      :sub,
+      :showBed,
+      :rows,
+      :pages,
+      :loading,
+      :onLogFood,
+      :onGoingToBed,
+      :onSettings,
+    ) = widget;
+    final start = pages.indexWhere((p) => p.id == _openId);
+    final shownId = start < 0 || _pagerClosing
+        ? null
+        : pages[(_pagerAt ?? start).clamp(0, pages.length - 1)].id;
     final top = MediaQuery.paddingOf(context).top;
-    return ColoredBox(
+    final screen = ColoredBox(
       color: RhythmColors.ground,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,12 +218,44 @@ class TodayScreen extends StatelessWidget {
                   ? const _TimelinePlaceholder()
                   : Timeline(
                       rows: rows,
-                      onOpenEntry: onOpenEntry,
+                      onOpenEntry: _open,
                       onLogFood: onLogFood,
+                      hiddenEntryId: shownId,
+                      cardKey: _cardKey,
                     ),
             ),
           ),
           const SizedBox(height: navBarHeight),
+        ],
+      ),
+    );
+    if (start < 0) return screen;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) closePager();
+      },
+      child: Stack(
+        children: [
+          screen,
+          Positioned.fill(
+            child: EntryPager(
+              key: _pager,
+              entries: pages,
+              startIndex: start,
+              cardRect: _cardRect,
+              onChange: (i) => setState(() => _pagerAt = i),
+              onClosing: () {
+                setState(() => _pagerClosing = true);
+                widget.onOverlay?.call(false);
+              },
+              onClose: () => setState(() {
+                _openId = null;
+                _pagerAt = null;
+                _pagerClosing = false;
+              }),
+            ),
+          ),
         ],
       ),
     );

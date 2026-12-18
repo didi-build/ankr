@@ -16,6 +16,7 @@ import '../core/nudges.dart';
 import '../core/types.dart';
 import '../data/models.dart';
 import 'format.dart';
+import 'photos.dart';
 
 /// One row of the day timeline, top to bottom (components/timeline/Timeline.tsx).
 sealed class TimelineRow {
@@ -38,7 +39,7 @@ final class EntryRow extends TimelineRow {
   final String time;
   final String name;
   final String note;
-  final List<PhotoView> photos;
+  final List<PhotoLook> photos;
 }
 
 /// The time between two entries, drawn to scale.
@@ -80,6 +81,33 @@ final class MarkRow extends TimelineRow {
   final String label;
 }
 
+/// One page of the entry pager: an entry full screen.
+class PagerEntry {
+  const PagerEntry({
+    required this.id,
+    required this.time,
+    required this.dateLabel,
+    required this.name,
+    required this.note,
+    required this.photos,
+    this.gapLabel,
+  });
+
+  final String id;
+
+  /// "12:10"
+  final String time;
+
+  /// "Monday, Dec 14"
+  final String dateLabel;
+  final String name;
+  final String note;
+  final List<PhotoLook> photos;
+
+  /// "2h 30m after breakfast", when there is an entry before it.
+  final String? gapLabel;
+}
+
 /// "in 48 min · next nudge at 3:10"
 typedef TodayCountdown = ({String value, String around});
 
@@ -88,6 +116,7 @@ class TodayView {
     required this.dateLabel,
     required this.headline,
     required this.rows,
+    this.pages = const [],
     this.countdown,
     this.sub,
     this.showBed = false,
@@ -99,6 +128,9 @@ class TodayView {
   final String? sub;
   final bool showBed;
   final List<TimelineRow> rows;
+
+  /// Every entry as a pager page, in order.
+  final List<PagerEntry> pages;
 }
 
 /// "Next: snack" says "snack" for any snack name, and the meal's own name otherwise.
@@ -149,7 +181,7 @@ EntryRow _entryRow(DayEntryView entry, String zone) => EntryRow(
   time: clockTime(entry.startedAt, entry.tz.isEmpty ? zone : entry.tz),
   name: entry.name.label,
   note: entry.note ?? '',
-  photos: entry.photos,
+  photos: photosOf(entry.photos),
 );
 
 GapRow _gap(int ms) => GapRow(minutes: ms / minuteMs, label: duration(ms));
@@ -160,6 +192,23 @@ List<TimelineRow> _entryRows(List<DayEntryView> entries, String zone) => [
     if (i > 0) _gap(entries[i].startedAt - entries[i - 1].startedAt),
     _entryRow(entries[i], zone),
   ],
+];
+
+/// The pager's pages: every entry, with the gap after the one before it.
+List<PagerEntry> pagerPages(DayView view, String zone) => [
+  for (final (i, entry) in view.entries.indexed)
+    PagerEntry(
+      id: entry.id,
+      time: clockTime(entry.startedAt, entry.tz.isEmpty ? zone : entry.tz),
+      dateLabel: dayLabel(view.day),
+      name: entry.name.label,
+      note: entry.note ?? '',
+      photos: photosOf(entry.photos),
+      gapLabel: i == 0
+          ? null
+          : '${duration(entry.startedAt - view.entries[i - 1].startedAt)} '
+                'after ${view.entries[i - 1].name.label.toLowerCase()}',
+    ),
 ];
 
 /// The next nudge today (the same rules the phone rings, lib/core/nudges.dart), or null.
@@ -213,6 +262,7 @@ TodayView buildToday(
 }) {
   final now = clock.now();
   final dateLabel = dayLabel(view.day);
+  final pages = pagerPages(view, zone);
   final closed = effectiveClose(
     view,
     zone,
@@ -226,6 +276,7 @@ TodayView buildToday(
     final last = day.lastOrNull;
     return TodayView(
       dateLabel: dateLabel,
+      pages: pages,
       headline: 'Day closed',
       sub: 'Sleep well. A late snack still counts toward today.',
       rows: [
@@ -240,6 +291,7 @@ TodayView buildToday(
   if (day.isEmpty) {
     return TodayView(
       dateLabel: dateLabel,
+      pages: pages,
       headline: 'Next: breakfast',
       sub: 'Your day starts with your first log.',
       rows: const [
@@ -263,6 +315,7 @@ TodayView buildToday(
   if (canGoToBed(view.day, null, zone, cutoffMinutes, clock)) {
     return TodayView(
       dateLabel: dateLabel,
+      pages: pages,
       headline: 'Winding down',
       sub: 'A small snack is welcome, or call it a day.',
       showBed: true,
@@ -285,6 +338,7 @@ TodayView buildToday(
         nextNudgeAt(view, zone, cutoffMinutes, now, timing) ?? window.opensAt;
     return TodayView(
       dateLabel: dateLabel,
+      pages: pages,
       headline: 'Next: ${_shortName(nextName)}',
       countdown: (
         value: duration(msUntilOpen),
@@ -304,6 +358,7 @@ TodayView buildToday(
 
   return TodayView(
     dateLabel: dateLabel,
+    pages: pages,
     headline: '${_capitalised(_shortName(nextName))} time',
     sub: phase is InWindow
         ? 'Window’s open until about $closes. No rush.'

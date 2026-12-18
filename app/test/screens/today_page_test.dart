@@ -47,7 +47,19 @@ Map<String, Object?> mondayAnswer({String? closedAt}) {
     'name': name,
     'gapMs': gap,
     'duringTheNight': false,
-    'photos': <Object>[],
+    'photos': [
+      for (var k = 0; k < (id == 'e1' ? 3 : 1); k++)
+        {
+          'id': '$id-p$k',
+          'entryId': id,
+          'takenAt': at(time) + k * minuteMs,
+          'position': k,
+          'width': 1600,
+          'height': 1200,
+          'uploadedAt': k == 0 ? at(time) : null,
+          'url': k == 0 ? '/api/photos/$id-p$k' : null,
+        },
+    ],
   };
   return {
     'day': monday,
@@ -60,6 +72,14 @@ Map<String, Object?> mondayAnswer({String? closedAt}) {
     ],
   };
 }
+
+/// A 1×1 PNG, standing in for a meal photo.
+final png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+Finder pressLabelled(String label) =>
+    find.byWidgetPredicate((w) => w is Press && w.label == label);
 
 void main() {
   initTimeZones();
@@ -76,7 +96,9 @@ void main() {
         'alerts': <String, Object>{},
       }
       ..routes['/api/days/$monday'] = mondayAnswer()
-      ..routes['/api/days/$monday/close'] = {'closed': true};
+      ..routes['/api/days/$monday/close'] = {'closed': true}
+      ..routes['/api/photos/e0-p0'] = png
+      ..routes['/api/photos/e1-p0'] = png;
     clock = MovingClock(at('2026-12-14T14:22'));
     answers = MemoryAnswerStore();
   });
@@ -201,5 +223,69 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('SETTINGS'), findsOneWidget);
+  });
+
+  testWidgets('a card opens its entry full screen; steps, back and Close', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(
+      server.requests.map((r) => r.url.path),
+      containsAll(['/api/photos/e0-p0', '/api/photos/e1-p0']),
+      reason: 'the day\'s photos are fetched with the day',
+    );
+
+    await tester.tap(pressLabelled('Open Lunch, 12:10'));
+    await tester.pumpAndSettle();
+    expect(find.text('12:10 · MONDAY, DEC 14'), findsOneWidget);
+    expect(find.text('3 photos'), findsOneWidget);
+    expect(find.text('2h 30m after breakfast'), findsOneWidget);
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(pressLabelled('Latest'), findsOneWidget);
+
+    await tester.tap(find.text('1 / 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+
+    await tester.tap(pressLabelled('Breakfast'));
+    await tester.pumpAndSettle();
+    expect(find.text('9:40 · MONDAY, DEC 14'), findsOneWidget);
+    expect(pressLabelled('Start'), findsOneWidget);
+
+    // Android's back closes the pager, not the app.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('9:40 · MONDAY, DEC 14'), findsNothing);
+    expect(find.text('Next: snack'), findsOneWidget);
+
+    await tester.tap(pressLabelled('Open Breakfast, 9:40'));
+    await tester.pumpAndSettle();
+    await tester.tap(pressLabelled('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('9:40 · MONDAY, DEC 14'), findsNothing);
+  });
+
+  testWidgets('a drag down closes the pager; a short one springs back', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(pressLabelled('Open Lunch, 12:10'));
+    await tester.pumpAndSettle();
+
+    await tester.timedDrag(
+      find.text('Lunch').last,
+      const Offset(0, 60),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('12:10 · MONDAY, DEC 14'), findsOneWidget);
+
+    await tester.timedDrag(
+      find.text('Lunch').last,
+      const Offset(0, 240),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('12:10 · MONDAY, DEC 14'), findsNothing);
   });
 }
