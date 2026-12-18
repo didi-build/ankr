@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 class CredentialsChannel(
     private val activity: Activity,
@@ -82,10 +81,7 @@ class CredentialsChannel(
         }
     }
 
-    /**
-     * Google's "Sign in with Google" sheet for Ankr's web client id. Answers JSON with the ID token
-     * and the account's photo address (some Workspace tokens carry no `picture` claim).
-     */
+    /** Google's "Sign in with Google" sheet for Ankr's web client id; answers the ID token. */
     private suspend fun googleIdToken(clientId: String, nonce: String): String {
         val option = GetSignInWithGoogleOption.Builder(clientId).setNonce(nonce).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
@@ -93,11 +89,7 @@ class CredentialsChannel(
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
-            val google = GoogleIdTokenCredential.createFrom(credential.data)
-            return JSONObject()
-                .put("idToken", google.idToken)
-                .put("pictureUrl", google.profilePictureUri?.toString() ?: JSONObject.NULL)
-                .toString()
+            return GoogleIdTokenCredential.createFrom(credential.data).idToken
         }
         throw IllegalStateException("unexpected credential ${credential.type}")
     }

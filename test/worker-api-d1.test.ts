@@ -31,7 +31,6 @@ async function newUser(now: number): Promise<string> {
     email: "someone@example.test",
     createdAt: now,
     name: null,
-    pictureUrl: null,
   });
   return user.id;
 }

@@ -70,9 +70,8 @@ export interface User {
   /** The Google account's email, as Google last reported it. */
   email: string;
   createdAt: number;
-  /** The Google account's name and photo address at the last Google sign-in, if any (ADR 0027). */
+  /** The Google account's name at the last Google sign-in, if any (ADR 0027). */
   name: string | null;
-  pictureUrl: string | null;
 }
 
 /** A passkey's public half. The private key never leaves the phone. */

@@ -4,10 +4,10 @@
 // trades the one-time code for an ID token at Google's token endpoint, server to server over TLS,
 // with the client secret. OpenID Connect Core 3.1.3.7 lets a client that gets the ID token straight
 // from the token endpoint this way skip the token's signature check; the claims below are still
-// checked. The Worker reads only `sub`, `email`, `name` and `picture` from it (the last two for the
-// Account sheet, ADR 0027) and drops every Google token. Google may leave `name` or `picture` out of
-// the ID token (it does for some Google Workspace accounts), so when one is missing the Worker asks
-// Google's userinfo endpoint once with the access token from the same exchange, then drops it.
+// checked. The Worker reads only `sub`, `email` and `name` from it (the name for the Account sheet,
+// ADR 0027) and drops every Google token. Google may leave `name` out of the ID token, so when it is
+// missing the Worker asks Google's userinfo endpoint once with the access token from the same
+// exchange, then drops it. No photo is kept (ADR 0027 amendment).
 //
 // Docs: https://developers.google.com/identity/openid-connect/openid-connect
 
@@ -24,8 +24,6 @@ export interface GoogleIdentity {
   email: string;
   /** The account's display name, or null if Google sent none. */
   name: string | null;
-  /** The account's photo (an https address on Google's servers), or null. */
-  picture: string | null;
 }
 
 /** Why a Google sign-in was refused. Carries no data from Google. */
@@ -103,17 +101,16 @@ export async function exchangeCode(
 }
 
 /**
- * Fills a missing name or photo from Google's userinfo endpoint. Only fills gaps: the ID token's
- * values win, the answer must be for the same `sub`, and any failure keeps the identity as it was
- * (a missing photo never blocks sign-in).
+ * Fills a missing name from Google's userinfo endpoint. The ID token's name wins, the answer must be
+ * for the same `sub`, and any failure keeps the identity as it was (a missing name never blocks
+ * sign-in).
  */
 export async function withProfile(
   fetcher: typeof fetch,
   identity: GoogleIdentity,
   accessToken: string | null,
 ): Promise<GoogleIdentity> {
-  if (!accessToken || (identity.name !== null && identity.picture !== null))
-    return identity;
+  if (!accessToken || identity.name !== null) return identity;
   try {
     const answer = await fetcher(GOOGLE_USERINFO_URL, {
       headers: { authorization: `Bearer ${accessToken}` },
@@ -126,7 +123,6 @@ export async function withProfile(
     return {
       ...identity,
       name: identity.name ?? shortText(profile.name),
-      picture: identity.picture ?? httpsUrl(profile.picture),
     };
   } catch {
     return identity;
@@ -164,7 +160,6 @@ export function readIdToken(
     sub: claims.sub,
     email: claims.email,
     name: shortText(claims.name),
-    picture: httpsUrl(claims.picture),
   };
 }
 
@@ -173,16 +168,6 @@ function shortText(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed.slice(0, 200);
-}
-
-/** An https address of at most 2,000 characters; null for anything else. */
-function httpsUrl(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 2000) return null;
-  try {
-    return new URL(value).protocol === "https:" ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 function decodeClaims(idToken: string): Record<string, unknown> {

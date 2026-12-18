@@ -163,23 +163,15 @@ class SettingsView {
   final AlertSettings alerts;
 }
 
-/// Who is signed in, for the Account sheet (ADR 0027). Name and photo are Google's, if any.
+/// Who is signed in, for the Account sheet (ADR 0027). The name is Google's, if any.
 class AccountView {
-  const AccountView({
-    required this.email,
-    required this.name,
-    required this.pictureUrl,
-  });
+  const AccountView({required this.email, required this.name});
 
-  factory AccountView.fromJson(Json j) => AccountView(
-    email: j['email'] as String,
-    name: j['name'] as String?,
-    pictureUrl: j['pictureUrl'] as String?,
-  );
+  factory AccountView.fromJson(Json j) =>
+      AccountView(email: j['email'] as String, name: j['name'] as String?);
 
   final String email;
   final String? name;
-  final String? pictureUrl;
 }
 
 /// The entry name the server sends, by its label ("Breakfast", "Morning snack").

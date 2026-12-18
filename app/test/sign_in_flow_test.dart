@@ -77,17 +77,6 @@ void main() {
       expect(tokens.token, 'tok-google');
     });
 
-    test('passes on the phone\'s account photo when it has one', () async {
-      sheet.googlePicture = 'https://lh3.googleusercontent.com/a/me';
-      await flow.start();
-      await flow.google();
-      expect(server.bodyOf('/api/auth/app/google'), {
-        'idToken': 'google-id-token',
-        'flow': 'f-g',
-        'pictureUrl': 'https://lh3.googleusercontent.com/a/me',
-      });
-    });
-
     test('with a passkey already saved, goes straight in', () async {
       server.routes['/api/auth/app/google'] = {
         'token': 't',

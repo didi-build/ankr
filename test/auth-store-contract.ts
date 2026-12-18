@@ -22,7 +22,6 @@ export function userFor(overrides: Partial<User> = {}): User {
     email: `${id}@example.test`,
     createdAt: T0,
     name: null,
-    pictureUrl: null,
     ...overrides,
   };
 }
@@ -79,12 +78,7 @@ export function authStoreContract(name: string, makeStore: () => Promise<AuthSto
 
       it("keeps the stored name and photo when a sign-in doesn't carry them", async () => {
         const store = await makeStore();
-        const first = await store.signInWithGoogle(
-          userFor({
-            name: "Didi",
-            pictureUrl: "https://lh3.googleusercontent.com/a/me",
-          }),
-        );
+        const first = await store.signInWithGoogle(userFor({ name: "Didi" }));
         const again = await store.signInWithGoogle(
           userFor({ googleSub: first.googleSub, email: first.email }),
         );

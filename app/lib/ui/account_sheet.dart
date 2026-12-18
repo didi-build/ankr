@@ -27,7 +27,6 @@ class AccountSheet extends StatefulWidget {
   const AccountSheet({
     super.key,
     required this.name,
-    this.pictureUrl,
     this.onClosing,
     this.onClose,
     this.onExport,
@@ -43,9 +42,8 @@ class AccountSheet extends StatefulWidget {
     this.onDevLog,
   });
 
-  /// Their Google name (or email when Google gave none) and photo.
+  /// Their Google name (or email when Google gave none).
   final String name;
-  final String? pictureUrl;
 
   /// Closing started.
   final VoidCallback? onClosing;
@@ -256,11 +254,7 @@ class AccountSheetState extends State<AccountSheet>
                       child: Row(
                         spacing: 14,
                         children: [
-                          PersonAvatar(
-                            name: widget.name,
-                            pictureUrl: widget.pictureUrl,
-                            size: 64,
-                          ),
+                          const PersonAvatar(size: 64),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

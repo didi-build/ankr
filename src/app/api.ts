@@ -47,11 +47,10 @@ export interface SettingsView {
   alerts: AlertsView;
 }
 
-/** Who is signed in, for the Account sheet (ADR 0027). Name and photo are Google's, if any. */
+/** Who is signed in, for the Account sheet (ADR 0027). The name is Google's, if any. */
 export interface AccountView {
   email: string;
   name: string | null;
-  pictureUrl: string | null;
 }
 
 export interface SessionView {

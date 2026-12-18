@@ -14,6 +14,7 @@ import 'package:ankr/main.dart';
 import 'package:ankr/screens/settings/settings_page.dart';
 import 'package:ankr/ui/account_sheet.dart';
 import 'package:flutter/widgets.dart';
+import 'package:ankr/ui/person_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -37,11 +38,7 @@ void main() {
         'dayCutoffMinutes': 300,
         'alerts': {'nudgesOn': true, 'nudgeAfterMinutes': 180},
       }
-      ..routes['/api/account'] = {
-        'email': 'person@example.test',
-        'name': 'Sam',
-        'pictureUrl': null,
-      }
+      ..routes['/api/account'] = {'email': 'person@example.test', 'name': 'Sam'}
       ..routes['/api/alerts'] = {'saved': true}
       ..routes['/api/account/export'] = [80, 75, 3, 4]
       ..headers['/api/account/export'] = {
@@ -106,7 +103,13 @@ void main() {
     await openSettings(tester);
     expect(find.text('My rhythm'), findsOneWidget);
     expect(find.text('3 h'), findsOneWidget);
-    expect(find.text('S'), findsOneWidget, reason: 'Sam’s first letter');
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is FacePainter,
+      ),
+      findsOneWidget,
+      reason: 'the account face on the person button',
+    );
     expect(isOn(tester, 'Nudges'), isTrue);
     await tester.scrollUntilVisible(find.text('New day starts at'), 200);
     expect(find.text('5:00 am'), findsOneWidget);

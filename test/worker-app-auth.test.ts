@@ -128,13 +128,10 @@ async function setup() {
       }),
     );
   /** The whole Google sign-in, as the app does it. */
-  const googleSignIn = async (
-    overrides: Record<string, unknown> = {},
-    extra: Record<string, unknown> = {},
-  ) => {
+  const googleSignIn = async (overrides: Record<string, unknown> = {}) => {
     const start = await call("/api/auth/app/google/options");
     const idToken = await google.idToken(claimsFor(start.body.nonce, overrides));
-    return call("/api/auth/app/google", { idToken, flow: start.body.flow, ...extra });
+    return call("/api/auth/app/google", { idToken, flow: start.body.flow });
   };
   return { store, call, google, whoIs, googleSignIn, setNow: (t: number) => (now = t) };
 }
@@ -176,27 +173,6 @@ describe("Google sign-in from the app", () => {
     const first = await googleSignIn();
     const second = await googleSignIn();
     expect(await whoIs(second.body.token)).toBe(await whoIs(first.body.token));
-  });
-
-  it("takes the phone's Google photo only when the token has none, and only from Google", async () => {
-    const { googleSignIn, store } = await setup();
-    const phonePhoto = "https://lh3.googleusercontent.com/a/from-phone";
-    await googleSignIn(
-      { picture: undefined },
-      { pictureUrl: "https://example.test/me.jpg" },
-    );
-    expect((await store.getUser("id-1"))?.pictureUrl).toBeNull();
-    await googleSignIn({ picture: undefined }, { pictureUrl: phonePhoto });
-    expect((await store.getUser("id-1"))?.pictureUrl).toBe(phonePhoto);
-    await googleSignIn({ picture: undefined });
-    expect((await store.getUser("id-1"))?.pictureUrl).toBe(phonePhoto);
-    await googleSignIn(
-      { picture: "https://lh3.googleusercontent.com/a/token" },
-      { pictureUrl: phonePhoto },
-    );
-    expect((await store.getUser("id-1"))?.pictureUrl).toBe(
-      "https://lh3.googleusercontent.com/a/token",
-    );
   });
 
   it("refuses any other email", async () => {

@@ -231,10 +231,7 @@ export function SettingsPage() {
   };
 
   const who = account.state === "ready" ? account.data : null;
-  const person = {
-    name: who?.name ?? who?.email ?? "",
-    pictureUrl: who?.pictureUrl ?? undefined,
-  };
+  const person = { name: who?.name ?? who?.email ?? "" };
   const switches = rhythmSwitches(alerts ?? alertsFrom(null), perms);
 
   return (

@@ -37,3 +37,7 @@ The Android app rings the nudges, so it must read these settings, and the page m
 - A settings change reaches the phone's alarms at its next fetch: when Ankr opens, within 15 minutes, or just before a nudge rings.
 - Sound pickers (Soft chime, Ship's bell) show their value only; choosing a sound is later work. Stop nudges at and Snooze for show their value; the server already honours other values.
 - The data map gains `alert_settings` and `users.name`, `users.picture_url`; the privacy section says so. Export includes them; Delete account removes them.
+
+## Amendment (2026-12-18): no Google photo
+
+Didi asked not to keep the Google photo: a stored address goes stale when the Google photo changes, and the Android app can't fetch it on its own without asking Google for one more permission at sign-in. Migration 0003 drops `users.picture_url`; the Worker no longer reads `picture` and asks userinfo only for a missing name; `GET /api/account` answers `{ email, name }`. The Flutter app shows a drawn face on the Account button and sheet instead; the web Account sheet shows the first letter.
