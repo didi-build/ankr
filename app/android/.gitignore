@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# The repo's root .gitignore ignores every build/ folder, which would also hide the Kotlin package
+# folder (the package is build.didi.ankr) and leave the APK without MainActivity. Keep it.
+!/app/src/main/kotlin/build/
