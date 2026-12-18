@@ -20,12 +20,14 @@ dependencies:
   path: ^1.9.1
   sqflite: ^2.4.7
   timezone: ^0.11.2
+  uuid: ^4.7.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.8
+  fake_async: ^1.3.3
 
 flutter:
   # Hanken Grotesk, the Rhythm font (ADR 0015), as static instances of Google Fonts' variable font

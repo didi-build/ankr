@@ -1,0 +1,450 @@
+// The outbox (ADR 0010): a log is saved on the phone first and sent when there is signal. Every
+// request carries ids made on the phone and the server's PUTs are repeat-safe, so a retry after a
+// lost answer never makes a second meal. Requests go in the order they were saved (an entry
+// before its photos) and leave the outbox only once the server confirms them.
+//
+// Plain Dart behind two interfaces, a store and a transport, so order, retry and refusals are
+// unit-tested without SQLite or a network.
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../core/types.dart';
+import 'api.dart';
+
+/// One request still to send.
+sealed class OutboxItem {
+  const OutboxItem({
+    this.seq = 0,
+    this.createdAt = 0,
+    this.attempts = 0,
+    this.lastError,
+    this.stuck = false,
+  });
+
+  /// Its place in the line, given by the store.
+  final int seq;
+  final int createdAt;
+  final int attempts;
+
+  /// The last failure, for the Developer log.
+  final String? lastError;
+
+  /// The server refused it for good: kept, so nothing is lost, but no longer sent.
+  final bool stuck;
+}
+
+/// `PUT /api/entries/{id}`.
+final class EntryItem extends OutboxItem {
+  const EntryItem({
+    required this.entryId,
+    required this.startedAt,
+    required this.tz,
+    this.note,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String entryId;
+  final int startedAt;
+  final String tz;
+  final String? note;
+}
+
+/// `PUT /api/entries/{entryId}/photos/{photoId}`, with the prepared JPEG.
+final class PhotoItem extends OutboxItem {
+  const PhotoItem({
+    required this.entryId,
+    required this.photoId,
+    required this.takenAt,
+    required this.jpeg,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String entryId;
+  final String photoId;
+  final int takenAt;
+  final Uint8List jpeg;
+}
+
+/// `POST /api/days/{day}/close` (Going to bed; closing twice keeps the first close).
+final class CloseDayItem extends OutboxItem {
+  const CloseDayItem({
+    required this.day,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String day;
+}
+
+/// Where the outbox lives (SQLite on the phone, memory in tests).
+abstract interface class OutboxStore {
+  /// Adds [items] together (all or none) at the end of the line.
+  Future<void> addAll(List<OutboxItem> items);
+
+  /// Every item, in order.
+  Future<List<OutboxItem>> list();
+  Future<void> remove(int seq);
+  Future<void> noteFailure(int seq, String error, {required bool stuck});
+
+  /// Delete account only: what is left would belong to nobody.
+  Future<void> clear();
+}
+
+/// The three requests the outbox sends; [AnkrApi] is the real one.
+abstract interface class OutboxTransport {
+  Future<void> putEntry(
+    String id, {
+    required int startedAt,
+    required String tz,
+    String? note,
+  });
+  Future<void> putPhoto(
+    String entryId,
+    String photoId, {
+    required int takenAt,
+    required Uint8List jpeg,
+  });
+  Future<void> closeDay(String day);
+}
+
+/// A photo the person took, ready to save.
+typedef NewPhoto = ({int takenAt, Uint8List jpeg});
+
+/// Waits after the 1st, 2nd, 3rd and later failures in a row.
+const defaultRetryDelays = [
+  Duration(seconds: 5),
+  Duration(seconds: 15),
+  Duration(minutes: 1),
+  Duration(minutes: 5),
+];
+
+class Outbox extends ChangeNotifier {
+  Outbox({
+    required this._store,
+    required this._transport,
+    this._clock = const SystemClock(),
+    this.onSent,
+    this.retryDelays = defaultRetryDelays,
+  });
+
+  final OutboxStore _store;
+  final OutboxTransport _transport;
+  final Clock _clock;
+
+  /// Called after a send round that delivered something: the server's answers are out of date.
+  final void Function()? onSent;
+  final List<Duration> retryDelays;
+
+  static const _uuid = Uuid();
+
+  List<OutboxItem> _items = const [];
+  Future<void>? _running;
+  Future<void>? _queued;
+  Timer? _retry;
+  int _failuresInARow = 0;
+
+  /// Everything not yet confirmed, in order.
+  List<OutboxItem> get items => _items;
+
+  /// How many requests are waiting to send (the "waiting to send" state); stuck ones not counted.
+  int get waiting => _items.where((i) => !i.stuck).length;
+
+  /// The entry still on the phone only, if [entryId] is one.
+  EntryItem? pendingEntry(String entryId) => _items
+      .whereType<EntryItem>()
+      .where((e) => e.entryId == entryId)
+      .firstOrNull;
+
+  /// Entries not yet on the server, for Today to show at once.
+  List<EntryItem> get pendingEntries => _items.whereType<EntryItem>().toList();
+
+  /// Photos of [entryId] not yet on the server, for the screens to show from the phone.
+  List<PhotoItem> pendingPhotos(String entryId) =>
+      _items.whereType<PhotoItem>().where((p) => p.entryId == entryId).toList();
+
+  /// Reads what the phone kept. Call once at open; sending starts with [flush].
+  Future<void> restore() async {
+    _items = await _store.list();
+    notifyListeners();
+  }
+
+  /// Saves a new log with its photos; answers the entry's id. Sending starts at once.
+  Future<String> saveLog({
+    required int startedAt,
+    required String tz,
+    String? note,
+    List<NewPhoto> photos = const [],
+  }) async {
+    final entryId = _uuid.v4();
+    final now = _clock.now();
+    await _add([
+      EntryItem(
+        entryId: entryId,
+        startedAt: startedAt,
+        tz: tz,
+        note: note,
+        createdAt: now,
+      ),
+      for (final photo in photos)
+        PhotoItem(
+          entryId: entryId,
+          photoId: _uuid.v4(),
+          takenAt: photo.takenAt,
+          jpeg: photo.jpeg,
+          createdAt: now,
+        ),
+    ]);
+    return entryId;
+  }
+
+  /// Going to bed for [day].
+  Future<void> closeDay(String day) =>
+      _add([CloseDayItem(day: day, createdAt: _clock.now())]);
+
+  Future<void> _add(List<OutboxItem> items) async {
+    await _store.addAll(items);
+    _items = await _store.list();
+    notifyListeners();
+    unawaited(flush());
+  }
+
+  /// Sends now: after a save, when the app comes back, after signing in. One round at a time; a
+  /// call during a round queues one more round (shared by every caller meanwhile), which sends
+  /// what was added since.
+  Future<void> flush() {
+    _retry?.cancel();
+    _retry = null;
+    final running = _running;
+    if (running == null) {
+      return _running = _round().whenComplete(() => _running = null);
+    }
+    return _queued ??= running.then((_) {}, onError: (_) {}).then((_) {
+      _queued = null;
+      return flush();
+    });
+  }
+
+  /// Settles once no send round is running or queued.
+  Future<void> whenIdle() async {
+    while (_running != null || _queued != null) {
+      await (_queued ?? _running)!.then((_) {}, onError: (_) {});
+    }
+  }
+
+  Future<void> _round() async {
+    var sent = false;
+    final stuckEntries = <String>{};
+    try {
+      for (final item in List.of(_items)) {
+        if (item.stuck) {
+          if (item is EntryItem) stuckEntries.add(item.entryId);
+          continue;
+        }
+        // A photo can't go before its entry: if the entry was refused, keep the photo too.
+        if (item is PhotoItem && stuckEntries.contains(item.entryId)) {
+          await _fail(item, 'its entry was refused', stuck: true);
+          continue;
+        }
+        try {
+          await _send(item);
+        } on SignedOutException {
+          // Waits for sign-in, which flushes again.
+          return;
+        } on ApiException catch (error) {
+          if (_retryable(error)) {
+            await _fail(item, error.toString(), stuck: false);
+            _scheduleRetry();
+            return;
+          }
+          await _fail(item, error.toString(), stuck: true);
+          if (item is EntryItem) stuckEntries.add(item.entryId);
+          continue;
+        }
+        await _store.remove(item.seq);
+        _items = [
+          for (final i in _items)
+            if (i.seq != item.seq) i,
+        ];
+        _failuresInARow = 0;
+        sent = true;
+        notifyListeners();
+      }
+    } finally {
+      if (sent) onSent?.call();
+    }
+  }
+
+  Future<void> _send(OutboxItem item) => switch (item) {
+    EntryItem() => _transport.putEntry(
+      item.entryId,
+      startedAt: item.startedAt,
+      tz: item.tz,
+      note: item.note,
+    ),
+    PhotoItem() => _transport.putPhoto(
+      item.entryId,
+      item.photoId,
+      takenAt: item.takenAt,
+      jpeg: item.jpeg,
+    ),
+    CloseDayItem() => _transport.closeDay(item.day),
+  };
+
+  /// No answer, a server error, a timeout or "too many": try again later. Any other refusal
+  /// (a 400 or 404) would be refused again.
+  static bool _retryable(ApiException error) =>
+      error.offline ||
+      error.status >= 500 ||
+      error.status == 408 ||
+      error.status == 429;
+
+  Future<void> _fail(
+    OutboxItem item,
+    String error, {
+    required bool stuck,
+  }) async {
+    await _store.noteFailure(item.seq, error, stuck: stuck);
+    _items = await _store.list();
+    notifyListeners();
+  }
+
+  void _scheduleRetry() {
+    _failuresInARow += 1;
+    final wait =
+        retryDelays[(_failuresInARow - 1).clamp(0, retryDelays.length - 1)];
+    _retry?.cancel();
+    _retry = Timer(wait, () => unawaited(flush()));
+  }
+
+  /// Delete account: forgets every unsent request.
+  Future<void> clear() async {
+    _retry?.cancel();
+    await _store.clear();
+    _items = const [];
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+}
+
+/// An item as a row of the `outbox` table (./database.dart); [OutboxStore]s keep rows, so the
+/// memory store in tests reads and writes exactly what SQLite does.
+Map<String, Object?> outboxRow(OutboxItem item) => {
+  'created_at': item.createdAt,
+  ...switch (item) {
+    EntryItem() => {
+      'kind': 'entry',
+      'entry_id': item.entryId,
+      'started_at': item.startedAt,
+      'tz': item.tz,
+      'note': item.note,
+    },
+    PhotoItem() => {
+      'kind': 'photo',
+      'entry_id': item.entryId,
+      'photo_id': item.photoId,
+      'taken_at': item.takenAt,
+      'jpeg': item.jpeg,
+    },
+    CloseDayItem() => {'kind': 'close', 'day': item.day},
+  },
+};
+
+/// The item a row of the `outbox` table holds.
+OutboxItem outboxItem(Map<String, Object?> row) {
+  final seq = row['seq']! as int;
+  final createdAt = row['created_at']! as int;
+  final attempts = row['attempts'] as int? ?? 0;
+  final lastError = row['last_error'] as String?;
+  final stuck = (row['stuck'] as int? ?? 0) != 0;
+  return switch (row['kind']) {
+    'entry' => EntryItem(
+      entryId: row['entry_id']! as String,
+      startedAt: row['started_at']! as int,
+      tz: row['tz']! as String,
+      note: row['note'] as String?,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'photo' => PhotoItem(
+      entryId: row['entry_id']! as String,
+      photoId: row['photo_id']! as String,
+      takenAt: row['taken_at']! as int,
+      jpeg: row['jpeg']! as Uint8List,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'close' => CloseDayItem(
+      day: row['day']! as String,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    final kind => throw StateError('unknown outbox kind $kind'),
+  };
+}
+
+/// The outbox in memory, as rows, for tests.
+class MemoryOutboxStore implements OutboxStore {
+  final _rows = <Map<String, Object?>>[];
+  int _next = 1;
+
+  @override
+  Future<void> addAll(List<OutboxItem> items) async {
+    for (final item in items) {
+      _rows.add({
+        ...outboxRow(item),
+        'seq': _next++,
+        'attempts': 0,
+        'stuck': 0,
+      });
+    }
+  }
+
+  @override
+  Future<List<OutboxItem>> list() async => [
+    for (final r in _rows) outboxItem(r),
+  ];
+
+  @override
+  Future<void> remove(int seq) async =>
+      _rows.removeWhere((r) => r['seq'] == seq);
+
+  @override
+  Future<void> noteFailure(int seq, String error, {required bool stuck}) async {
+    for (final r in _rows.where((r) => r['seq'] == seq)) {
+      r['attempts'] = (r['attempts']! as int) + 1;
+      r['last_error'] = error;
+      r['stuck'] = stuck ? 1 : 0;
+    }
+  }
+
+  @override
+  Future<void> clear() async => _rows.clear();
+}

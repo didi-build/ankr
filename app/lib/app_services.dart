@@ -1,6 +1,7 @@
-// The app's long-lived parts, made once at open and handed to the screens: sign-in, the API client
-// and the data cache with its copy on the phone. Signing out, or a 401 from any request, forgets
-// the token and every kept answer.
+// The app's long-lived parts, made once at open and handed to the screens: sign-in, the API client,
+// the data cache with its copy on the phone, and the outbox of logs not yet sent. Signing out, or
+// a 401 from any request, forgets the token and every kept answer; the outbox keeps its logs and
+// sends them after the next sign-in, so nothing saved is lost.
 
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
@@ -12,6 +13,7 @@ import 'auth/token_store.dart';
 import 'data/api.dart';
 import 'data/data_cache.dart';
 import 'data/database.dart';
+import 'data/outbox.dart';
 
 class AppServices {
   AppServices({
@@ -20,6 +22,7 @@ class AppServices {
     required Credentials credentials,
     required TokenStore tokens,
     AnswerStore? answers,
+    OutboxStore? outboxStore,
   }) : signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
          credentials: credentials,
@@ -35,6 +38,23 @@ class AppServices {
         cache.clear();
       },
     );
+    outbox = Outbox(
+      store: outboxStore ?? MemoryOutboxStore(),
+      transport: api,
+      onSent: cache.invalidateAll,
+    );
+    signIn.addListener(_signInChanged);
+  }
+
+  SignInStep? _lastStep;
+
+  /// Signing in (again) sends what waited in the outbox.
+  void _signInChanged() {
+    final step = signIn.step;
+    if (step == SignInStep.signedIn && _lastStep != SignInStep.signedIn) {
+      outbox.flush().ignore();
+    }
+    _lastStep = step;
   }
 
   /// The phone's real parts: Android's account sheet, encrypted storage and SQLite.
@@ -46,17 +66,27 @@ class AppServices {
       credentials: const PlatformCredentials(),
       tokens: const SecureTokenStore(),
       answers: SqliteAnswerStore(db),
+      outboxStore: SqliteOutboxStore(db),
     );
   }
 
   final SignInFlow signIn;
   final DataCache cache;
   late final AnkrApi api;
+  late final Outbox outbox;
 
-  /// Reads what the phone kept, then decides sign-in. Call once at open.
+  /// Reads what the phone kept, then decides sign-in (which sends the outbox). Call once at open.
   Future<void> start() async {
     await cache.restore();
+    await outbox.restore();
     await signIn.start();
+  }
+
+  /// The app came back to the screen: send what waits, and refresh what screens show.
+  void resumed() {
+    if (signIn.step != SignInStep.signedIn) return;
+    outbox.flush().ignore();
+    cache.invalidateAll();
   }
 
   /// Sign out: the server session, the token and every kept answer.

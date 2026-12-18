@@ -17,6 +17,7 @@ const baseUrl = String.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final services = await AppServices.open(Uri.parse(baseUrl));
+  AppLifecycleListener(onResume: services.resumed);
   runApp(AnkrApp(signIn: services.signIn));
   await services.start();
 }

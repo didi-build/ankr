@@ -1,7 +1,11 @@
 // Integration seam: the real SQLite schema and SqliteAnswerStore, through sqflite's desktop FFI
 // driver (the same SQL the phone runs), in memory.
 
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:ankr/data/database.dart';
+import 'package:ankr/data/outbox.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -26,5 +30,83 @@ void main() {
 
     await store.clear();
     expect(await store.readAll(), isEmpty);
+  });
+
+  test(
+    'the outbox keeps items in order, with failures and stuck marks',
+    () async {
+      final db = await openAnkrDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(db.close);
+      final store = SqliteOutboxStore(db);
+      final jpeg = Uint8List.fromList([1, 2, 3]);
+
+      await store.addAll([
+        const EntryItem(
+          entryId: 'e',
+          startedAt: 5,
+          tz: 'UTC',
+          note: 'n',
+          createdAt: 9,
+        ),
+        PhotoItem(
+          entryId: 'e',
+          photoId: 'p',
+          takenAt: 6,
+          jpeg: jpeg,
+          createdAt: 9,
+        ),
+        const CloseDayItem(day: '2026-12-18', createdAt: 9),
+      ]);
+      var items = await store.list();
+      expect(items.map((i) => i.runtimeType), [
+        EntryItem,
+        PhotoItem,
+        CloseDayItem,
+      ]);
+      expect((items[1] as PhotoItem).jpeg, jpeg);
+      expect((items[0] as EntryItem).note, 'n');
+
+      await store.noteFailure(items[0].seq, 'offline', stuck: false);
+      await store.noteFailure(items[0].seq, 'refused', stuck: true);
+      await store.remove(items[2].seq);
+      items = await store.list();
+      expect(items.length, 2);
+      expect(items[0].attempts, 2);
+      expect(items[0].lastError, 'refused');
+      expect(items[0].stuck, isTrue);
+    },
+  );
+
+  test('a version 1 database upgrades and keeps its answers', () async {
+    final dir = await Directory.systemTemp.createTemp('ankr-db');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/ankr.db';
+    final v1 = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE answers (key TEXT PRIMARY KEY, json TEXT NOT NULL, '
+            'fetched_at INTEGER NOT NULL)',
+          );
+          await db.insert('answers', {
+            'key': 'settings',
+            'json': '{}',
+            'fetched_at': 1,
+          });
+        },
+      ),
+    );
+    await v1.close();
+
+    final db = await openAnkrDatabase(factory: databaseFactoryFfi, path: path);
+    addTearDown(db.close);
+    expect(await db.getVersion(), 2);
+    expect((await SqliteAnswerStore(db).readAll()).keys, ['settings']);
+    expect(await SqliteOutboxStore(db).list(), isEmpty);
   });
 }
