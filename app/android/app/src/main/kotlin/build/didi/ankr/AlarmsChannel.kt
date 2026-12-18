@@ -55,9 +55,9 @@ class AlarmsChannel(
             }
             "perms" -> result.success(AppLinks.perms(context))
             "ask" -> {
-                val what = call.argument<String>("channel")
-                if (what != "notifications" && what != "alarms") {
-                    result.error("bad_args", "channel is notifications or alarms", null)
+                val what = call.argument<String>("permission")
+                if (what !in setOf("notifications", "overlay", "fullscreen")) {
+                    result.error("bad_args", "permission is notifications, overlay or fullscreen", null)
                     return
                 }
                 context.startActivity(

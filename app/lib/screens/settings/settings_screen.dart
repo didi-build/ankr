@@ -55,8 +55,8 @@ class SettingsScreen extends StatelessWidget {
   /// Pull to refresh.
   final Future<void> Function()? onRefresh;
 
-  /// Grant permission, under a channel Android took the permission of.
-  final ValueChanged<AlertChannel>? onGrant;
+  /// Grant permission on one missing permission's line: opens that permission's page only.
+  final ValueChanged<PhonePermission>? onGrant;
 
   @override
   Widget build(BuildContext context) {
@@ -201,12 +201,12 @@ class SettingsScreen extends StatelessWidget {
                           on: r.notifications,
                           onToggle: toggle(RhythmSwitch.notifications),
                         ),
-                        if (r.notificationsNeedPermission)
+                        for (final p in r.notificationsMissing)
                           SettingsGrantLine(
-                            text: 'Android isn’t letting Ankr show notifications.',
+                            text: grantText(p),
                             onAction: onGrant == null
                                 ? null
-                                : () => onGrant!(AlertChannel.notifications),
+                                : () => onGrant!(p),
                           ),
                         if (r.notifications) ...[
                           SettingsSwitchRow(
@@ -251,12 +251,12 @@ class SettingsScreen extends StatelessWidget {
                           on: r.alarms,
                           onToggle: toggle(RhythmSwitch.alarms),
                         ),
-                        if (r.alarmsNeedPermission)
+                        for (final p in r.alarmsMissing)
                           SettingsGrantLine(
-                            text: 'Android isn’t letting Ankr ring alarms.',
+                            text: grantText(p),
                             onAction: onGrant == null
                                 ? null
-                                : () => onGrant!(AlertChannel.alarms),
+                                : () => onGrant!(p),
                           ),
                         if (r.alarms) ...[
                           SettingsTextRow(label: 'Sound', value: alarmSound),

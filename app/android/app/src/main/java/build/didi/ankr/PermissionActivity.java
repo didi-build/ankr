@@ -17,19 +17,21 @@ import android.widget.Toast;
  *
  * - notifications: Android's "Allow notifications?" pop-up. When Android no longer shows it
  *   (denied twice), Ankr's notification settings instead.
- * - alarms: Android has no pop-up for these, so the settings pages in turn: Display over other
- *   apps (the large banner), then Full screen notifications (the anchor screen, Android 14+).
- *   Each is skipped when already on.
+ * - overlay: the Display over other apps page (the alarm's large banner).
+ * - fullscreen: the Full screen alerts page (the anchor screen when locked, Android 14+).
+ *
+ * Each ask opens one page only, so My rhythm can show a line and a button for each permission
+ * (Didi found one button walking through several pages confusing). Skipped when already on.
  *
  * When the flow ends it closes, and My rhythm (lib/screens/settings/settings_page.dart) reads what
  * Android now allows as the app comes back, then turns the switch on or leaves it off.
  */
 public class PermissionActivity extends Activity {
-    /** What to ask for: "notifications" or "alarms". */
+    /** What to ask for: "notifications", "overlay" or "fullscreen". */
     static final String EXTRA_ASK = "build.didi.ankr.ASK";
     private static final int ASK_NOTIFICATIONS = 1;
 
-    /** Settings pages still to open for the alarms flow, in order. */
+    /** Settings pages still to open, in order. */
     private final java.util.ArrayDeque<String> pages = new java.util.ArrayDeque<>();
     /** True once a settings page has been started for this flow. */
     private boolean away;
@@ -48,10 +50,12 @@ public class PermissionActivity extends Activity {
         if ("notifications".equals(what)) {
             store.saveLink("asking for notifications");
             askNotifications();
-        } else if ("alarms".equals(what)) {
-            store.saveLink("asking for alarms (" + AppLinks.perms(this) + ")");
-            if (!Settings.canDrawOverlays(this)) pages.add(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-            if (!NudgeAlarms.canShowFullScreen(this)) {
+        } else if ("overlay".equals(what) || "fullscreen".equals(what)) {
+            store.saveLink("asking for " + what + " (" + AppLinks.perms(this) + ")");
+            if ("overlay".equals(what) && !Settings.canDrawOverlays(this)) {
+                pages.add(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+            }
+            if ("fullscreen".equals(what) && !NudgeAlarms.canShowFullScreen(this)) {
                 pages.add(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
             }
             nextPage();
@@ -165,7 +169,7 @@ public class PermissionActivity extends Activity {
             return "Turn on \"Display over other apps\" for " + app + ", then come back.";
         }
         if (Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT.equals(action)) {
-            return "Turn on full screen alerts for " + app + ", then come back.";
+            return "Turn on \"Full screen alerts\" for " + app + ", then come back.";
         }
         if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action)) {
             return "Turn on notifications for " + app + ", then come back.";

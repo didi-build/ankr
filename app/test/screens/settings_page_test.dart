@@ -6,6 +6,7 @@
 // lib/view/rhythm.dart's business, unit-tested in test/view/rhythm_test.dart.
 
 import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/view/rhythm.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
@@ -160,25 +161,38 @@ void main() {
   });
 
   testWidgets(
-    'a channel Android took the permission of says so, and Grant permission asks',
+    'each missing permission gets its own line, and its button asks for that one only',
     (tester) async {
       phone.allowed = {'notifications', 'exact'};
       await openSettings(tester);
       expect(isOn(tester, 'Alarms'), isTrue);
-      await tester.scrollUntilVisible(
-        find.text('Android isn’t letting Ankr ring alarms.'),
-        200,
-      );
+      final overlay = find.text(grantText(PhonePermission.overlay));
+      final fullscreen = find.text(grantText(PhonePermission.fullscreen));
+      await tester.scrollUntilVisible(fullscreen, 200);
+      expect(overlay, findsOneWidget);
+      expect(pressLabelled('Grant permission'), findsNWidgets(2));
+
+      await tester.tap(pressLabelled('Grant permission').last);
+      await tester.pumpAndSettle();
+      expect(phone.asked, [PhonePermission.fullscreen]);
+
+      phone.allowed = {'notifications', 'fullscreen', 'exact'};
+      await comeBack(tester);
+      expect(fullscreen, findsNothing);
+      expect(overlay, findsOneWidget);
+
+      await tester.ensureVisible(pressLabelled('Grant permission'));
+      await tester.pumpAndSettle();
       await tester.tap(pressLabelled('Grant permission'));
       await tester.pumpAndSettle();
-      expect(phone.asked, [AlertChannel.alarms]);
-
+      expect(phone.asked, [
+        PhonePermission.fullscreen,
+        PhonePermission.overlay,
+      ]);
       phone.allowed = {'notifications', 'overlay', 'fullscreen', 'exact'};
       await comeBack(tester);
-      expect(
-        find.text('Android isn’t letting Ankr ring alarms.'),
-        findsNothing,
-      );
+      expect(overlay, findsNothing);
+      expect(pressLabelled('Grant permission'), findsNothing);
     },
   );
 
@@ -200,7 +214,7 @@ void main() {
 
       await tester.tap(toggle('Alarms'));
       await tester.pumpAndSettle();
-      expect(phone.asked, [AlertChannel.alarms]);
+      expect(phone.asked, [PhonePermission.overlay]);
       expect(
         isOn(tester, 'Alarms'),
         isFalse,
@@ -219,12 +233,15 @@ void main() {
         isEmpty,
       );
 
+      // Android said yes to Display over other apps: Alarms turns on, and Full screen alerts
+      // shows as its own line.
       await tester.tap(toggle('Alarms'));
       await tester.pumpAndSettle();
-      phone.allowed = {'notifications', 'overlay', 'fullscreen', 'exact'};
+      phone.allowed = {'notifications', 'overlay', 'exact'};
       await comeBack(tester);
       expect(isOn(tester, 'Alarms'), isTrue);
       expect(server.bodyOf('/api/alerts')['alarms'], containsPair('on', true));
+      expect(find.text(grantText(PhonePermission.fullscreen)), findsOneWidget);
     },
   );
 

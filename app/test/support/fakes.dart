@@ -92,7 +92,7 @@ class FakePhoneAlarms implements PhoneAlarms {
   /// What Android allows; null plays "not on a phone".
   PhonePerms? allowed;
   String? appVersion;
-  final asked = <AlertChannel>[];
+  final asked = <PhonePermission>[];
   int testNudges = 0;
   int devLogs = 0;
 
@@ -100,7 +100,7 @@ class FakePhoneAlarms implements PhoneAlarms {
   Future<PhonePerms?> perms() async => allowed;
 
   @override
-  Future<void> ask(AlertChannel channel) async => asked.add(channel);
+  Future<void> ask(PhonePermission permission) async => asked.add(permission);
 
   @override
   Future<void> testNudge() async => testNudges++;

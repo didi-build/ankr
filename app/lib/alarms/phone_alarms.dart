@@ -1,5 +1,5 @@
 // What My rhythm and the Account sheet ask of the phone's alarms (AlarmsChannel.kt): what Android
-// allows Ankr now, Android's permission step for a channel, a test nudge, the Developer log and
+// allows Ankr now, Android's page for one permission, a test nudge, the Developer log and
 // the app's version. Off a phone (tests, desktop) there is nothing to ask: `perms` answers null,
 // and the screens then show no permission step and no Developer section.
 
@@ -7,29 +7,45 @@ import 'package:flutter/services.dart';
 
 import 'speed_meter.dart';
 
-/// A channel My rhythm can turn on, and the permission it needs from Android.
+/// A channel My rhythm can turn on.
 enum AlertChannel { notifications, alarms }
 
-/// What Android allows Ankr (AppLinks.perms): notifications, overlay (the large banner),
-/// fullscreen (the anchor screen), exact (nudges on time).
+/// A permission Android gives Ankr, named as AppLinks.perms names it: notifications, overlay
+/// (Display over other apps: the alarm's large banner), fullscreen (Full screen alerts: the anchor
+/// screen on a locked phone).
+enum PhonePermission { notifications, overlay, fullscreen }
+
+/// What Android allows Ankr (AppLinks.perms): the [PhonePermission] names, plus exact (nudges on
+/// time).
 typedef PhonePerms = Set<String>;
 
-/// True when Android allows what [channel] needs. Alarms need both the banner over other apps and
-/// the full-screen anchor screen (the web's channelAllowed, src/app/android-app.ts).
+/// What [channel] needs from Android, in the order My rhythm asks. Alarms need both the banner over
+/// other apps and the full-screen anchor screen (the web's channelAllowed, src/app/android-app.ts).
+List<PhonePermission> permissionsFor(AlertChannel channel) => switch (channel) {
+  AlertChannel.notifications => const [PhonePermission.notifications],
+  AlertChannel.alarms => const [
+    PhonePermission.overlay,
+    PhonePermission.fullscreen,
+  ],
+};
+
+/// What [channel] needs that Android doesn't allow now.
+List<PhonePermission> missingFor(PhonePerms perms, AlertChannel channel) => [
+  for (final p in permissionsFor(channel))
+    if (!perms.contains(p.name)) p,
+];
+
+/// True when Android allows everything [channel] needs.
 bool channelAllowed(PhonePerms perms, AlertChannel channel) =>
-    switch (channel) {
-      AlertChannel.notifications => perms.contains('notifications'),
-      AlertChannel.alarms =>
-        perms.contains('overlay') && perms.contains('fullscreen'),
-    };
+    missingFor(perms, channel).isEmpty;
 
 /// The phone's side of nudges, as screens use it (a fake in tests).
 abstract class PhoneAlarms {
   /// What Android allows now, or null off a phone.
   Future<PhonePerms?> perms();
 
-  /// Starts Android's permission step for [channel]; the app comes back when it ends.
-  Future<void> ask(AlertChannel channel);
+  /// Opens Android's page (or pop-up) for [permission] alone; the app comes back when it ends.
+  Future<void> ask(PhonePermission permission);
 
   /// Rings a sample nudge in 10 seconds, with the person's alarm settings.
   Future<void> testNudge();
@@ -60,8 +76,8 @@ class DevicePhoneAlarms implements PhoneAlarms {
   }
 
   @override
-  Future<void> ask(AlertChannel channel) =>
-      _call<void>('ask', {'channel': channel.name});
+  Future<void> ask(PhonePermission permission) =>
+      _call<void>('ask', {'permission': permission.name});
 
   @override
   Future<void> testNudge() => _call<void>('testNudge');
@@ -101,7 +117,7 @@ class NoPhoneAlarms implements PhoneAlarms {
   Future<PhonePerms?> perms() async => null;
 
   @override
-  Future<void> ask(AlertChannel channel) async {}
+  Future<void> ask(PhonePermission permission) async {}
 
   @override
   Future<void> testNudge() async {}
