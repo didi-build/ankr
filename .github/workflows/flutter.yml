@@ -80,6 +80,25 @@ jobs:
           fi
           printf '%s' "$ANKR_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ankr-release.keystore"
           echo "ANKR_KEYSTORE_PATH=$RUNNER_TEMP/ankr-release.keystore" >> "$GITHUB_ENV"
+      # Gradle downloads the NDK and CMake on first use and gives up on one broken download (it
+      # happened three times on 2026-12-18: "Archive is not a ZIP archive"). Install them first,
+      # retrying. Versions: Flutter's flutter.ndkVersion and the CMake a plugin's native build asks for.
+      - name: Install the NDK and CMake (with retries)
+        run: |
+          # No pipefail: `yes` always ends on a broken pipe, so only sdkmanager's status counts.
+          set -u
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          log="$RUNNER_TEMP/sdk-install.log"
+          for attempt in 1 2 3; do
+            if yes 2>/dev/null | "$sdk" --install "ndk;28.2.13676358" "cmake;3.22.1" > "$log" 2>&1; then
+              exit 0
+            fi
+            tail -n 20 "$log"
+            echo "::warning::SDK install attempt $attempt failed; retrying"
+            sleep $((attempt * 15))
+          done
+          echo "::error::Could not install the NDK and CMake"
+          exit 1
       - name: Build the test APK (build.didi.ankr.next)
         working-directory: app
         env:
