@@ -1,13 +1,10 @@
 // Ankr for Android, in Flutter (ADR 0029). The app opens on sign-in until a session token is
-// stored, then on the frame; screens and the local database arrive in the following PRs.
+// stored, then on the frame; the screens arrive in the following PRs.
 
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
-import 'auth/auth_client.dart';
-import 'auth/credentials.dart';
+import 'app_services.dart';
 import 'auth/sign_in.dart';
-import 'auth/token_store.dart';
 import 'screens/sign_in_screen.dart';
 import 'theme/rhythm.dart';
 
@@ -17,15 +14,11 @@ const baseUrl = String.fromEnvironment(
   defaultValue: 'https://ankr.didi.build',
 );
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final flow = SignInFlow(
-    client: AuthClient(http.Client(), Uri.parse(baseUrl)),
-    credentials: const PlatformCredentials(),
-    tokens: const SecureTokenStore(),
-  );
-  runApp(AnkrApp(signIn: flow));
-  flow.start();
+  final services = await AppServices.open(Uri.parse(baseUrl));
+  runApp(AnkrApp(signIn: services.signIn));
+  await services.start();
 }
 
 class AnkrApp extends StatelessWidget {

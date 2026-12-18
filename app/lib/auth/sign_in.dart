@@ -197,6 +197,13 @@ class SignInFlow extends ChangeNotifier {
   /// "Use Google instead".
   void useGoogle() => _show(SignInStep.first);
 
+  /// The server no longer knows the token (a 401: expired, or signed out on another phone).
+  Future<void> sessionEnded() async {
+    _token = null;
+    await _tokens.clear();
+    _show(SignInStep.first);
+  }
+
   /// Signs out: ends the server session (best effort) and forgets the token.
   Future<void> signOut() async {
     final token = _token;
