@@ -1,6 +1,7 @@
 // Looking back wired to data (the web's src/app/pages/DaysPage.tsx): the last four weeks through
 // the cache (kept on the phone, so it draws at once), with this phone's waiting and just-sent
-// logs added to today, so a log saved offline counts here too.
+// logs added to today, so a log saved offline counts here too. Tapping a log on a day strip opens
+// its bottom sheet, which hides the nav while it is up; Android's back closes it.
 
 import 'package:flutter/widgets.dart';
 
@@ -12,7 +13,9 @@ import '../../data/load.dart';
 import '../../data/models.dart';
 import '../../data/outbox.dart';
 import '../../data/queries.dart';
-import '../../theme/rhythm.dart';
+import '../../shell/app_shell.dart';
+import '../../ui/day_strip.dart';
+import '../../ui/entry_sheet.dart';
 import '../../ui/minute_tick.dart';
 import '../../view/days.dart';
 import '../../view/local_logs.dart';
@@ -27,6 +30,23 @@ class DaysPage extends StatefulWidget {
 
 class _DaysPageState extends State<DaysPage> {
   DaysTab _tab = DaysTab.photos;
+
+  /// The entry whose sheet is open.
+  String? _openId;
+  final _sheet = GlobalKey<EntrySheetState>();
+
+  void _open(String id) {
+    setState(() => _openId = id);
+    final shell = ShellScope.of(context);
+    shell.setOverlay(true);
+    shell.setBack(() => _sheet.currentState?.close());
+  }
+
+  void _closing() {
+    final shell = ShellScope.of(context);
+    shell.setOverlay(false);
+    shell.setBack(null);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,14 +82,52 @@ class _DaysPageState extends State<DaysPage> {
                     ),
                     _ => const <DayView>[],
                   };
-                  return DaysScreen(
-                    tab: _tab,
-                    loading: loaded is Loading,
-                    week: buildWeek(days, today, zone, cutoff),
-                    summary: buildSummary(days, today, zone, cutoff, timing),
-                    // The photo day strips come with the next change.
-                    photos: const _PhotosSoon(),
-                    onTab: (tab) => setState(() => _tab = tab),
+                  final open = _openId == null
+                      ? null
+                      : days
+                            .expand((d) => d.entries)
+                            .where((e) => e.id == _openId)
+                            .firstOrNull;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DaysScreen(
+                        tab: _tab,
+                        loading: loaded is Loading,
+                        week: buildWeek(days, today, zone, cutoff),
+                        summary: buildSummary(
+                          days,
+                          today,
+                          zone,
+                          cutoff,
+                          timing,
+                        ),
+                        photos: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final strip in buildStrips(
+                              days,
+                              today,
+                              zone,
+                              cutoff,
+                            ))
+                              Padding(
+                                key: ValueKey(strip.label),
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: DayStrip(day: strip, onOpenLog: _open),
+                              ),
+                          ],
+                        ),
+                        onTab: (tab) => setState(() => _tab = tab),
+                      ),
+                      if (open != null)
+                        EntrySheet(
+                          key: _sheet,
+                          sheet: buildSheet(open, zone),
+                          onClosing: _closing,
+                          onClose: () => setState(() => _openId = null),
+                        ),
+                    ],
                   );
                 },
               );
@@ -103,22 +161,4 @@ class _DaysPageState extends State<DaysPage> {
         ? [...days, merged]
         : [for (final d in days) d.day == today ? merged : d];
   }
-}
-
-class _PhotosSoon extends StatelessWidget {
-  const _PhotosSoon();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(8),
-    child: Text(
-      'Photo strips are on their way.',
-      style: TextStyle(
-        fontFamily: RhythmType.family,
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: RhythmColors.inkMuted,
-      ),
-    ),
-  );
 }
