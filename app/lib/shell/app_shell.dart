@@ -31,6 +31,7 @@ class ShellScope extends InheritedWidget {
     required this.page,
     required this.go,
     required this.setOverlay,
+    required this.setBack,
     required super.child,
   });
 
@@ -42,6 +43,10 @@ class ShellScope extends InheritedWidget {
 
   /// A page covering itself (a sheet, the entry pager) hides the nav. Only the page in view can.
   final ValueChanged<bool> setOverlay;
+
+  /// A page with a step of its own to go back to (Add's viewfinder over its review) takes
+  /// Android's back while it holds one; null hands back to the shell. Only the page in view can.
+  final ValueChanged<VoidCallback?> setBack;
 
   static ShellScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ShellScope>()!;
@@ -124,8 +129,16 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
   void _arrive(AppPage page) {
     _current = page;
     _overlay = false;
+    _pageBack = null;
     if (keptPages.contains(page)) _kept.add(page);
     if (navTabs.contains(page)) _lastTab = page;
+  }
+
+  /// The page in view's own back step, while it has one.
+  VoidCallback? _pageBack;
+
+  void _setBack(VoidCallback? back) {
+    if (back != _pageBack) setState(() => _pageBack = back);
   }
 
   void _setOverlay(bool open) {
@@ -187,6 +200,7 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
       page: page,
       go: go,
       setOverlay: away ? (_) {} : _setOverlay,
+      setBack: away ? (_) {} : _setBack,
       child: Builder(builder: (context) => widget.pageBuilder(context, page)),
     );
     child = KeyedSubtree(key: _keys[page], child: child);
@@ -331,9 +345,14 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
     final navShown = showsNav(_current, overlay: _overlay);
 
     return PopScope(
-      canPop: back == null,
+      canPop: back == null && _pageBack == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && back != null) go(back);
+        if (didPop) return;
+        if (_pageBack case final pageBack?) {
+          pageBack();
+        } else if (back != null) {
+          go(back);
+        }
       },
       child: ColoredBox(
         color: RhythmColors.ground,

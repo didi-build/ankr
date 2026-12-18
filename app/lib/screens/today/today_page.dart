@@ -22,6 +22,7 @@ import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/minute_tick.dart';
 import '../../view/format.dart';
+import '../../view/local_logs.dart';
 import '../../view/today.dart';
 import 'today_screen.dart';
 
@@ -98,12 +99,19 @@ class _TodayPageState extends State<TodayPage> {
   }) {
     if (data.closed != null) _bedAt.remove(data.day);
     final outbox = services.outbox;
+    // Logs saved on this phone show at once, before the server has them (ADR 0010).
+    final day = withLocalLogs(
+      data,
+      local: [...outbox.delivered, ...outbox.items],
+      zone: zone,
+      cutoffMinutes: cutoff,
+    );
     final waiting = outbox.items
         .whereType<CloseDayItem>()
         .where((item) => item.day == data.day)
         .firstOrNull;
     final view = buildToday(
-      data,
+      day,
       zone,
       cutoff,
       FixedClock(now),

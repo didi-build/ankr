@@ -66,6 +66,16 @@ abstract final class RhythmType {
     color: RhythmColors.inkMuted,
   );
 
+  /// The screen headline, 40 / 800 (`.r-headline`).
+  static const headline = TextStyle(
+    fontFamily: family,
+    fontSize: 40,
+    height: 1,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 40 * -0.02,
+    color: RhythmColors.ink,
+  );
+
   /// Tabular numerals for times (`.r-tn`).
   static const tabular = [FontFeature.tabularFigures()];
 }

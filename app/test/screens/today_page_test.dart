@@ -211,7 +211,7 @@ void main() {
     expect(find.text('Snack time'), findsOneWidget);
     await tester.tap(find.text('Log food').first);
     await tester.pumpAndSettle();
-    expect(find.text('ADD'), findsOneWidget);
+    expect(find.text('What are you having?'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

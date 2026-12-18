@@ -62,6 +62,11 @@ class _PhotoTileState extends State<PhotoTile> {
 
   void _ask() {
     final photo = widget.photo;
+    if (photo.bytes case final local?) {
+      _bytes = local;
+      _asked = null;
+      return;
+    }
     final store = PhotoScope.maybeOf(context);
     if (!photo.hasPhoto || store == null) {
       _bytes = null;
