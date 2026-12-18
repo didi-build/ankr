@@ -35,12 +35,17 @@ class NotificationPrefs {
   final bool sound;
   final bool vibrate;
 
-  NotificationPrefs copyWith({bool? bar, bool? popup}) => NotificationPrefs(
+  NotificationPrefs copyWith({
+    bool? bar,
+    bool? pinned,
+    bool? popup,
+    bool? vibrate,
+  }) => NotificationPrefs(
     bar: bar ?? this.bar,
-    pinned: pinned,
+    pinned: pinned ?? this.pinned,
     popup: popup ?? this.popup,
     sound: sound,
-    vibrate: vibrate,
+    vibrate: vibrate ?? this.vibrate,
   );
 
   Map<String, Object?> toJson() => {
@@ -66,6 +71,13 @@ class AlarmPrefs {
 
   /// Start quiet, then louder.
   final bool louder;
+
+  AlarmPrefs copyWith({bool? on, bool? vibrate, bool? louder}) => AlarmPrefs(
+    on: on ?? this.on,
+    sound: sound,
+    vibrate: vibrate ?? this.vibrate,
+    louder: louder ?? this.louder,
+  );
 
   Map<String, Object?> toJson() => {
     'on': on,
@@ -187,12 +199,7 @@ AlertSettings setNotificationWay(
 /// The Alarms switch. On also turns Nudges on.
 AlertSettings setAlarms(AlertSettings a, bool on) => a.copyWith(
   nudgesOn: on ? true : a.nudgesOn,
-  alarms: AlarmPrefs(
-    on: on,
-    sound: a.alarms.sound,
-    vibrate: a.alarms.vibrate,
-    louder: a.alarms.louder,
-  ),
+  alarms: a.alarms.copyWith(on: on),
 );
 
 enum TimingStepper { nudgeAfter, softReminder }

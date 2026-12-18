@@ -1,0 +1,78 @@
+// Seam: My rhythm's view model (lib/view/rhythm.dart), pure. The switch rules themselves are
+// lib/core/alerts.dart, checked against the TypeScript by test/core_cases_test.dart.
+
+import 'package:ankr/core/alerts.dart';
+import 'package:ankr/view/rhythm.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('shows the defaults as the web does', () {
+    final r = RhythmView(defaultAlerts);
+    expect(r.nudges, isTrue);
+    expect(r.notifications, isTrue);
+    expect(r.alarms, isTrue);
+    expect(r.nudgeAfter, (value: '3 h', atLeast: false, atMost: false));
+    expect(r.softReminder, (value: '4 h', atLeast: true, atMost: false));
+    expect(r.stopNudgesAt, '12:00 am');
+    expect(r.snoozeFor, '30 min');
+    expect(r.popupHint, contains('alarm’s large banner'));
+  });
+
+  test('Nudges off shows both channels off and keeps their values', () {
+    final off = toggled(defaultAlerts, RhythmSwitch.nudges);
+    final r = RhythmView(off);
+    expect((r.nudges, r.notifications, r.alarms), (false, false, false));
+    expect(r.notificationsNote, 'Off because nudges are off.');
+    expect(r.alarmsNote, 'Off because nudges are off.');
+    expect(r.nudgesNote, startsWith('Off: no reminders.'));
+    final back = RhythmView(toggled(off, RhythmSwitch.nudges));
+    expect((back.notifications, back.alarms), (true, true));
+  });
+
+  test('turning Alarms on while Nudges is off turns Nudges on', () {
+    final off = toggled(defaultAlerts, RhythmSwitch.nudges);
+    final r = RhythmView(toggled(off, RhythmSwitch.alarms));
+    expect((r.nudges, r.alarms), (true, true));
+  });
+
+  test('the bar and the pop-up both off is Notifications off', () {
+    var a = toggled(defaultAlerts, RhythmSwitch.bar);
+    expect(RhythmView(a).notifications, isTrue);
+    a = toggled(a, RhythmSwitch.popup);
+    final r = RhythmView(a);
+    expect(r.notifications, isFalse);
+    expect(r.notificationsNote, 'Off: no banners. Alarms still ring.');
+    expect(r.alarmsNote, startsWith('Locked phone'));
+  });
+
+  test('the small switches flip only themselves', () {
+    final a = defaultAlerts;
+    expect(toggled(a, RhythmSwitch.pinned).notifications.pinned, isTrue);
+    expect(
+      toggled(a, RhythmSwitch.notificationVibrate).notifications.vibrate,
+      isFalse,
+    );
+    expect(toggled(a, RhythmSwitch.alarmVibrate).alarms.vibrate, isFalse);
+    final louder = toggled(a, RhythmSwitch.louder);
+    expect(louder.alarms.louder, isFalse);
+    expect(louder.alarms.on, isTrue);
+    expect(louder.notifications.toJson(), a.notifications.toJson());
+  });
+
+  test('steppers stop at their ends', () {
+    var a = defaultAlerts;
+    a = stepTiming(a, TimingStepper.nudgeAfter, -1);
+    final r = RhythmView(a);
+    expect(r.nudgeAfter, (value: '2 h', atLeast: true, atMost: false));
+    a = stepTiming(a, TimingStepper.softReminder, 1);
+    a = stepTiming(a, TimingStepper.softReminder, 1);
+    expect(RhythmView(a).softReminder.atMost, isTrue);
+  });
+
+  test('hours and clock words', () {
+    expect(hours(150), '2 h 30 min');
+    expect(minuteClock(300), '5:00 am');
+    expect(minuteClock(21 * 60, short: true), '9 pm');
+    expect(minuteClock(21 * 60 + 30, short: true), '9:30 pm');
+  });
+}
