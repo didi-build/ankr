@@ -1,6 +1,6 @@
 # 0029. Port the Android app to Flutter, Android first
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-18
 - **Related:** [0010](./0010-offline-first-with-phone-made-ids.md), [0011](./0011-day-rules-in-shared-core.md), [0012](./0012-google-once-then-passkeys.md), [0021](./0021-android-app-as-trusted-web-activity.md), [0025](./0025-nudge-list-from-the-server.md), [0028](./0028-android-alerts-banner-pinned-and-channels.md)
 
