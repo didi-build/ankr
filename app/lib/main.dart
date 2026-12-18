@@ -8,6 +8,7 @@ import 'app_scope.dart';
 import 'app_services.dart';
 import 'auth/sign_in.dart';
 import 'screens/add/add_page.dart';
+import 'screens/days/days_page.dart';
 import 'screens/placeholder_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/today/today_page.dart';
@@ -119,6 +120,7 @@ class _AnkrAppState extends State<AnkrApp> {
                     pageBuilder: (context, page) => switch (page) {
                       AppPage.today => const TodayPage(),
                       AppPage.add => const AddPage(),
+                      AppPage.days => const DaysPage(),
                       _ => PlaceholderScreen(page: page),
                     },
                   )
