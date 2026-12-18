@@ -1,7 +1,10 @@
 // The app's long-lived parts, made once at open and handed to the screens: sign-in, the API client,
-// the data cache with its copy on the phone, and the outbox of logs not yet sent. Signing out, or
-// a 401 from any request, forgets the token and every kept answer; the outbox keeps its logs and
+// the data cache with its copy on the phone, the photos kept on the phone, and the outbox of logs
+// not yet sent. Signing out, or a 401 from any request, forgets the token, every kept answer and
+// every kept photo; the outbox keeps its logs and
 // sends them after the next sign-in, so nothing saved is lost.
+
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +20,7 @@ import 'data/api.dart';
 import 'data/data_cache.dart';
 import 'data/database.dart';
 import 'data/outbox.dart';
+import 'data/photo_store.dart';
 import 'device.dart';
 
 class AppServices {
@@ -27,6 +31,7 @@ class AppServices {
     required TokenStore tokens,
     AnswerStore? answers,
     OutboxStore? outboxStore,
+    PhotoFiles? photoFiles,
     String zone = 'UTC',
     this.zoneSource,
     this.clock = const SystemClock(),
@@ -45,8 +50,10 @@ class AppServices {
       onSignedOut: () {
         if (signIn.step == SignInStep.signedIn) signIn.sessionEnded();
         cache.clear();
+        photos.clear();
       },
     );
+    photos = PhotoStore(fetch: api.getBytes, files: photoFiles);
     outbox = Outbox(
       store: outboxStore ?? MemoryOutboxStore(),
       transport: api,
@@ -80,6 +87,9 @@ class AppServices {
       tokens: const SecureTokenStore(),
       answers: SqliteAnswerStore(db),
       outboxStore: SqliteOutboxStore(db),
+      photoFiles: DirPhotoFiles(
+        Directory('${File(db.path).parent.path}/photos'),
+      ),
     );
   }
 
@@ -94,6 +104,7 @@ class AppServices {
   final Clock clock;
   late final AnkrApi api;
   late final Outbox outbox;
+  late final PhotoStore photos;
 
   /// Reads what the phone kept, then decides sign-in (which sends the outbox). Call once at open.
   Future<void> start() async {
@@ -130,5 +141,6 @@ class AppServices {
   Future<void> signOut() async {
     await signIn.signOut();
     await cache.clear();
+    await photos.clear();
   }
 }

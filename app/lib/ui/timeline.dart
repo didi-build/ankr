@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
 import '../view/today.dart';
+import 'photo_stack.dart';
 import 'press.dart';
 import 'rhythm_button.dart';
 
@@ -32,9 +33,13 @@ class Timeline extends StatelessWidget {
     this.onOpenEntry,
     this.onLogFood,
     this.hiddenEntryId,
+    this.cardKey,
   });
 
   final List<TimelineRow> rows;
+
+  /// A key for each entry's card, so the entry pager can grow out of it.
+  final GlobalKey Function(String id)? cardKey;
 
   /// Tapping an entry card.
   final void Function(String id)? onOpenEntry;
@@ -55,6 +60,7 @@ class Timeline extends StatelessWidget {
             EntryRow() => _EntryRowView(
               key: ValueKey('entry-${row.id}'),
               row: row,
+              cardKey: cardKey?.call(row.id),
               hidden: row.id == hiddenEntryId,
               onTap: onOpenEntry == null ? null : () => onOpenEntry!(row.id),
             ),
@@ -181,9 +187,11 @@ class _EntryRowView extends StatelessWidget {
     required this.row,
     required this.hidden,
     required this.onTap,
+    this.cardKey,
   });
 
   final EntryRow row;
+  final GlobalKey? cardKey;
   final bool hidden;
   final VoidCallback? onTap;
 
@@ -209,6 +217,7 @@ class _EntryRowView extends StatelessWidget {
           onTap: onTap,
           label: 'Open ${row.name}, ${row.time}',
           child: Container(
+            key: cardKey,
             height: 70,
             padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
             decoration: const BoxDecoration(
@@ -230,7 +239,7 @@ class _EntryRowView extends StatelessWidget {
             ),
             child: Row(
               children: [
-                _PhotoSlot(count: row.photos.length),
+                PhotoStack(photos: row.photos),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -265,26 +274,6 @@ class _EntryRowView extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Where the entry's photo stack goes: a plain plate tile until the photo stack is ported.
-class _PhotoSlot extends StatelessWidget {
-  const _PhotoSlot({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        color: const Color(0xFFE9E6E0),
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: RhythmColors.surface, width: 2),
       ),
     );
   }

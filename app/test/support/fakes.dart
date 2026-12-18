@@ -35,7 +35,7 @@ class FakeCredentials implements Credentials {
       _answer('createPasskey', created);
 }
 
-/// The Worker: each route answers `routes[path]` (a body, or a `(status, body)` record).
+/// The Worker: each route answers `routes[path]` (a JSON body, bytes, or a `(status, body)` record).
 class FakeServer {
   final routes = <String, Object>{
     '/api/auth/app/google/options': {
@@ -65,6 +65,7 @@ class FakeServer {
     final route = routes[request.url.path];
     if (route == null) return http.Response('{"error":"not_found"}', 404);
     final (status, body) = route is (int, Object) ? route : (200, route);
+    if (body is List<int>) return http.Response.bytes(body, status);
     return http.Response(jsonEncode(body), status);
   });
 
