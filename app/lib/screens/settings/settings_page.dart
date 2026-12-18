@@ -173,6 +173,7 @@ class _SettingsPageState extends State<SettingsPage> {
           final cutoff = loaded?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
           final name = who?.name ?? who?.email ?? '';
           final screen = SettingsScreen(
+            onRefresh: services.refresh,
             person: (name: name, pictureUrl: who?.pictureUrl),
             onOpenAccount: _openSheet,
             rhythm: RhythmView(alerts ?? defaultAlerts),

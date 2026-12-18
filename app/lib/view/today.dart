@@ -31,6 +31,7 @@ final class EntryRow extends TimelineRow {
     required this.name,
     required this.note,
     required this.photos,
+    this.onPhone = false,
   });
 
   final String id;
@@ -40,6 +41,18 @@ final class EntryRow extends TimelineRow {
   final String name;
   final String note;
   final List<PhotoLook> photos;
+
+  /// Still waiting on this phone to send (ADR 0010's "waiting to send").
+  final bool onPhone;
+
+  EntryRow sentFrom({required bool onPhone}) => EntryRow(
+    id: id,
+    time: time,
+    name: name,
+    note: note,
+    photos: photos,
+    onPhone: onPhone,
+  );
 }
 
 /// The time between two entries, drawn to scale.
@@ -252,7 +265,43 @@ class _At implements TimedEntry {
   final String tz;
 }
 
+/// Today as the screen draws it. Entries in [onPhone] (waiting in the outbox) are marked on
+/// their cards.
 TodayView buildToday(
+  DayView view,
+  String zone,
+  int cutoffMinutes,
+  Clock clock, {
+  NudgeTiming? timing,
+  int? pendingCloseAt,
+  Set<String> onPhone = const {},
+}) {
+  final today = _buildToday(
+    view,
+    zone,
+    cutoffMinutes,
+    clock,
+    timing: timing,
+    pendingCloseAt: pendingCloseAt,
+  );
+  if (onPhone.isEmpty) return today;
+  return TodayView(
+    dateLabel: today.dateLabel,
+    headline: today.headline,
+    countdown: today.countdown,
+    sub: today.sub,
+    showBed: today.showBed,
+    pages: today.pages,
+    rows: [
+      for (final row in today.rows)
+        row is EntryRow && onPhone.contains(row.id)
+            ? row.sentFrom(onPhone: true)
+            : row,
+    ],
+  );
+}
+
+TodayView _buildToday(
   DayView view,
   String zone,
   int cutoffMinutes,

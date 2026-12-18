@@ -209,6 +209,7 @@ void main() {
     expect(find.text('Afternoon snack'), findsWidgets);
     expect(find.text('Apple'), findsOneWidget);
     expect(services.outbox.items, hasLength(2));
+    expect(find.text('On phone'), findsOneWidget, reason: 'waiting to send');
 
     // Signal returns: the entry, then its photo, go to the Worker.
     final (entryId, photoId) = (
@@ -217,6 +218,7 @@ void main() {
     );
     await deliver(tester);
     expect(services.outbox.items, isEmpty);
+    expect(find.text('On phone'), findsNothing);
     expect(
       server.requests.map((r) => '${r.method} ${r.url.path}'),
       containsAllInOrder([

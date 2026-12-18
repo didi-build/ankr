@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../shell/nav_bar.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/pull_refresh.dart';
 import '../../theme/rhythm_icon.dart';
 import '../../theme/rhythm_icons.g.dart';
 import '../../ui/motion.dart';
@@ -30,6 +31,7 @@ class TodayScreen extends StatefulWidget {
     this.onLogFood,
     this.onGoingToBed,
     this.onSettings,
+    this.onRefresh,
   });
 
   /// "Monday, Dec 14"
@@ -62,6 +64,9 @@ class TodayScreen extends StatefulWidget {
   final VoidCallback? onLogFood;
   final VoidCallback? onGoingToBed;
   final VoidCallback? onSettings;
+
+  /// Pull to refresh.
+  final Future<void> Function()? onRefresh;
 
   @override
   State<TodayScreen> createState() => TodayScreenState();
@@ -209,20 +214,23 @@ class TodayScreenState extends State<TodayScreen> {
             ],
           ),
           Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+            child: PullRefresh(
+              onRefresh: widget.onRefresh,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
+                child: loading
+                    ? const _TimelinePlaceholder()
+                    : Timeline(
+                        rows: rows,
+                        onOpenEntry: _open,
+                        onLogFood: onLogFood,
+                        hiddenEntryId: shownId,
+                        cardKey: _cardKey,
+                      ),
               ),
-              padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
-              child: loading
-                  ? const _TimelinePlaceholder()
-                  : Timeline(
-                      rows: rows,
-                      onOpenEntry: _open,
-                      onLogFood: onLogFood,
-                      hiddenEntryId: shownId,
-                      cardKey: _cardKey,
-                    ),
             ),
           ),
           const SizedBox(height: navBarHeight),

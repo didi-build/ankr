@@ -92,6 +92,7 @@ class _DaysPageState extends State<DaysPage> {
                     fit: StackFit.expand,
                     children: [
                       DaysScreen(
+                        onRefresh: services.refresh,
                         tab: _tab,
                         loading: loaded is Loading,
                         week: buildWeek(days, today, zone, cutoff),

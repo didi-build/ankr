@@ -129,6 +129,19 @@ void main() {
     expect((view.rows.single as NextRow).open, isTrue);
   });
 
+  test('marks the entries still waiting on the phone', () {
+    final view = buildToday(
+      breakfastAndLunch,
+      zone,
+      cutoff,
+      clockAt('2026-12-14T14:22'),
+      onPhone: {(breakfastAndLunch.entries.last.id)},
+    );
+    final cards = view.rows.whereType<EntryRow>().toList();
+    expect(cards.map((c) => c.onPhone), [false, true]);
+    expect(cards.last.name, 'Lunch');
+  });
+
   test('between meals: counts down to the window 3 h after the last log', () {
     final view = buildToday(
       breakfastAndLunch,
