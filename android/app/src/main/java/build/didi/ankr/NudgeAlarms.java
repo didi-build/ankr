@@ -54,6 +54,7 @@ final class NudgeAlarms {
     static final String ACTION_RING = "build.didi.ankr.RING";
     static final String ACTION_SNOOZE = "build.didi.ankr.SNOOZE";
     static final String ACTION_QUIET = "build.didi.ankr.QUIET";
+    static final String ACTION_DISMISSED = "build.didi.ankr.DISMISSED";
     static final String EXTRA_NUDGE = "build.didi.ankr.NUDGE";
     /** On the notification: which part of its life it shows (ringing, quiet, pinned, snoozed). */
     private static final String EXTRA_STATE = "build.didi.ankr.STATE";
@@ -69,6 +70,7 @@ final class NudgeAlarms {
     private static final int OPEN_BED = 102;
     private static final int SNOOZE_BUTTON = 103;
     private static final int FULL_SCREEN = 104;
+    private static final int DISMISSED = 105;
 
     private NudgeAlarms() {}
 
@@ -110,6 +112,7 @@ final class NudgeAlarms {
 
     /** Takes the nudge off the screen: the notification, the banner and the quiet timer. */
     static void clear(Context context) {
+        AlarmSound.stop();
         notifications(context).cancel(NOTIFICATION_ID);
         BannerOverlay.hide(context);
     }
@@ -154,6 +157,7 @@ final class NudgeAlarms {
      * a pinned nudge goes (the next list, after the log, would clear it anyway).
      */
     static void seen(Context context, boolean logging) {
+        AlarmSound.stop();
         BannerOverlay.hide(context);
         Nudge showing = showingNudge(context);
         State state = showingState(context);
@@ -230,7 +234,14 @@ final class NudgeAlarms {
                 + ", over other apps " + (Settings.canDrawOverlays(context) ? "on" : "off")
                 + "; " + (alerts.alarm() ? (banner ? "alarm banner" : "alarm") : "notification")
                 + ")");
-        show(context, nudge, alerts, State.RINGING, banner);
+        // Start quiet, then louder: the app plays the alarm itself, but only while a screen of
+        // its own keeps it running (the banner, or the anchor screen over the lock screen).
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked()
+                || power != null && !power.isInteractive();
+        boolean ramp = alerts.alarm() && alerts.alarmSound && alerts.louder
+                && (banner || locked && canShowFullScreen(context));
+        show(context, nudge, alerts, State.RINGING, banner, ramp);
+        if (ramp) AlarmSound.start(context);
         try {
             setQuietTimer(context, nudge);
             if (banner) {
@@ -252,6 +263,7 @@ final class NudgeAlarms {
      * away), so nothing comes back.
      */
     static void quiet(Context context, Nudge nudge) {
+        AlarmSound.stop();
         if (showingState(context) != State.RINGING) return;
         Alerts alerts = alerts(context);
         if (alerts.keepPinned()) {
@@ -342,20 +354,22 @@ final class NudgeAlarms {
      * made, so each combination of My rhythm's switches has its own channel:
      * "alarm-[s][v][-banner]" and "note-[p][s][v]".
      */
-    private static String channel(Context context, Alerts alerts, State state, boolean banner) {
+    private static String channel(Context context, Alerts alerts, State state, boolean banner,
+            boolean ramp) {
         if (state != State.RINGING) return QUIET_CHANNEL;
         boolean alarm = alerts.alarm();
-        boolean sound = alarm ? alerts.alarmSound : alerts.notificationSound;
+        boolean sound = alarm ? alerts.alarmSound && !ramp : alerts.notificationSound;
         boolean vibrate = alarm ? alerts.alarmVibrate : alerts.notificationVibrate;
         // The banner replaces the pop-up, so a banner nudge must not pop up as well.
         boolean popup = alarm ? !banner : alerts.popup;
         String id = (alarm ? "alarm-" : "note-") + (!alarm && popup ? "p" : "")
-                + (sound ? "s" : "") + (vibrate ? "v" : "") + (alarm && banner ? "-banner" : "");
+                + (sound ? "s" : "") + (vibrate ? "v" : "") + (alarm && banner ? "-banner" : "")
+                + (alarm && ramp ? "-ramp" : "");
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return id;
         NotificationManager manager = notifications(context);
         if (manager.getNotificationChannel(id) != null) return id;
         StringBuilder name = new StringBuilder(alarm ? "Alarm nudges" : "Nudges");
-        name.append(" (").append(sound ? "sound" : "no sound")
+        name.append(" (").append(ramp ? "quiet, then louder" : sound ? "sound" : "no sound")
                 .append(vibrate ? ", vibrate" : "")
                 .append(alarm ? (banner ? ", with the banner" : "") : (popup ? ", pop-up" : ""))
                 .append(')');
@@ -418,14 +432,20 @@ final class NudgeAlarms {
      */
     private static void show(Context context, Nudge nudge, Alerts alerts, State state,
             boolean banner) {
+        show(context, nudge, alerts, state, banner, false);
+    }
+
+    /** {@code ramp}: the app plays the sound itself ({@link AlarmSound}), so the channel has none. */
+    private static void show(Context context, Nudge nudge, Alerts alerts, State state,
+            boolean banner, boolean ramp) {
         createChannel(context);
         boolean ringing = state == State.RINGING;
         boolean alarm = ringing && alerts.alarm();
         boolean pinned = alerts.keepPinned() && state != State.QUIET;
-        String channel = channel(context, alerts, state, banner);
+        String channel = channel(context, alerts, state, banner, ramp);
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, channel)
-                : legacyBuilder(context, ringing, alarm);
+                : legacyBuilder(context, ringing, alarm, ramp);
         long now = System.currentTimeMillis();
         String text;
         if (state == State.SNOOZED) {
@@ -452,6 +472,8 @@ final class NudgeAlarms {
                 .setOngoing(pinned)
                 .setOnlyAlertOnce(!ringing)
                 .addExtras(extras);
+        // Swiping a ringing alarm away stops the sound the app plays itself.
+        if (ringing && alarm) b.setDeleteIntent(dismissed(context));
         if (pinned) {
             // "Ankr · pinned"; a tap logs food (spec section 5).
             b.setSubText("pinned")
@@ -484,14 +506,13 @@ final class NudgeAlarms {
 
     @SuppressWarnings("deprecation")
     private static Notification.Builder legacyBuilder(Context context, boolean ringing,
-            boolean alarm) {
+            boolean alarm, boolean ramp) {
         Notification.Builder b = new Notification.Builder(context);
         if (!ringing) return b.setPriority(Notification.PRIORITY_LOW);
         if (!alarm) return b.setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_ALL);
-        return b.setPriority(Notification.PRIORITY_MAX)
-                .setSound(alarmSound(), alarmAudio())
-                .setVibrate(VIBRATION);
+        b.setPriority(Notification.PRIORITY_MAX).setVibrate(VIBRATION);
+        return ramp ? b : b.setSound(alarmSound(), alarmAudio());
     }
 
     /** The button's words, as in the nudge design (Log food, In 30 min, Going to bed). */
@@ -529,6 +550,11 @@ final class NudgeAlarms {
 
     private static PendingIntent activity(Context context, int code, android.net.Uri uri) {
         return PendingIntent.getActivity(context, code, AppLinks.open(context, uri), flags());
+    }
+
+    private static PendingIntent dismissed(Context context) {
+        Intent intent = new Intent(context, NudgeReceiver.class).setAction(ACTION_DISMISSED);
+        return PendingIntent.getBroadcast(context, DISMISSED, intent, flags());
     }
 
     private static PendingIntent fullScreen(Context context, Nudge nudge) {

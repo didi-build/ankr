@@ -27,6 +27,6 @@ Didi locked the alert designs on 2026-12-17 (spec sections 3 to 5, board P_Nudge
 
 ## Consequences
 
-- **Start quiet then louder** is saved but not yet applied: it needs the app to play the alarm itself (a foreground service), later work.
+- **Start quiet then louder** (app v20): the app plays the alarm itself (`AlarmSound`: alarm volume, looping, from 10% to full over 30 s) on a channel without sound (`…-ramp`). Only while the banner or the anchor screen shows, which keeps the app running; otherwise the channel rings at full volume. Any answer, Ankr opening, a swipe or the one-minute limit stops it.
 - Android's notification settings for Ankr list a channel for each combination Didi has used.
 - On Android 14+, the pinned notification can be swiped away once the phone is unlocked (Android's rule); it stays on the lock screen and against Clear all.

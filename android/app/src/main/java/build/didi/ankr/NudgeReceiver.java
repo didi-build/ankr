@@ -18,6 +18,10 @@ public class NudgeReceiver extends BroadcastReceiver {
             NudgeFetch.inBackground(this, context, 15_000, null);
             return;
         }
+        if (NudgeAlarms.ACTION_DISMISSED.equals(intent.getAction())) {
+            AlarmSound.stop();
+            return;
+        }
         Nudge nudge = Nudge.parse(intent.getStringExtra(NudgeAlarms.EXTRA_NUDGE));
         if (nudge == null) return;
         if (NudgeAlarms.ACTION_RING.equals(intent.getAction())) {

@@ -52,7 +52,7 @@ public class PermissionActivity extends Activity {
             store.saveLink("asking for notifications");
             askNotifications();
         } else if ("alarms".equals(what)) {
-            store.saveLink("asking for alarms (over other apps, full screen)");
+            store.saveLink("asking for alarms (" + AppLinks.perms(this) + ")");
             if (!Settings.canDrawOverlays(this)) pages.add(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
             if (!NudgeAlarms.canShowFullScreen(this)) {
                 pages.add(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
@@ -104,25 +104,68 @@ public class PermissionActivity extends Activity {
         }
     }
 
-    /** Opens the next settings page, or goes back to My rhythm when there's none left. */
+    /**
+     * Opens the next settings page, or goes back to My rhythm when there's none left. Phones differ
+     * (Samsung's One UI hides some per-app pages), so each page has fallbacks: the page for Ankr,
+     * then the list it's in, then Ankr's notification settings or app info. A toast says what to
+     * turn on.
+     */
     private void nextPage() {
+        NudgeStore store = new NudgeStore(this);
         while (!pages.isEmpty()) {
             String action = pages.poll();
-            Intent page = new Intent(action);
-            if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action)) {
-                page.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
-            } else {
-                page.setData(Uri.parse("package:" + getPackageName()));
-            }
-            try {
-                startActivity(page);
-                away = true;
-                return;
-            } catch (ActivityNotFoundException e) {
-                // No such page on this phone: try the next one.
+            for (Intent page : candidates(action)) {
+                try {
+                    startActivity(page);
+                    away = true;
+                    store.saveLink("opened " + describe(page));
+                    String hint = hint(action);
+                    if (hint != null) Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
+                    return;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    store.saveLink("no page for " + describe(page));
+                }
             }
         }
         backToSettings();
+    }
+
+    /** The pages to try for {@code action}, best first. */
+    private java.util.List<Intent> candidates(String action) {
+        Uri pkg = Uri.parse("package:" + getPackageName());
+        java.util.List<Intent> pages = new java.util.ArrayList<>();
+        if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action)) {
+            pages.add(new Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } else {
+            pages.add(new Intent(action, pkg));
+            pages.add(new Intent(action));
+            if (Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT.equals(action)) {
+                // Some phones keep the full-screen switch in the app's notification settings.
+                pages.add(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            }
+        }
+        pages.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+        return pages;
+    }
+
+    private static String hint(String action) {
+        if (Settings.ACTION_MANAGE_OVERLAY_PERMISSION.equals(action)) {
+            return "Turn on \"Display over other apps\" for Ankr, then come back.";
+        }
+        if (Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT.equals(action)) {
+            return "Turn on \"Full screen notifications\" for Ankr, then come back.";
+        }
+        if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action)) {
+            return "Turn on notifications for Ankr, then come back.";
+        }
+        return null;
+    }
+
+    private static String describe(Intent page) {
+        String action = String.valueOf(page.getAction());
+        String name = action.substring(action.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        return name + (page.getData() != null ? " for Ankr" : "");
     }
 
     /** Reopens My rhythm with what Android allows now, then goes away. */
