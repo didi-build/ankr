@@ -1,16 +1,37 @@
-// Ankr for Android, in Flutter (ADR 0029). This first version is the frame only: the Rhythm look
-// and an empty Today. Screens, sign-in and the local database arrive in the following PRs.
+// Ankr for Android, in Flutter (ADR 0029). The app opens on sign-in until a session token is
+// stored, then on the frame; screens and the local database arrive in the following PRs.
 
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import 'auth/auth_client.dart';
+import 'auth/credentials.dart';
+import 'auth/sign_in.dart';
+import 'auth/token_store.dart';
+import 'screens/sign_in_screen.dart';
 import 'theme/rhythm.dart';
 
+/// The server the app talks to. `--dart-define=ANKR_BASE_URL=...` points a build elsewhere.
+const baseUrl = String.fromEnvironment(
+  'ANKR_BASE_URL',
+  defaultValue: 'https://ankr.didi.build',
+);
+
 void main() {
-  runApp(const AnkrApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  final flow = SignInFlow(
+    client: AuthClient(http.Client(), Uri.parse(baseUrl)),
+    credentials: const PlatformCredentials(),
+    tokens: const SecureTokenStore(),
+  );
+  runApp(AnkrApp(signIn: flow));
+  flow.start();
 }
 
 class AnkrApp extends StatelessWidget {
-  const AnkrApp({super.key});
+  const AnkrApp({super.key, required this.signIn});
+
+  final SignInFlow signIn;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +50,21 @@ class AnkrApp extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
       ),
-      home: const _Frame(),
+      home: ListenableBuilder(
+        listenable: signIn,
+        builder: (context, _) => signIn.step == SignInStep.signedIn
+            ? const _Frame()
+            : SignInScreen(
+                step: signIn.step,
+                notice: signIn.notice,
+                busy: signIn.busy,
+                onGoogle: signIn.google,
+                onSavePasskey: signIn.savePasskey,
+                onNotNow: signIn.notNow,
+                onContinue: signIn.retryPasskey,
+                onUseGoogle: signIn.useGoogle,
+              ),
+      ),
     );
   }
 }

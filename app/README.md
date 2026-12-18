@@ -14,3 +14,6 @@ The Flutter port of Ankr ([ADR 0029](../docs/decisions/0029-port-the-android-app
 - `lib/theme/rhythm.dart` holds the Rhythm tokens; `test/rhythm_test.dart` keeps them equal to `components/rhythm-base/rhythm.css`.
 - Fonts: Hanken Grotesk static instances (500 to 800) in `assets/fonts/`, SIL Open Font License (`assets/fonts/OFL.txt`).
 - The Flutter version CI uses is `FLUTTER_VERSION` in `.github/workflows/flutter.yml`.
+- Icons: `lib/theme/rhythm_icons.g.dart` is generated from `components/rhythm-base/icons.tsx` by `node scripts/flutter-icons.ts`; never edit it by hand.
+- Sign-in (`lib/auth/`): Google the first time, then a passkey, through Android's Credential Manager (`android/app/src/main/kotlin/build/didi/ankr/CredentialsChannel.kt`) and the Worker's `/api/auth/app/*` routes. The session token sits in Android's encrypted storage. `--dart-define=ANKR_BASE_URL=...` points a build at another server.
+- Google sign-in on a real phone needs an Android OAuth client in Google Cloud for the package and signing key's SHA-1 (one for `build.didi.ankr.next`, one for `build.didi.ankr`). The app still asks for the web client's ID token.

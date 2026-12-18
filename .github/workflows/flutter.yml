@@ -104,6 +104,12 @@ jobs:
             echo "::error::The APK is not signed with the release key in public/.well-known/assetlinks.json"
             exit 1
           }
+          # The activity the manifest names must be in the APK (a hidden Kotlin folder once left it
+          # out; the app would crash on launch). Other classes are renamed by R8.
+          unzip -p "$apk" 'classes*.dex' | grep -aq "Lbuild/didi/ankr/MainActivity;" || {
+            echo "::error::build.didi.ankr.MainActivity is missing from the APK"
+            exit 1
+          }
           cp "$apk" "$RUNNER_TEMP/ankr-next.apk"
       - name: Delete the signing key
         if: always()

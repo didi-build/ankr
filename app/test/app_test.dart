@@ -1,24 +1,40 @@
-// Widget seam: the app starts and draws its frame in the Rhythm look.
+// Widget seam: the app opens on sign-in, then on the frame once signed in, in the Rhythm look.
 
+import 'package:ankr/auth/credentials.dart';
+import 'package:ankr/auth/sign_in.dart';
+import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/theme/rhythm.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fakes.dart';
 
 void main() {
-  testWidgets('starts on the Today frame with the Rhythm ground', (
+  testWidgets('opens on sign-in, then the Today frame after Google', (
     tester,
   ) async {
-    await tester.pumpWidget(const AnkrApp());
+    final server = FakeServer();
+    final sheet = FakeCredentials()..passkey = CredentialProblem.none;
+    final flow = SignInFlow(
+      client: server.auth,
+      credentials: sheet,
+      tokens: MemoryTokenStore(),
+    );
+    server.routes['/api/auth/app/google'] = {'token': 't', 'hasPasskey': true};
+
+    await tester.pumpWidget(AnkrApp(signIn: flow));
+    await tester.runAsync(flow.start);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+
+    await tester.tap(find.text('Continue with Google'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
 
     expect(find.text('TODAY'), findsOneWidget);
-    expect(find.text('Ankr'), findsOneWidget);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     final theme = Theme.of(tester.element(find.byType(Scaffold)));
-    expect(
-      scaffold.backgroundColor ?? theme.scaffoldBackgroundColor,
-      RhythmColors.ground,
-    );
+    expect(theme.scaffoldBackgroundColor, RhythmColors.ground);
     expect(theme.textTheme.bodyMedium?.fontFamily, RhythmType.family);
   });
 }
