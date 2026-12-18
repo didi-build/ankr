@@ -80,8 +80,15 @@ export class DataCache {
     const generation = this.generation;
     const writes = this.writes;
     this.set(query.key, { ...this.peek(query.key), fetching: true });
-    const request = query.load().then(
+    // The request leaves `inFlight` BEFORE its answer is announced. A page reloading from inside
+    // that announcement (React runs a kept page's effect right there) must start a new request,
+    // not join this one, whose answer a write may have made out of date already.
+    const done = () => {
+      if (this.inFlight.get(query.key) === request) this.inFlight.delete(query.key);
+    };
+    const request: Promise<T> = query.load().then(
       (data) => {
+        done();
         if (generation === this.generation) {
           const held = this.peek<T>(query.key).data;
           this.set(query.key, {
@@ -94,19 +101,17 @@ export class DataCache {
         return data;
       },
       (error: unknown) => {
+        done();
         if (generation === this.generation) {
           this.set(query.key, { ...this.peek(query.key), error, fetching: false });
         }
         throw error;
       },
     );
-    const settled = request.finally(() => {
-      if (this.inFlight.get(query.key) === settled) this.inFlight.delete(query.key);
-    });
     // The caller handles the failure; the copy kept here must not count as unhandled.
-    settled.catch(() => undefined);
-    this.inFlight.set(query.key, settled);
-    return settled;
+    request.catch(() => undefined);
+    this.inFlight.set(query.key, request);
+    return request;
   }
 
   /** Loads `query` only if `needsLoad` says so (for prefetching). Failures are left for the page. */
