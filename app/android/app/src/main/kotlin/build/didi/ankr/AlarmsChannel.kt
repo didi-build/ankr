@@ -11,9 +11,14 @@ package build.didi.ankr
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Process
+import android.os.SystemClock
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AlarmsChannel(
     private val context: Context,
@@ -75,9 +80,31 @@ class AlarmsChannel(
                 result.success(null)
             }
             "version" -> result.success(version())
+            "opened" -> {
+                // Once per process: a cold open, from the process starting to the first screen.
+                if (!openMeasured) {
+                    openMeasured = true
+                    val ms = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+                    NudgeStore(context).saveOpen("${clock()} opened in $ms ms")
+                }
+                result.success(null)
+            }
+            "frames" -> {
+                val frames = call.argument<Int>("frames") ?: 0
+                val slow = call.argument<Int>("slow") ?: 0
+                val worst = call.argument<Int>("worstMs") ?: 0
+                val share = if (frames == 0) 0.0 else slow * 100.0 / frames
+                NudgeStore(context).saveFrames(
+                    "${clock()} frames since open: $frames, over 16 ms: $slow " +
+                        "(${String.format(Locale.US, "%.1f", share)}%), slowest $worst ms",
+                )
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
+
+    private fun clock(): String = SimpleDateFormat("MMM d HH:mm:ss", Locale.US).format(Date())
 
     /** "v1.0.0 (24)": the app's version name and code. */
     private fun version(): String? = try {
@@ -100,5 +127,8 @@ class AlarmsChannel(
     companion object {
         const val NAME = "build.didi.ankr/alarms"
         private const val TEST_DELAY_MS = 10_000L
+
+        /** True once this process's open time is noted. */
+        private var openMeasured = false
     }
 }

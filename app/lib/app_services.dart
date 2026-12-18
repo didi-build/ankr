@@ -14,6 +14,7 @@ import 'package:sqflite/sqflite.dart';
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
 import 'alarms/phone_alarms.dart';
+import 'alarms/speed_meter.dart';
 import 'links/app_links.dart';
 import 'add/photo_picker.dart';
 import 'add/photo_prep.dart';
@@ -185,6 +186,15 @@ class AppServices {
   }
 
   /// The app came back to the screen: send what waits, and refresh what screens show.
+  /// Frames drawn since the app opened (the Developer log's speed readout).
+  final speed = SpeedMeter();
+
+  /// The first screen is in view after the splash: the phone notes the open time.
+  void firstScreenShown() => phoneAlarms.opened().ignore();
+
+  /// The app left the screen: hand the frame counts to the phone for the Developer log.
+  void paused() => phoneAlarms.frames(speed.stats).ignore();
+
   void resumed() {
     _refreshZone().ignore();
     if (signIn.step != SignInStep.signedIn) return;
