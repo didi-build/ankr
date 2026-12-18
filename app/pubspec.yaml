@@ -1,0 +1,36 @@
+# Ankr's Android app in Flutter (ADR 0029). Android only for now; iPhone and web can be switched on
+# later from the same code. The version's build number is the Android versionCode: it stays above
+# the Trusted Web Activity's (23) so the release can install over it at switch-over.
+name: ankr
+description: "Photo food log for routine eating: snap a meal, see the day's rhythm and the gaps between meals."
+publish_to: "none"
+version: 0.30.0+30
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material moved out of the framework into this package (Flutter 3.47).
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  # Hanken Grotesk, the Rhythm font (ADR 0015), as static instances of Google Fonts' variable font
+  # at the four weights the web app loads. License: assets/fonts/OFL.txt.
+  fonts:
+    - family: Hanken Grotesk
+      fonts:
+        - asset: assets/fonts/HankenGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk-700.ttf
+          weight: 700
+        - asset: assets/fonts/HankenGrotesk-800.ttf
+          weight: 800

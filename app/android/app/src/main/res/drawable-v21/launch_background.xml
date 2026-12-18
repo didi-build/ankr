@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window shows Rhythm's ground (#F4F4F2) before Flutter's first frame, so opening the app
+     never flashes white or dark (ADR 0029). The designed splash comes with the app frame. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ground" />
+</layer-list>
