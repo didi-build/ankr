@@ -22,12 +22,7 @@ Map<String, Object?> nudgeListFor(
     NudgeInput(
       day: view.day,
       entries: view.entries,
-      closed: effectiveClose(
-        view,
-        zone,
-        clock,
-        pendingCloseAt: pendingCloseAt,
-      ),
+      closed: effectiveClose(view, zone, clock, pendingCloseAt: pendingCloseAt),
       tz: zone,
       cutoffMinutes: cutoffMinutes,
       now: clock.now(),
