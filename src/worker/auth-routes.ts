@@ -16,8 +16,9 @@
 //
 //   POST /api/auth/app/google/options             `{ clientId, nonce, flow }` for Android's Google
 //                                                 sign-in (the web client the ID token is for)
-//   POST /api/auth/app/google                     `{ idToken, flow }`: checks the ID token's
-//                                                 signature and ALLOWED_EMAIL, answers `{ token }`
+//   POST /api/auth/app/google                     `{ idToken, flow, pictureUrl? }`: checks the ID
+//                                                 token's signature and ALLOWED_EMAIL, answers
+//                                                 `{ token }`
 //   POST /api/auth/app/passkey/login/options      `{ options, flow }`
 //   POST /api/auth/app/passkey/login/verify       `{ flow, credential }`, answers `{ token }`
 //   POST /api/auth/app/passkey/register/options   (bearer) `{ options, flow }`
@@ -543,7 +544,9 @@ async function appGoogleOptions({ config, clock }: Call): Promise<Response> {
 /**
  * `POST /api/auth/app/google`: an ID token from Android's account sheet. Checks its signature and
  * claims (nonce from the flow), accepts only `ALLOWED_EMAIL`, makes or finds the user and answers a
- * new session token.
+ * new session token. The app has no access token for Google's userinfo, so when the ID token
+ * carries no photo it may send the account's photo address from the phone (`pictureUrl`); only a
+ * Google-hosted https address is kept, and only as the photo shown in the Account sheet.
  */
 async function appGoogle(call: Call): Promise<Response> {
   const { request, config, clock, store } = call;
@@ -567,11 +570,25 @@ async function appGoogle(call: Call): Promise<Response> {
   if (!isAllowedEmail(identity.email, config.allowedEmail)) {
     throw new ApiError(403, "not_allowed");
   }
+  identity = { ...identity, picture: identity.picture ?? googlePhoto(body.pictureUrl) };
   const now = clock.now();
   const userId = await googleUser(call, identity, now);
   const token = await startSessionToken(store, userId, now);
   const hasPasskey = (await store.listPasskeys(userId)).length > 0;
   return json({ token, hasPasskey });
+}
+
+/** A photo address on Google's own image host (lh3.googleusercontent.com and friends), else null. */
+function googlePhoto(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2000) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".googleusercontent.com")
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** `POST /api/auth/app/passkey/login/options`: options and their signed challenge. */

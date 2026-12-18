@@ -64,14 +64,17 @@ class AuthClient {
     );
   }
 
-  /// Trades a Google ID token for a session token.
+  /// Trades a Google ID token for a session token. [pictureUrl] is the account's photo as the
+  /// phone knows it; the server keeps it only when the token carries none.
   Future<({String token, bool hasPasskey})> google(
     String idToken,
-    String flow,
-  ) async {
+    String flow, {
+    String? pictureUrl,
+  }) async {
     final j = await _post('/api/auth/app/google', {
       'idToken': idToken,
       'flow': flow,
+      'pictureUrl': ?pictureUrl,
     });
     return (token: j['token'] as String, hasPasskey: j['hasPasskey'] as bool);
   }

@@ -93,30 +93,30 @@ class _AnkrAppState extends State<AnkrApp> {
             splashFactory: NoSplash.splashFactory,
             highlightColor: Colors.transparent,
           ),
-          // Screens draw on plain widgets, not Material, so they need their text default here
-          // (otherwise Flutter marks every text with its red and yellow "no style" look).
-          builder: (context, child) => Stack(
-            children: [
-              if (child != null)
-                DefaultTextStyle(
-                  style: const TextStyle(
-                    fontFamily: RhythmType.family,
-                    color: RhythmColors.ink,
-                    decoration: TextDecoration.none,
+          // Screens and the splash draw on plain widgets, not Material, so they need their text
+          // default here (otherwise Flutter marks every text with its red and yellow "no style"
+          // look).
+          builder: (context, child) => DefaultTextStyle(
+            style: const TextStyle(
+              fontFamily: RhythmType.family,
+              color: RhythmColors.ink,
+              decoration: TextDecoration.none,
+            ),
+            child: Stack(
+              children: [
+                ?child,
+                if (_splash)
+                  Positioned.fill(
+                    child: Splash(
+                      ready: _ready,
+                      onDone: () {
+                        setState(() => _splash = false);
+                        widget.services.firstScreenShown();
+                      },
+                    ),
                   ),
-                  child: child,
-                ),
-              if (_splash)
-                Positioned.fill(
-                  child: Splash(
-                    ready: _ready,
-                    onDone: () {
-                      setState(() => _splash = false);
-                      widget.services.firstScreenShown();
-                    },
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
           home: ListenableBuilder(
             listenable: signIn,
