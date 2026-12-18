@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../shell/nav_bar.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/pull_refresh.dart';
 import '../../ui/segmented.dart';
 import '../../ui/skeleton.dart';
 import '../../ui/trend_summary.dart';
@@ -29,6 +30,7 @@ class DaysScreen extends StatelessWidget {
     this.photos,
     this.loading = false,
     this.onTab,
+    this.onRefresh,
   });
 
   final DaysTab tab;
@@ -39,6 +41,9 @@ class DaysScreen extends StatelessWidget {
   final Widget? photos;
   final bool loading;
   final ValueChanged<DaysTab>? onTab;
+
+  /// Pull to refresh.
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -67,24 +72,30 @@ class DaysScreen extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                2,
-                16,
-                20 + navBarHeight + MediaQuery.paddingOf(context).bottom,
-              ),
-              children: [
-                if (loading)
-                  const _Placeholder()
-                else if (tab == DaysTab.photos)
-                  ?photos
-                else ...[
-                  WeekDots(days: week),
-                  const SizedBox(height: 10),
-                  if (summary != null) TrendSummaryView(summary: summary),
+            child: PullRefresh(
+              onRefresh: onRefresh,
+              child: ListView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  2,
+                  16,
+                  20 + navBarHeight + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  if (loading)
+                    const _Placeholder()
+                  else if (tab == DaysTab.photos)
+                    ?photos
+                  else ...[
+                    WeekDots(days: week),
+                    const SizedBox(height: 10),
+                    if (summary != null) TrendSummaryView(summary: summary),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

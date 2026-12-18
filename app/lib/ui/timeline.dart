@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
 import '../view/today.dart';
+import 'chip.dart';
 import 'photo_stack.dart';
 import 'press.dart';
 import 'rhythm_button.dart';
@@ -215,7 +216,9 @@ class _EntryRowView extends StatelessWidget {
         opacity: hidden ? 0 : 1,
         child: Press(
           onTap: onTap,
-          label: 'Open ${row.name}, ${row.time}',
+          label: row.onPhone
+              ? 'Open ${row.name}, ${row.time}, on phone'
+              : 'Open ${row.name}, ${row.time}',
           child: Container(
             key: cardKey,
             height: 70,
@@ -248,6 +251,8 @@ class _EntryRowView extends StatelessWidget {
                     children: [
                       Text(
                         row.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontFamily: RhythmType.family,
                           fontSize: 15,
@@ -270,6 +275,15 @@ class _EntryRowView extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (row.onPhone) ...[
+                  const SizedBox(width: 8),
+                  const RhythmChip(
+                    'On phone',
+                    tone: ChipTone.ink,
+                    size: ChipSize.small,
+                    dot: true,
+                  ),
+                ],
               ],
             ),
           ),

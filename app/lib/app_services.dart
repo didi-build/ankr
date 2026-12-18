@@ -168,6 +168,16 @@ class AppServices {
     await photos.clear();
   }
 
+  /// Pull to refresh: sends what waits in the outbox and asks the server again for every answer
+  /// on screen. Settles once those answers are in (or failed).
+  Future<void> refresh() async {
+    outbox.flush().ignore();
+    cache.invalidateAll();
+    // The screens start their requests on the next frame.
+    await Future<void>.delayed(Duration.zero);
+    await cache.whenIdle();
+  }
+
   /// Delete account: everything on the server, then everything this phone kept for it, unsent
   /// logs too. A failure leaves the phone signed in, to try again.
   Future<void> deleteAccount() async {

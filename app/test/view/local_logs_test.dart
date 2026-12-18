@@ -134,4 +134,23 @@ void main() {
     ]);
     expect(identical(day, server), isTrue);
   });
+
+  test(
+    'the entries waiting to send: their own request or a photo of theirs',
+    () {
+      expect(
+        waitingEntryIds([
+          EntryItem(entryId: 'n1', startedAt: at('2026-12-14T12:20'), tz: zone),
+          PhotoItem(
+            entryId: 'e0',
+            photoId: 'e0-p1',
+            takenAt: at('2026-12-14T09:42'),
+            jpeg: jpeg,
+          ),
+          CloseDayItem(day: '2026-12-14'),
+        ]),
+        {'n1', 'e0'},
+      );
+    },
+  );
 }

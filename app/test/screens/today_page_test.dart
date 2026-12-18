@@ -12,7 +12,9 @@ import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/data/outbox.dart';
 import 'package:ankr/main.dart';
+import 'package:ankr/ui/timeline.dart';
 import 'package:ankr/ui/press.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,7 +105,7 @@ void main() {
     answers = MemoryAnswerStore();
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {OutboxStore? outbox}) async {
     tester.view
       ..physicalSize = const Size(400, 860)
       ..devicePixelRatio = 1;
@@ -118,6 +120,7 @@ void main() {
       credentials: FakeCredentials(),
       tokens: MemoryTokenStore()..token = 'kept',
       answers: answers,
+      outboxStore: outbox,
       zone: zone,
       clock: clock,
     );
@@ -203,6 +206,50 @@ void main() {
     await open(tester);
     expect(find.text('Can’t reach Ankr'), findsOneWidget);
     expect(find.text('MONDAY, DEC 14'), findsOneWidget);
+  });
+
+  testWidgets(
+    'with nothing kept but a log saved here, offline shows that log',
+    (tester) async {
+      final waiting = MemoryOutboxStore();
+      await waiting.addAll([
+        EntryItem(
+          entryId: 'n1',
+          startedAt: at('2026-12-14T12:40'),
+          tz: zone,
+          note: 'Soup',
+          createdAt: at('2026-12-14T12:40'),
+        ),
+      ]);
+      server.offline = true;
+      await open(tester, outbox: waiting);
+      expect(find.text('Can’t reach Ankr'), findsNothing);
+      expect(find.text('Soup'), findsOneWidget);
+      expect(find.text('On phone'), findsOneWidget);
+
+      // Signal returns: the log is sent and no longer marked.
+      server
+        ..offline = false
+        ..routes['/api/entries/n1'] = {'saved': true};
+      clock.at += 5000;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('On phone'), findsNothing);
+    },
+  );
+
+  testWidgets('pulling the timeline down asks the server again', (
+    tester,
+  ) async {
+    await open(tester);
+    int dayAsks() =>
+        server.requests.where((r) => r.url.path == '/api/days/$monday').length;
+    final before = dayAsks();
+    await tester.drag(find.byType(Timeline), const Offset(0, 400));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(dayAsks(), before + 1);
   });
 
   testWidgets('Log food opens Add; the sliders open My rhythm', (tester) async {

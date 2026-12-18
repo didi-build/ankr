@@ -4,6 +4,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../theme/rhythm.dart';
+import '../../ui/pull_refresh.dart';
 import '../../theme/rhythm_icon.dart';
 import '../../theme/rhythm_icons.g.dart';
 import '../../ui/person_button.dart';
@@ -33,6 +34,7 @@ class SettingsScreen extends StatelessWidget {
     this.onOpenAccount,
     this.onToggle,
     this.onStep,
+    this.onRefresh,
   });
 
   /// The person button: their Google name (or email) and photo.
@@ -50,6 +52,9 @@ class SettingsScreen extends StatelessWidget {
 
   /// A stepper moved by one step, -1 or 1.
   final void Function(bool nudgeAfter, int delta)? onStep;
+
+  /// Pull to refresh.
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -123,164 +128,167 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + insets.bottom),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 10,
-                children: [
-                  if (saveNotice case final notice?)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          notice,
-                          style: const TextStyle(
-                            fontFamily: RhythmType.family,
-                            fontSize: 14,
-                            height: 1.45,
-                            fontWeight: FontWeight.w600,
-                            color: RhythmColors.ink,
+            child: PullRefresh(
+              onRefresh: onRefresh,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + insets.bottom),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [
+                    if (saveNotice case final notice?)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            notice,
+                            style: const TextStyle(
+                              fontFamily: RhythmType.family,
+                              fontSize: 14,
+                              height: 1.45,
+                              fontWeight: FontWeight.w600,
+                              color: RhythmColors.ink,
+                            ),
                           ),
                         ),
                       ),
+                    SettingsSection(
+                      footnote: r.nudgesNote,
+                      rows: [
+                        SettingsSwitchRow(
+                          label: 'Nudges',
+                          title: true,
+                          on: r.nudges,
+                          onToggle: toggle(RhythmSwitch.nudges),
+                        ),
+                        if (r.nudges) ...[
+                          SettingsStepperRow(
+                            label: 'Nudge me after',
+                            value: r.nudgeAfter.value,
+                            atLeast: r.nudgeAfter.atLeast,
+                            atMost: r.nudgeAfter.atMost,
+                            onLess: step(true, -1),
+                            onMore: step(true, 1),
+                          ),
+                          SettingsStepperRow(
+                            label: 'Soft reminder at',
+                            value: r.softReminder.value,
+                            atLeast: r.softReminder.atLeast,
+                            atMost: r.softReminder.atMost,
+                            onLess: step(false, -1),
+                            onMore: step(false, 1),
+                          ),
+                          SettingsValueRow(
+                            label: 'Stop nudges at',
+                            value: r.stopNudgesAt,
+                          ),
+                          SettingsValueRow(
+                            label: 'Snooze for',
+                            value: r.snoozeFor,
+                          ),
+                        ],
+                      ],
                     ),
-                  SettingsSection(
-                    footnote: r.nudgesNote,
-                    rows: [
-                      SettingsSwitchRow(
-                        label: 'Nudges',
-                        title: true,
-                        on: r.nudges,
-                        onToggle: toggle(RhythmSwitch.nudges),
-                      ),
-                      if (r.nudges) ...[
-                        SettingsStepperRow(
-                          label: 'Nudge me after',
-                          value: r.nudgeAfter.value,
-                          atLeast: r.nudgeAfter.atLeast,
-                          atMost: r.nudgeAfter.atMost,
-                          onLess: step(true, -1),
-                          onMore: step(true, 1),
-                        ),
-                        SettingsStepperRow(
-                          label: 'Soft reminder at',
-                          value: r.softReminder.value,
-                          atLeast: r.softReminder.atLeast,
-                          atMost: r.softReminder.atMost,
-                          onLess: step(false, -1),
-                          onMore: step(false, 1),
-                        ),
-                        SettingsValueRow(
-                          label: 'Stop nudges at',
-                          value: r.stopNudgesAt,
-                        ),
-                        SettingsValueRow(
-                          label: 'Snooze for',
-                          value: r.snoozeFor,
-                        ),
-                      ],
-                    ],
-                  ),
-                  SettingsSection(
-                    footnote: r.notificationsNote,
-                    rows: [
-                      SettingsSwitchRow(
-                        label: 'Notifications',
-                        hint: 'In your notification bar and as a pop-up.',
-                        title: true,
-                        on: r.notifications,
-                        onToggle: toggle(RhythmSwitch.notifications),
-                      ),
-                      if (r.notifications) ...[
+                    SettingsSection(
+                      footnote: r.notificationsNote,
+                      rows: [
                         SettingsSwitchRow(
-                          label: 'In the notification bar',
-                          hint: 'Waits in your list when you pull down from the top.',
-                          on: r.bar,
-                          onToggle: toggle(RhythmSwitch.bar),
+                          label: 'Notifications',
+                          hint: 'In your notification bar and as a pop-up.',
+                          title: true,
+                          on: r.notifications,
+                          onToggle: toggle(RhythmSwitch.notifications),
                         ),
-                        if (r.bar)
+                        if (r.notifications) ...[
                           SettingsSwitchRow(
-                            label: 'Keep it pinned',
-                            hint: 'Stays at the top of your notifications and lock screen, like music that’s playing, until you log or snooze.',
-                            nested: true,
-                            on: r.pinned,
-                            onToggle: toggle(RhythmSwitch.pinned),
+                            label: 'In the notification bar',
+                            hint: 'Waits in your list when you pull down from the top.',
+                            on: r.bar,
+                            onToggle: toggle(RhythmSwitch.bar),
                           ),
+                          if (r.bar)
+                            SettingsSwitchRow(
+                              label: 'Keep it pinned',
+                              hint: 'Stays at the top of your notifications and lock screen, like music that’s playing, until you log or snooze.',
+                              nested: true,
+                              on: r.pinned,
+                              onToggle: toggle(RhythmSwitch.pinned),
+                            ),
+                          SettingsSwitchRow(
+                            label: 'Pop-up',
+                            hint: r.popupHint,
+                            on: r.popup,
+                            onToggle: toggle(RhythmSwitch.popup),
+                          ),
+                          SettingsTextRow(
+                            label: 'Sound',
+                            value: notificationSound,
+                          ),
+                          SettingsSwitchRow(
+                            label: 'Vibrate',
+                            on: r.notificationVibrate,
+                            onToggle: toggle(RhythmSwitch.notificationVibrate),
+                          ),
+                        ],
+                      ],
+                    ),
+                    SettingsSection(
+                      footnote: r.alarmsNote,
+                      rows: [
                         SettingsSwitchRow(
-                          label: 'Pop-up',
-                          hint: r.popupHint,
-                          on: r.popup,
-                          onToggle: toggle(RhythmSwitch.popup),
+                          label: 'Alarms',
+                          hint: 'Rings until you answer.',
+                          title: true,
+                          on: r.alarms,
+                          onToggle: toggle(RhythmSwitch.alarms),
                         ),
-                        SettingsTextRow(
-                          label: 'Sound',
-                          value: notificationSound,
+                        if (r.alarms) ...[
+                          SettingsTextRow(label: 'Sound', value: alarmSound),
+                          SettingsSwitchRow(
+                            label: 'Vibrate',
+                            on: r.alarmVibrate,
+                            onToggle: toggle(RhythmSwitch.alarmVibrate),
+                          ),
+                          SettingsSwitchRow(
+                            label: 'Start quiet, then louder',
+                            hint: 'Volume rises over about 20 seconds.',
+                            on: r.louder,
+                            onToggle: toggle(RhythmSwitch.louder),
+                          ),
+                        ],
+                      ],
+                    ),
+                    SettingsSection(
+                      title: 'Your day',
+                      lede: 'A guide, not a rulebook. Plans move with you.',
+                      footnote:
+                          'Your day starts with your first log and ends at bed. A log before ${day.newDayAt.replaceFirst(':00 ', ' ')} stays with the day before.',
+                      rows: [
+                        SettingsValueRow(label: 'Gym', value: day.gym),
+                        SettingsValueRow(
+                          label: 'First meal',
+                          value: day.firstMeal,
                         ),
-                        SettingsSwitchRow(
-                          label: 'Vibrate',
-                          on: r.notificationVibrate,
-                          onToggle: toggle(RhythmSwitch.notificationVibrate),
+                        SettingsValueRow(
+                          label: 'Gentle aim',
+                          value: day.gentleAim,
+                        ),
+                        SettingsValueRow(
+                          label: 'Offer “Going to bed” after',
+                          value: day.bedOfferAfter,
+                        ),
+                        SettingsValueRow(
+                          label: 'New day starts at',
+                          value: day.newDayAt,
                         ),
                       ],
-                    ],
-                  ),
-                  SettingsSection(
-                    footnote: r.alarmsNote,
-                    rows: [
-                      SettingsSwitchRow(
-                        label: 'Alarms',
-                        hint: 'Rings until you answer.',
-                        title: true,
-                        on: r.alarms,
-                        onToggle: toggle(RhythmSwitch.alarms),
-                      ),
-                      if (r.alarms) ...[
-                        SettingsTextRow(label: 'Sound', value: alarmSound),
-                        SettingsSwitchRow(
-                          label: 'Vibrate',
-                          on: r.alarmVibrate,
-                          onToggle: toggle(RhythmSwitch.alarmVibrate),
-                        ),
-                        SettingsSwitchRow(
-                          label: 'Start quiet, then louder',
-                          hint: 'Volume rises over about 20 seconds.',
-                          on: r.louder,
-                          onToggle: toggle(RhythmSwitch.louder),
-                        ),
-                      ],
-                    ],
-                  ),
-                  SettingsSection(
-                    title: 'Your day',
-                    lede: 'A guide, not a rulebook. Plans move with you.',
-                    footnote:
-                        'Your day starts with your first log and ends at bed. A log before ${day.newDayAt.replaceFirst(':00 ', ' ')} stays with the day before.',
-                    rows: [
-                      SettingsValueRow(label: 'Gym', value: day.gym),
-                      SettingsValueRow(
-                        label: 'First meal',
-                        value: day.firstMeal,
-                      ),
-                      SettingsValueRow(
-                        label: 'Gentle aim',
-                        value: day.gentleAim,
-                      ),
-                      SettingsValueRow(
-                        label: 'Offer “Going to bed” after',
-                        value: day.bedOfferAfter,
-                      ),
-                      SettingsValueRow(
-                        label: 'New day starts at',
-                        value: day.newDayAt,
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

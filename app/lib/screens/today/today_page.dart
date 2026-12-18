@@ -63,12 +63,25 @@ class _TodayPageState extends State<TodayPage> {
                     dateLabel: dayLabel(day),
                     loading: true,
                     onSettings: () => shell.go(AppPage.settings),
+                    onRefresh: services.refresh,
                   ),
+                  // Nothing from the server yet, but logs saved here: the day from those.
+                  Failed() when _savedHere(services, day, zone, cutoff) =>
+                    _ready(
+                      DayView(day: day, closed: null, entries: const []),
+                      zone: zone,
+                      cutoff: cutoff,
+                      timing: timing,
+                      now: now,
+                      services: services,
+                      shell: shell,
+                    ),
                   Failed() => TodayScreen(
                     dateLabel: dayLabel(day),
                     headline: 'Can’t reach Ankr',
                     sub: 'Check your connection. Ankr tries again when you come back to it.',
                     onSettings: () => shell.go(AppPage.settings),
+                    onRefresh: services.refresh,
                   ),
                   Ready(:final data) => _ready(
                     data,
@@ -87,6 +100,15 @@ class _TodayPageState extends State<TodayPage> {
       ),
     );
   }
+
+  /// Whether this phone holds logs of [day] that the server hasn't answered with.
+  bool _savedHere(AppServices services, String day, String zone, int cutoff) =>
+      withLocalLogs(
+        DayView(day: day, closed: null, entries: const []),
+        local: [...services.outbox.delivered, ...services.outbox.items],
+        zone: zone,
+        cutoffMinutes: cutoff,
+      ).entries.isNotEmpty;
 
   Widget _ready(
     DayView data, {
@@ -117,6 +139,7 @@ class _TodayPageState extends State<TodayPage> {
       FixedClock(now),
       timing: timing,
       pendingCloseAt: _bedAt[data.day] ?? waiting?.createdAt,
+      onPhone: waitingEntryIds(outbox.items),
     );
     // Every photo of the day, so the cards and the pager draw them without waiting.
     services.photos.prefetch([
@@ -135,6 +158,7 @@ class _TodayPageState extends State<TodayPage> {
       onOverlay: shell.setOverlay,
       onLogFood: () => shell.go(AppPage.add),
       onSettings: () => shell.go(AppPage.settings),
+      onRefresh: services.refresh,
       onGoingToBed: () {
         final at = AppScope.of(context).clock.now();
         setState(() => _bedAt[data.day] = at);

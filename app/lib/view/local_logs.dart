@@ -125,3 +125,10 @@ class _Timed implements TimedEntry {
   final String? note;
   final int createdAt;
 }
+
+/// The entries still waiting on this phone to send: their own request, or a photo of theirs.
+Set<String> waitingEntryIds(Iterable<OutboxItem> waiting) => {
+  for (final item in waiting)
+    if (item case EntryItem(:final entryId) || PhotoItem(:final entryId))
+      entryId,
+};
