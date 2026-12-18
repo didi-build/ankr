@@ -12,7 +12,8 @@
   border: 0;
   padding: 0;
   background: rgba(13, 13, 13, 0.4);
-  animation: r-fade-in 240ms var(--r-ease-out) both;
+  /* backwards, not both: a held end state would beat the closing fade and the drag. */
+  animation: r-fade-in 240ms var(--r-ease-out) backwards;
 }
 .r-acct-sheet {
   position: absolute;
@@ -25,7 +26,8 @@
   border-radius: 24px 24px 0 0;
   background: var(--r-ground);
   box-shadow: 0 -20px 50px -24px rgba(0, 0, 0, 0.4);
-  animation: r-sheet-in 360ms var(--r-ease-sheet) both;
+  /* backwards, not both: a held end state would beat the slide-out. */
+  animation: r-sheet-in 360ms var(--r-ease-sheet) backwards;
 }
 .r-acct.is-closing .r-acct-scrim {
   opacity: 0;
@@ -41,6 +43,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.r-acct-head {
+  touch-action: none;
 }
 .r-acct-grip {
   height: 44px;
