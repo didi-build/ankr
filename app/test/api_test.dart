@@ -150,10 +150,15 @@ void main() {
     final s = SettingsView.fromJson({
       'tz': null,
       'dayCutoffMinutes': 240,
-      'alerts': {'nudgesOn': true},
+      'alerts': {'nudgesOn': false},
     });
     expect(s.dayCutoffMinutes, 240);
-    expect(s.alerts['nudgesOn'], isTrue);
+    expect(s.alerts.nudgesOn, isFalse);
+    expect(
+      s.alerts.nudgeAfterMinutes,
+      180,
+      reason: 'missing fields take the defaults',
+    );
     final a = AccountView.fromJson({
       'email': 'a@b.c',
       'name': null,

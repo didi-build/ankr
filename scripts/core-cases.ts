@@ -1,4 +1,4 @@
-// The shared test cases for the day and gap rules (ADR 0029, decision 6). The server's rules in
+// The shared test cases for the day, gap and nudge rules (ADR 0029, decision 6). The server's rules in
 // src/core are the source of truth; this script runs them over a fixed set of inputs and writes
 // the answers to test/fixtures/core-cases.json. The Flutter app's tests (app/test/core_cases_test.dart)
 // check that its Dart port gives the same answers, and test/core-cases.test.ts fails when the file
@@ -7,6 +7,20 @@
 //   node scripts/core-cases.ts     rewrite the file after changing a rule in src/core, then commit
 
 import { writeFileSync } from "node:fs";
+import {
+  alertsFrom,
+  type AlertSettings,
+  canStep,
+  DEFAULT_ALERTS,
+  effectiveChannels,
+  nudgeTiming,
+  setAlarms,
+  setNotifications,
+  setNotificationWay,
+  setNudges,
+  stepTiming,
+  validTiming,
+} from "../src/core/alerts.ts";
 import { fileURLToPath } from "node:url";
 import {
   autoCloseAt,
@@ -31,6 +45,7 @@ import {
   type LocalParts,
   zonedTimeToUtc,
 } from "../src/core/local-time.ts";
+import { nudgeMessage, type NudgeInput, planNudges } from "../src/core/nudges.ts";
 import type { ClosedDay } from "../src/core/types.ts";
 
 export const CORE_CASES_PATH = fileURLToPath(
@@ -251,15 +266,179 @@ export function buildCoreCases() {
     ),
   };
 
-  return { localTime, dayRules, entryRules };
+  return {
+    localTime,
+    dayRules,
+    entryRules,
+    alerts: alertCases(),
+    nudges: nudgeCases(),
+  };
+}
+
+function alertCases() {
+  const custom: AlertSettings = {
+    ...DEFAULT_ALERTS,
+    nudgesOn: false,
+    nudgeAfterMinutes: 240,
+    softReminderMinutes: 300,
+    stopAtMinutes: 22 * 60,
+    notifications: { ...DEFAULT_ALERTS.notifications, bar: false, pinned: true },
+    alarms: { ...DEFAULT_ALERTS.alarms, on: false },
+  };
+  const bases = [DEFAULT_ALERTS, custom];
+  const sent: unknown[] = [
+    null,
+    {},
+    [],
+    DEFAULT_ALERTS,
+    custom,
+    { nudgesOn: false, nudgeAfterMinutes: 120, notifications: { bar: false } },
+    { nudgesOn: "yes", nudgeAfterMinutes: 1.5, softReminderMinutes: 300.0, alarms: [] },
+  ];
+  type Op = { op: string; on: boolean; way?: "bar" | "popup" };
+  const ops: Op[] = [true, false].flatMap((on) => [
+    { op: "nudges", on },
+    { op: "notifications", on },
+    { op: "way", way: "bar", on },
+    { op: "way", way: "popup", on },
+    { op: "alarms", on },
+  ]);
+  const apply = (a: AlertSettings, o: Op) =>
+    o.op === "nudges"
+      ? setNudges(a, o.on)
+      : o.op === "notifications"
+        ? setNotifications(a, o.on)
+        : o.op === "way"
+          ? setNotificationWay(a, o.way!, o.on)
+          : setAlarms(a, o.on);
+  const timings = [120, 180, 240, 300].flatMap((nudgeAfterMinutes) =>
+    [180, 240, 300, 360]
+      .filter((soft) => soft > nudgeAfterMinutes)
+      .map((softReminderMinutes) => ({
+        ...DEFAULT_ALERTS,
+        nudgeAfterMinutes,
+        softReminderMinutes,
+      })),
+  );
+  return {
+    alertsFrom: sent.map((value) => ({ value, out: alertsFrom(value) })),
+    switches: bases.flatMap((settings) =>
+      ops.map((o) => {
+        const out = apply(settings, o);
+        return { settings, ...o, out, channels: effectiveChannels(out) };
+      }),
+    ),
+    stepTiming: timings.flatMap((settings) =>
+      (["nudgeAfter", "softReminder"] as const).flatMap((which) =>
+        ([-1, 1] as const).map((delta) => {
+          const b = stepTiming(settings, which, delta);
+          return {
+            settings,
+            which,
+            delta,
+            out: {
+              nudgeAfterMinutes: b.nudgeAfterMinutes,
+              softReminderMinutes: b.softReminderMinutes,
+              canStep: canStep(settings, which, delta),
+            },
+          };
+        }),
+      ),
+    ),
+    validTiming: [
+      DEFAULT_ALERTS,
+      custom,
+      { ...DEFAULT_ALERTS, nudgeAfterMinutes: 60 },
+      { ...DEFAULT_ALERTS, softReminderMinutes: 180 },
+      { ...DEFAULT_ALERTS, softReminderMinutes: 420 },
+      { ...DEFAULT_ALERTS, stopAtMinutes: 24 * 60 },
+      { ...DEFAULT_ALERTS, snoozeMinutes: 4 },
+      { ...DEFAULT_ALERTS, snoozeMinutes: 120 },
+    ].map((settings) => ({ settings, out: validTiming(settings) })),
+  };
+}
+
+/** Times of day on 2026-12-14 (and the night after) to ask the nudge plan at. */
+const NUDGE_NOWS: Array<[number, number, number]> = [
+  [7, 0, 0],
+  [9, 30, 0],
+  [13, 0, 0],
+  [16, 10, 0],
+  [21, 45, 0],
+  [0, 30, 1],
+];
+
+function nudgeCases() {
+  const zones = ["America/Toronto", "Asia/Kolkata", "Pacific/Auckland"];
+  const timings = [
+    undefined,
+    nudgeTiming({
+      ...DEFAULT_ALERTS,
+      nudgeAfterMinutes: 120,
+      softReminderMinutes: 180,
+      stopAtMinutes: 22 * 60,
+    }),
+    nudgeTiming({ ...DEFAULT_ALERTS, stopAtMinutes: 60 }),
+  ];
+  const asked = zones.flatMap((tz) =>
+    [[], ...DAYS_OF_LOGS].flatMap((logs) => {
+      const entries = entriesFor(tz, logs);
+      return NUDGE_NOWS.flatMap(([hour, minute, offset], nowIndex) => {
+        const now = zonedTimeToUtc(
+          { year: 2026, month: 12, day: 14 + offset, hour, minute },
+          tz,
+        );
+        const seen = entries.filter((e) => e.startedAt <= now).reverse();
+        return timings.flatMap((timing) =>
+          [null, closedAt("2026-12-14", now - 1)].map((closed) => ({
+            nowIndex,
+            input: {
+              day: "2026-12-14",
+              entries: seen,
+              closed,
+              tz,
+              cutoffMinutes: 300,
+              now,
+              ...(timing ? { timing } : {}),
+            } satisfies NudgeInput,
+          })),
+        );
+      });
+    }),
+  );
+  // The nudge lists are long, so each names its input by its place in planNudges (`case`), and
+  // only open days at three of the times are listed.
+  const LISTED_NOWS = [0, 3, 4];
+  return {
+    planNudges: asked.map(({ input }) => ({ input, out: planNudges(input) })),
+    nudgeMessage: asked.flatMap(({ input, nowIndex }, index) =>
+      input.closed === null && LISTED_NOWS.includes(nowIndex)
+        ? [false, true].map((wholeDay) => ({
+            case: index,
+            wholeDay,
+            out: nudgeMessage(input, wholeDay),
+          }))
+        : [],
+    ),
+  };
 }
 
 function closedAt(day: string, at: number): ClosedDay {
   return { userId: "u", day, closedAt: at, closedBy: "bed" };
 }
 
+/** The file's text: one case per line, so a rule change shows up as a diff of the cases it moved. */
 export function coreCasesJson(): string {
-  return `${JSON.stringify(buildCoreCases(), null, 1)}\n`;
+  const areas = Object.entries(buildCoreCases()).map(([area, groups]) => {
+    const lists = Object.entries(groups).map(
+      ([name, cases]) =>
+        `  ${JSON.stringify(name)}: [\n${(cases as unknown[])
+          .map((c) => `   ${JSON.stringify(c)}`)
+          .join(",\n")}\n  ]`,
+    );
+    return ` ${JSON.stringify(area)}: {\n${lists.join(",\n")}\n }`;
+  });
+  return `{\n${areas.join(",\n")}\n}\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

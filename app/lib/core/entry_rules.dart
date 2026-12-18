@@ -28,7 +28,10 @@ typedef _Window = ({int from, int to});
 /// Breakfast: the day's first log, if it is before 11:30.
 const breakfastBefore = 11 * 60 + 30;
 const _lunch = (from: 11 * 60 + 30, to: 14 * 60 + 30);
-const _dinner = (from: 17 * 60 + 30, to: 21 * 60 + 30);
+
+/// The dinner window ends at 9:30 pm; from then a nudge offers Going to bed.
+const dinnerEndsMinutes = 21 * 60 + 30;
+const _dinner = (from: 17 * 60 + 30, to: dinnerEndsMinutes);
 const _snacks = [
   (before: 12 * 60, name: EntryName.morningSnack),
   (before: 17 * 60 + 30, name: EntryName.afternoonSnack),
@@ -96,12 +99,20 @@ List<int?> gapsBetween(List<TimedEntry> entries) => [
     i == 0 ? null : entries[i].startedAt - entries[i - 1].startedAt,
 ];
 
-/// When the nudge rings and the soft reminder follows, after a log (Settings, My rhythm).
+/// When the nudge rings and the soft reminder follows, after a log, and when nudges stop for the
+/// night (Settings, My rhythm; src/core/alerts.ts `NudgeTiming`).
 class NudgeTiming {
-  const NudgeTiming({required this.nudgeAfterMs, required this.softReminderMs});
+  const NudgeTiming({
+    required this.nudgeAfterMs,
+    required this.softReminderMs,
+    this.stopAtMinutes = 0,
+  });
 
   final int nudgeAfterMs;
   final int softReminderMs;
+
+  /// No nudges from this time on (minutes after midnight; 0 is the day's end).
+  final int stopAtMinutes;
 }
 
 /// An eating window, in UTC ms. [opensAt] is inside it, [closesAt] is not.

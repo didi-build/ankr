@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../core/alerts.dart';
 import 'outbox.dart';
 
 /// The session ended or never started: sign in again.
@@ -128,8 +129,8 @@ class AnkrApi implements OutboxTransport {
   );
 
   /// Saves the nudge settings (ADR 0027).
-  Future<void> putAlerts(Map<String, Object?> alerts) =>
-      _send('PUT', '/api/alerts', json: alerts);
+  Future<void> putAlerts(AlertSettings alerts) =>
+      _send('PUT', '/api/alerts', json: alerts.toJson());
 
   /// Delete account: every entry, photo, setting, passkey and session on the server.
   Future<void> deleteAccount() =>

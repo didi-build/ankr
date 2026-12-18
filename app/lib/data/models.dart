@@ -2,6 +2,7 @@
 // model reads the JSON the server sends; the data cache keeps that JSON itself on the phone, so a
 // model never needs to write it back.
 
+import '../core/alerts.dart';
 import '../core/entry_rules.dart';
 import '../core/types.dart';
 
@@ -130,14 +131,14 @@ class SettingsView {
   factory SettingsView.fromJson(Json j) => SettingsView(
     tz: j['tz'] as String?,
     dayCutoffMinutes: j['dayCutoffMinutes'] as int,
-    alerts: (j['alerts'] as Json?) ?? const {},
+    alerts: alertsFrom(j['alerts']),
   );
 
   final String? tz;
   final int dayCutoffMinutes;
 
-  /// Settings › My rhythm's nudge settings (ADR 0027), as sent. Read by the nudge rules.
-  final Json alerts;
+  /// Settings › My rhythm's nudge settings (ADR 0027); defaults for anything missing.
+  final AlertSettings alerts;
 }
 
 /// Who is signed in, for the Account sheet (ADR 0027). Name and photo are Google's, if any.
