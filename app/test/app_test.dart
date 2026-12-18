@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('opens on sign-in, then the Today frame after Google', (
+  testWidgets('opens on sign-in, then the Today page after Google', (
     tester,
   ) async {
     final server = FakeServer();
@@ -33,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('TODAY'), findsOneWidget);
-    final theme = Theme.of(tester.element(find.byType(Scaffold)));
+    final theme = Theme.of(tester.element(find.text('TODAY')));
     expect(theme.scaffoldBackgroundColor, RhythmColors.ground);
     expect(theme.textTheme.bodyMedium?.fontFamily, RhythmType.family);
   });

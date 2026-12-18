@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_services.dart';
 import 'auth/sign_in.dart';
+import 'screens/placeholder_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'shell/app_shell.dart';
 import 'theme/rhythm.dart';
 
 /// The server the app talks to. `--dart-define=ANKR_BASE_URL=...` points a build elsewhere.
@@ -47,7 +49,9 @@ class AnkrApp extends StatelessWidget {
       home: ListenableBuilder(
         listenable: signIn,
         builder: (context, _) => signIn.step == SignInStep.signedIn
-            ? const _Frame()
+            ? AppShell(
+                pageBuilder: (context, page) => PlaceholderScreen(page: page),
+              )
             : SignInScreen(
                 step: signIn.step,
                 notice: signIn.notice,
@@ -58,38 +62,6 @@ class AnkrApp extends StatelessWidget {
                 onContinue: signIn.retryPasskey,
                 onUseGoogle: signIn.useGoogle,
               ),
-      ),
-    );
-  }
-}
-
-/// A placeholder Today until the real screen is ported.
-class _Frame extends StatelessWidget {
-  const _Frame();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 24, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('TODAY', style: RhythmType.kick),
-              SizedBox(height: 6),
-              Text(
-                'Ankr',
-                style: TextStyle(
-                  fontSize: 40,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
-                  color: RhythmColors.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
