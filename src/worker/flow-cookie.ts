@@ -21,11 +21,26 @@ export async function sealFlow(
   now: number,
   ttlMs: number,
 ): Promise<string> {
+  const value = await sealFlowValue(secret, name, payload, now, ttlMs);
+  return setCookie(name, value, Math.ceil(ttlMs / 1000));
+}
+
+/**
+ * The signed value alone, for the Flutter app (ADR 0029), which carries a step's state in the
+ * request body instead of a cookie. Same signature, same name binding, same expiry.
+ */
+export async function sealFlowValue(
+  secret: string,
+  name: string,
+  payload: Record<string, string>,
+  now: number,
+  ttlMs: number,
+): Promise<string> {
   const body = toBase64Url(
     encoder.encode(JSON.stringify({ ...payload, exp: now + ttlMs })),
   );
   const signature = await hmacSign(secret, `${name}.${body}`);
-  return setCookie(name, `${body}.${signature}`, Math.ceil(ttlMs / 1000));
+  return `${body}.${signature}`;
 }
 
 /**
@@ -39,7 +54,16 @@ export async function openFlow(
   now: number,
 ): Promise<Record<string, string> | null> {
   const value = readCookie(request, name);
-  if (!value) return null;
+  return value ? openFlowValue(secret, name, value, now) : null;
+}
+
+/** The payload of a flow value made by `sealFlowValue`, or null as for `openFlow`. */
+export async function openFlowValue(
+  secret: string,
+  name: string,
+  value: string,
+  now: number,
+): Promise<Record<string, string> | null> {
   const [body, signature, extra] = value.split(".");
   if (!body || !signature || extra !== undefined) return null;
   if (!(await hmacVerify(secret, `${name}.${body}`, signature))) return null;

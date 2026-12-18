@@ -2,11 +2,22 @@
   {
     "relation": [
       "delegate_permission/common.handle_all_urls",
-      "delegate_permission/common.use_as_origin"
+      "delegate_permission/common.use_as_origin",
+      "delegate_permission/common.get_login_creds"
     ],
     "target": {
       "namespace": "android_app",
       "package_name": "build.didi.ankr",
+      "sha256_cert_fingerprints": [
+        "2B:B8:42:F0:BC:3E:2C:FF:83:2E:C9:FC:D9:C2:AF:9A:6D:8A:C8:B5:6E:19:F3:F0:5F:3B:B4:CA:9A:C9:FB:DD"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "build.didi.ankr.next",
       "sha256_cert_fingerprints": [
         "2B:B8:42:F0:BC:3E:2C:FF:83:2E:C9:FC:D9:C2:AF:9A:6D:8A:C8:B5:6E:19:F3:F0:5F:3B:B4:CA:9A:C9:FB:DD"
       ]

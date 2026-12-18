@@ -10,6 +10,22 @@
 //   GET  /api/auth/session                   `{ signedIn, hasPasskey }`, never 401
 //   POST /api/auth/sign-out                  ends the session
 //
+// The Flutter app (ADR 0029) signs in through Android's account sheet and keeps its session token in
+// secure storage, so its routes answer JSON with the token and carry each step's signed state in the
+// body (`flow`) instead of a cookie:
+//
+//   POST /api/auth/app/google/options             `{ clientId, nonce, flow }` for Android's Google
+//                                                 sign-in (the web client the ID token is for)
+//   POST /api/auth/app/google                     `{ idToken, flow }`: checks the ID token's
+//                                                 signature and ALLOWED_EMAIL, answers `{ token }`
+//   POST /api/auth/app/passkey/login/options      `{ options, flow }`
+//   POST /api/auth/app/passkey/login/verify       `{ flow, credential }`, answers `{ token }`
+//   POST /api/auth/app/passkey/register/options   (bearer) `{ options, flow }`
+//   POST /api/auth/app/passkey/register/verify    (bearer) `{ flow, credential }`
+//
+// The app's passkeys carry the app's origin (./app-origin.ts) and are bound to the same relying
+// party, ankr.didi.build, so a passkey made on the web works in the app and back.
+//
 // The Google routes are page navigations, so they answer with redirects to the sign-in page
 // (`/signin/`, with `?error=<code>` when sign-in was refused); the rest answer JSON. Passkeys are
 // bound to the relying party `ankr.didi.build` (ADR 0008); `localhost` is accepted too, for
@@ -25,9 +41,10 @@ import {
 } from "@simplewebauthn/server";
 
 import type { AuthStore, Clock, IdSource } from "../core/ports.ts";
+import { APP_ORIGIN } from "./app-origin.ts";
 import { clearCookie, withCookies } from "./cookies.ts";
 import { fromBase64Url, randomToken, sha256Base64Url, toBase64Url } from "./crypto.ts";
-import { openFlow, sealFlow } from "./flow-cookie.ts";
+import { openFlow, openFlowValue, sealFlow, sealFlowValue } from "./flow-cookie.ts";
 import {
   exchangeCode,
   withProfile,
@@ -35,9 +52,15 @@ import {
   GoogleSignInError,
   isAllowedEmail,
   readIdToken,
+  verifyAppIdToken,
+  type GoogleIdentity,
 } from "./google.ts";
 import { ApiError, json } from "./http.ts";
-import { startSession, type SessionAuthenticator } from "./session.ts";
+import {
+  startSession,
+  startSessionToken,
+  type SessionAuthenticator,
+} from "./session.ts";
 import { readJsonObject } from "./validate.ts";
 
 /** The permanent address passkeys are bound to (ADR 0008). */
@@ -50,6 +73,8 @@ const RP_HOSTS = new Set([RP_ID, "localhost"]);
 export const SIGN_IN_PAGE = "/signin/";
 
 export const GOOGLE_FLOW_COOKIE = "__Host-ankr_google";
+/** The name the app's Google flow value is signed under (never a cookie). */
+export const APP_GOOGLE_FLOW = "ankr_app_google";
 export const PASSKEY_FLOW_COOKIE = "__Host-ankr_passkey";
 const GOOGLE_FLOW_TTL_MS = 10 * 60 * 1000;
 const PASSKEY_FLOW_TTL_MS = 5 * 60 * 1000;
@@ -98,6 +123,12 @@ const ROUTES: Record<string, Partial<Record<string, Handler>>> = {
   "passkey/login/verify": { POST: loginVerify },
   session: { GET: sessionStatus },
   "sign-out": { POST: signOut },
+  "app/google/options": { POST: appGoogleOptions },
+  "app/google": { POST: appGoogle },
+  "app/passkey/login/options": { POST: appLoginOptions },
+  "app/passkey/login/verify": { POST: appLoginVerify },
+  "app/passkey/register/options": { POST: appRegisterOptions },
+  "app/passkey/register/verify": { POST: appRegisterVerify },
 };
 
 /** Builds the `/api/auth/*` handler. */
@@ -241,6 +272,17 @@ async function googleCallback(call: Call): Promise<Response> {
   }
 
   const now = clock.now();
+  const userId = await googleUser({ store, ids }, identity, now);
+  const sessionCookie = await startSession(store, userId, now);
+  return toSignInPage(url, [done, sessionCookie]);
+}
+
+/** Makes or finds the user for an allowed Google identity. */
+async function googleUser(
+  { store, ids }: Pick<Call, "store" | "ids">,
+  identity: GoogleIdentity,
+  now: number,
+): Promise<string> {
   const user = await store.signInWithGoogle({
     id: ids.newId(),
     googleSub: identity.sub,
@@ -249,8 +291,7 @@ async function googleCallback(call: Call): Promise<Response> {
     name: identity.name,
     pictureUrl: identity.picture,
   });
-  const sessionCookie = await startSession(store, user.id, now);
-  return toSignInPage(url, [done, sessionCookie]);
+  return user.id;
 }
 
 // --- Passkeys --------------------------------------------------------------------------------
@@ -264,7 +305,20 @@ async function requireUser({ session, request }: Call): Promise<string> {
 
 /** `POST …/register/options`: options for a new passkey on this phone. */
 async function registerOptions(call: Call): Promise<Response> {
-  const { store, rpId, config, clock } = call;
+  const { options, userId } = await registrationOptions(call);
+  const flow = await sealFlow(
+    call.config.sessionSecret,
+    PASSKEY_FLOW_COOKIE,
+    { purpose: "register", challenge: options.challenge, userId },
+    call.clock.now(),
+    PASSKEY_FLOW_TTL_MS,
+  );
+  return withCookies(json(options), [flow]);
+}
+
+/** WebAuthn options for a new passkey for the signed-in user. */
+async function registrationOptions(call: Call) {
+  const { store, rpId } = call;
   const userId = await requireUser(call);
   const user = await store.getUser(userId);
   if (!user) throw new ApiError(401, "unauthorized");
@@ -282,19 +336,12 @@ async function registerOptions(call: Call): Promise<Response> {
     })),
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
-  const flow = await sealFlow(
-    config.sessionSecret,
-    PASSKEY_FLOW_COOKIE,
-    { purpose: "register", challenge: options.challenge, userId },
-    clock.now(),
-    PASSKEY_FLOW_TTL_MS,
-  );
-  return withCookies(json(options), [flow]);
+  return { options, userId };
 }
 
 /** `POST …/register/verify`: checks the phone's new credential and stores its public key. */
 async function registerVerify(call: Call): Promise<Response> {
-  const { request, url, store, rpId, config, clock } = call;
+  const { request, url, config, clock } = call;
   const userId = await requireUser(call);
   const flow = await openFlow(
     config.sessionSecret,
@@ -305,13 +352,25 @@ async function registerVerify(call: Call): Promise<Response> {
   if (!flow || flow.purpose !== "register" || flow.userId !== userId) {
     throw new ApiError(400, "challenge_expired");
   }
-  const body = await readCredential(request);
+  const body = credentialFrom(await readJsonObject(request));
+  await storePasskey(call, userId, flow.challenge!, body, url.origin);
+  return withCookies(json({ registered: true }), [clearCookie(PASSKEY_FLOW_COOKIE)]);
+}
+
+/** Checks a new credential made for `challenge` at `origin` and stores its public key. */
+async function storePasskey(
+  { store, rpId, clock }: Call,
+  userId: string,
+  challenge: string,
+  body: Credential,
+  origin: string,
+): Promise<void> {
   let verified;
   try {
     verified = await verifyRegistrationResponse({
       response: body as unknown as RegistrationResponseJSON,
-      expectedChallenge: flow.challenge!,
-      expectedOrigin: url.origin,
+      expectedChallenge: challenge,
+      expectedOrigin: origin,
       expectedRPID: rpId,
       requireUserVerification: true,
     });
@@ -331,15 +390,11 @@ async function registerVerify(call: Call): Promise<Response> {
     lastUsedAt: null,
   });
   if (!created) throw new ApiError(409, "passkey_exists");
-  return withCookies(json({ registered: true }), [clearCookie(PASSKEY_FLOW_COOKIE)]);
 }
 
 /** `POST …/login/options`: options to sign in with any Ankr passkey on the phone. */
 async function loginOptions({ rpId, config, clock }: Call): Promise<Response> {
-  const options = await generateAuthenticationOptions({
-    rpID: rpId,
-    userVerification: "required",
-  });
+  const options = await authenticationOptions(rpId);
   const flow = await sealFlow(
     config.sessionSecret,
     PASSKEY_FLOW_COOKIE,
@@ -350,15 +405,14 @@ async function loginOptions({ rpId, config, clock }: Call): Promise<Response> {
   return withCookies(json(options), [flow]);
 }
 
+/** WebAuthn options to sign in with any Ankr passkey. */
+function authenticationOptions(rpId: string) {
+  return generateAuthenticationOptions({ rpID: rpId, userVerification: "required" });
+}
+
 /** `POST …/login/verify`: checks the passkey's signature and starts a session. */
-async function loginVerify({
-  request,
-  url,
-  store,
-  rpId,
-  config,
-  clock,
-}: Call): Promise<Response> {
+async function loginVerify(call: Call): Promise<Response> {
+  const { request, url, store, config, clock } = call;
   const flow = await openFlow(
     config.sessionSecret,
     request,
@@ -366,7 +420,22 @@ async function loginVerify({
     clock.now(),
   );
   if (!flow || flow.purpose !== "login") throw new ApiError(400, "challenge_expired");
-  const body = await readCredential(request);
+  const body = credentialFrom(await readJsonObject(request));
+  const userId = await checkPasskey(call, flow.challenge!, body, url.origin);
+  const sessionCookie = await startSession(store, userId, clock.now());
+  return withCookies(json({ signedIn: true }), [
+    clearCookie(PASSKEY_FLOW_COOKIE),
+    sessionCookie,
+  ]);
+}
+
+/** Checks a passkey signature over `challenge` made at `origin`; answers its user. */
+async function checkPasskey(
+  { store, rpId, clock }: Call,
+  challenge: string,
+  body: Credential,
+  origin: string,
+): Promise<string> {
   const passkey = await store.findPasskey(body.id);
   if (!passkey) throw passkeyFailed();
   // A discoverable passkey names its user; it must be the one the passkey was stored for.
@@ -382,8 +451,8 @@ async function loginVerify({
   try {
     verified = await verifyAuthenticationResponse({
       response: body as unknown as AuthenticationResponseJSON,
-      expectedChallenge: flow.challenge!,
-      expectedOrigin: url.origin,
+      expectedChallenge: challenge,
+      expectedOrigin: origin,
       expectedRPID: rpId,
       credential: {
         id: passkey.credentialId,
@@ -404,25 +473,21 @@ async function loginVerify({
     verified.authenticationInfo.newCounter,
     now,
   );
-  const sessionCookie = await startSession(store, passkey.userId, now);
-  return withCookies(json({ signedIn: true }), [
-    clearCookie(PASSKEY_FLOW_COOKIE),
-    sessionCookie,
-  ]);
+  return passkey.userId;
 }
 
-/** A WebAuthn credential body: an object with a string `id` and an object `response`. */
-async function readCredential(
-  request: Request,
-): Promise<{ id: string; response: Record<string, unknown> }> {
-  const body = await readJsonObject(request);
+/** A WebAuthn credential: an object with a string `id` and an object `response`. */
+type Credential = { id: string; response: Record<string, unknown> };
+
+/** The credential in a request body (the web app sends it alone, the app under `credential`). */
+function credentialFrom(body: Record<string, unknown>): Credential {
   if (typeof body.id !== "string" || body.id === "") {
     throw new ApiError(400, "invalid_request", { field: "id" });
   }
   if (typeof body.response !== "object" || body.response === null) {
     throw new ApiError(400, "invalid_request", { field: "response" });
   }
-  return body as { id: string; response: Record<string, unknown> };
+  return body as Credential;
 }
 
 /** One answer for every failed passkey check, so a caller learns nothing about which part failed. */
@@ -444,4 +509,129 @@ async function sessionStatus({ session, request, store }: Call): Promise<Respons
 async function signOut({ session, request }: Call): Promise<Response> {
   const cleared = await session.signOut(request);
   return withCookies(json({ signedIn: false }), [cleared]);
+}
+
+// --- The Flutter app (ADR 0029) ------------------------------------------------------------------
+
+/** A step's signed state from the app's body, or null when missing, forged or expired. */
+async function appFlow(
+  { config, clock }: Call,
+  body: Record<string, unknown>,
+  name: string,
+): Promise<Record<string, string> | null> {
+  return typeof body.flow === "string"
+    ? openFlowValue(config.sessionSecret, name, body.flow, clock.now())
+    : null;
+}
+
+/**
+ * `POST /api/auth/app/google/options`: a fresh nonce for Android's Google sign-in, and the web
+ * client id the app asks Google for a token for (public; it is in the web sign-in URL too).
+ */
+async function appGoogleOptions({ config, clock }: Call): Promise<Response> {
+  const nonce = randomToken(16);
+  const flow = await sealFlowValue(
+    config.sessionSecret,
+    APP_GOOGLE_FLOW,
+    { nonce },
+    clock.now(),
+    GOOGLE_FLOW_TTL_MS,
+  );
+  return json({ clientId: config.clientId, nonce, flow });
+}
+
+/**
+ * `POST /api/auth/app/google`: an ID token from Android's account sheet. Checks its signature and
+ * claims (nonce from the flow), accepts only `ALLOWED_EMAIL`, makes or finds the user and answers a
+ * new session token.
+ */
+async function appGoogle(call: Call): Promise<Response> {
+  const { request, config, clock, store } = call;
+  const body = await readJsonObject(request);
+  const flow = await appFlow(call, body, APP_GOOGLE_FLOW);
+  if (!flow) throw new ApiError(400, "expired");
+  if (typeof body.idToken !== "string" || body.idToken === "") {
+    throw new ApiError(400, "invalid_request", { field: "idToken" });
+  }
+  let identity;
+  try {
+    identity = await verifyAppIdToken(call.fetch, body.idToken, {
+      clientId: config.clientId,
+      nonce: flow.nonce!,
+      now: clock.now(),
+    });
+  } catch (error) {
+    if (error instanceof GoogleSignInError) throw new ApiError(401, "google_failed");
+    throw error;
+  }
+  if (!isAllowedEmail(identity.email, config.allowedEmail)) {
+    throw new ApiError(403, "not_allowed");
+  }
+  const now = clock.now();
+  const userId = await googleUser(call, identity, now);
+  const token = await startSessionToken(store, userId, now);
+  const hasPasskey = (await store.listPasskeys(userId)).length > 0;
+  return json({ token, hasPasskey });
+}
+
+/** `POST /api/auth/app/passkey/login/options`: options and their signed challenge. */
+async function appLoginOptions({ rpId, config, clock }: Call): Promise<Response> {
+  const options = await authenticationOptions(rpId);
+  const flow = await sealFlowValue(
+    config.sessionSecret,
+    PASSKEY_FLOW_COOKIE,
+    { purpose: "login", challenge: options.challenge },
+    clock.now(),
+    PASSKEY_FLOW_TTL_MS,
+  );
+  return json({ options, flow });
+}
+
+/** `POST /api/auth/app/passkey/login/verify`: checks the app's passkey and answers a token. */
+async function appLoginVerify(call: Call): Promise<Response> {
+  const body = await readJsonObject(call.request);
+  const flow = await appFlow(call, body, PASSKEY_FLOW_COOKIE);
+  if (!flow || flow.purpose !== "login") throw new ApiError(400, "challenge_expired");
+  const credential = credentialFrom(objectField(body, "credential"));
+  const userId = await checkPasskey(call, flow.challenge!, credential, APP_ORIGIN);
+  const token = await startSessionToken(call.store, userId, call.clock.now());
+  return json({ token });
+}
+
+/** `POST /api/auth/app/passkey/register/options`: options to add a passkey from the app. */
+async function appRegisterOptions(call: Call): Promise<Response> {
+  const { options, userId } = await registrationOptions(call);
+  const flow = await sealFlowValue(
+    call.config.sessionSecret,
+    PASSKEY_FLOW_COOKIE,
+    { purpose: "register", challenge: options.challenge, userId },
+    call.clock.now(),
+    PASSKEY_FLOW_TTL_MS,
+  );
+  return json({ options, flow });
+}
+
+/** `POST /api/auth/app/passkey/register/verify`: stores the passkey the app made. */
+async function appRegisterVerify(call: Call): Promise<Response> {
+  const userId = await requireUser(call);
+  const body = await readJsonObject(call.request);
+  const flow = await appFlow(call, body, PASSKEY_FLOW_COOKIE);
+  if (!flow || flow.purpose !== "register" || flow.userId !== userId) {
+    throw new ApiError(400, "challenge_expired");
+  }
+  const credential = credentialFrom(objectField(body, "credential"));
+  await storePasskey(call, userId, flow.challenge!, credential, APP_ORIGIN);
+  return json({ registered: true });
+}
+
+/** The object at `body[field]`, or 400. */
+function objectField(
+  body: Record<string, unknown>,
+  field: string,
+): Record<string, unknown> {
+  const value = body[field];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ApiError(400, "invalid_request", { field });
+  }
+  return value as Record<string, unknown>;
 }

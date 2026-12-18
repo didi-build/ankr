@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { alertsView, DEFAULT_ALERTS } from "../src/core/alerts.ts";
+import { APP_KEY_FINGERPRINT } from "../src/worker/app-origin.ts";
 import {
   ANDROID_DEV_LOG_URL,
   ANDROID_TEST_NUDGE_URL,
@@ -42,16 +43,33 @@ const twa = readJson<TwaManifest>("android/twa-manifest.json");
 
 describe("Android app trust link (assetlinks.json)", () => {
   it("lets exactly one app, build.didi.ankr, open the site full screen", () => {
-    expect(assetLinks).toHaveLength(1);
+    expect(assetLinks).toHaveLength(2);
     const [statement] = assetLinks;
     expect(statement.relation).toEqual([
       "delegate_permission/common.handle_all_urls",
       // Lets the app post to the page as the site itself (nudge lists, ADR 0022).
       "delegate_permission/common.use_as_origin",
+      // Lets the Flutter app use Ankr's passkeys and sign-in (ADR 0029).
+      "delegate_permission/common.get_login_creds",
     ]);
     expect(statement.target.namespace).toBe("android_app");
     expect(statement.target.package_name).toBe("build.didi.ankr");
     expect(statement.target.package_name).toBe(twa.packageId);
+  });
+
+  it("lets the Flutter test build share sign-in only, never open links (ADR 0029)", () => {
+    const next = assetLinks[1];
+    expect(next.relation).toEqual(["delegate_permission/common.get_login_creds"]);
+    expect(next.target.package_name).toBe("build.didi.ankr.next");
+    expect(next.target.sha256_cert_fingerprints).toEqual(
+      assetLinks[0].target.sha256_cert_fingerprints,
+    );
+  });
+
+  it("names the key the Worker accepts passkeys from the app for", () => {
+    expect(assetLinks[0].target.sha256_cert_fingerprints).toContain(
+      APP_KEY_FINGERPRINT,
+    );
   });
 
   it("names the same signing-key fingerprints as the Android project", () => {

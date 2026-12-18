@@ -19,6 +19,7 @@ import {
   SESSION_REFRESH_AFTER_MS,
   SESSION_TTL_MS,
   SessionAuthenticator,
+  startSessionToken,
 } from "../src/worker/session.ts";
 import { GOOGLE_USERINFO_URL } from "../src/worker/google.ts";
 import { SoftPasskey } from "./soft-authenticator.ts";
@@ -462,6 +463,80 @@ describe("sessions", () => {
     );
     expect(await store.findSession(hash)).toBeNull();
     expect(jar.has(SESSION_COOKIE)).toBe(false);
+  });
+});
+
+describe("sessions in a header (the Flutter app, ADR 0029)", () => {
+  const bearer = (token: string, extra: Record<string, string> = {}) =>
+    new Request("https://ankr.didi.build/api/days", {
+      headers: { authorization: `Bearer ${token}`, ...extra },
+    });
+
+  async function started() {
+    const store = new MemoryAuthStore();
+    let now = T0;
+    const clock = { now: () => now };
+    const token = await startSessionToken(store, "user-1", T0);
+    return { store, clock, token, setNow: (t: number) => (now = t) };
+  }
+
+  it("finds the user from a bearer token, storing only its SHA-256", async () => {
+    const { store, clock, token } = await started();
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await store.findSession(token)).toBeNull();
+    expect(await store.findSession(sha256Hex(token))).not.toBeNull();
+    const auth = new SessionAuthenticator(store, clock);
+    expect(await auth.userIdFor(bearer(token))).toBe("user-1");
+  });
+
+  it("refreshes a header session without setting a cookie", async () => {
+    const { store, clock, token, setNow } = await started();
+    const later = T0 + 20 * DAY;
+    setNow(later);
+    const auth = new SessionAuthenticator(store, clock);
+    expect(await auth.userIdFor(bearer(token))).toBe("user-1");
+    expect(auth.refreshCookie).toBeNull();
+    expect((await store.findSession(sha256Hex(token)))!.expiresAt).toBe(
+      later + SESSION_TTL_MS,
+    );
+  });
+
+  it("finds nobody for an expired, unknown or malformed bearer token", async () => {
+    const { store, clock, token, setNow } = await started();
+    const auth = () => new SessionAuthenticator(store, clock);
+    expect(await auth().userIdFor(bearer("A".repeat(43)))).toBeNull();
+    for (const header of [
+      `Basic ${token}`,
+      `Bearer ${token} extra`,
+      "Bearer short",
+      "Bearer",
+    ]) {
+      const request = new Request("https://ankr.didi.build/api/days", {
+        headers: { authorization: header },
+      });
+      expect(await auth().userIdFor(request), header).toBeNull();
+    }
+    setNow(T0 + SESSION_TTL_MS);
+    expect(await auth().userIdFor(bearer(token))).toBeNull();
+  });
+
+  it("reads a request with a header by its header alone, never the cookie", async () => {
+    const { store, clock, token } = await started();
+    const auth = new SessionAuthenticator(store, clock);
+    const request = new Request("https://ankr.didi.build/api/days", {
+      headers: {
+        authorization: "Bearer nonsense",
+        cookie: `${SESSION_COOKIE}=${token}`,
+      },
+    });
+    expect(await auth.userIdFor(request)).toBeNull();
+  });
+
+  it("signs out a header session: its row goes", async () => {
+    const { store, clock, token } = await started();
+    const auth = new SessionAuthenticator(store, clock);
+    await auth.signOut(bearer(token));
+    expect(await store.findSession(sha256Hex(token))).toBeNull();
   });
 });
 

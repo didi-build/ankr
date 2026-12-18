@@ -204,3 +204,106 @@ export function isAllowedEmail(email: string, allowedEmail: string): boolean {
   const wanted = allowedEmail.trim().toLowerCase();
   return wanted !== "" && email.trim().toLowerCase() === wanted;
 }
+
+// --- ID tokens from the app (ADR 0029) --------------------------------------------------------
+//
+// The Flutter app signs in with Android's account sheet (Credential Manager), which hands the app a
+// Google ID token for Ankr's web client. That token reaches the Worker from the phone, not from
+// Google's token endpoint, so its RS256 signature is checked against Google's published keys
+// before any claim is read; the claims are then checked exactly as above, nonce included (the app
+// gets a fresh nonce from the Worker for each sign-in).
+
+/** Google's public keys for ID tokens, as a JSON Web Key Set. */
+export const GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+
+interface CachedKeys {
+  keys: Map<string, CryptoKey>;
+  until: number;
+}
+/** The key set, kept for an hour per Worker instance (Google rotates keys over days). */
+let cachedKeys: CachedKeys | null = null;
+const KEYS_TTL_MS = 60 * 60 * 1000;
+
+/** Forgets the cached keys (tests). */
+export function forgetGoogleKeys(): void {
+  cachedKeys = null;
+}
+
+async function googleKeys(
+  fetcher: typeof fetch,
+  now: number,
+  refresh: boolean,
+): Promise<Map<string, CryptoKey>> {
+  if (cachedKeys && !refresh && cachedKeys.until > now) return cachedKeys.keys;
+  let set: unknown;
+  try {
+    const answer = await fetcher(GOOGLE_CERTS_URL);
+    if (!answer.ok) throw new Error("status");
+    set = await answer.json();
+  } catch {
+    throw new GoogleSignInError("keys_unavailable");
+  }
+  const keys = new Map<string, CryptoKey>();
+  const list = (set as { keys?: unknown }).keys;
+  for (const jwk of Array.isArray(list) ? list : []) {
+    const { kid, kty, n, e } = jwk as Record<string, unknown>;
+    if (
+      typeof kid !== "string" ||
+      kty !== "RSA" ||
+      typeof n !== "string" ||
+      typeof e !== "string"
+    )
+      continue;
+    keys.set(
+      kid,
+      await crypto.subtle.importKey(
+        "jwk",
+        { kty: "RSA", n, e, alg: "RS256", ext: true },
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["verify"],
+      ),
+    );
+  }
+  cachedKeys = { keys, until: now + KEYS_TTL_MS };
+  return keys;
+}
+
+/**
+ * The identity in an ID token the app sent: its RS256 signature must verify under one of Google's
+ * keys (fetched again once when the token names a key not seen yet), then `readIdToken` checks the
+ * claims.
+ */
+export async function verifyAppIdToken(
+  fetcher: typeof fetch,
+  idToken: string,
+  expected: { clientId: string; nonce: string; now: number },
+): Promise<GoogleIdentity> {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) throw new GoogleSignInError("malformed_token");
+  const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
+  let header: { alg?: unknown; kid?: unknown };
+  try {
+    header = JSON.parse(
+      new TextDecoder().decode(fromBase64Url(headerPart) ?? new Uint8Array()),
+    );
+  } catch {
+    throw new GoogleSignInError("malformed_token");
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string") {
+    throw new GoogleSignInError("wrong_algorithm");
+  }
+  const signature = fromBase64Url(signaturePart);
+  if (!signature) throw new GoogleSignInError("malformed_token");
+  let key = (await googleKeys(fetcher, expected.now, false)).get(header.kid);
+  key ??= (await googleKeys(fetcher, expected.now, true)).get(header.kid);
+  if (!key) throw new GoogleSignInError("unknown_key");
+  const valid = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    new Uint8Array(signature),
+    new TextEncoder().encode(`${headerPart}.${payloadPart}`),
+  );
+  if (!valid) throw new GoogleSignInError("bad_signature");
+  return readIdToken(idToken, expected);
+}
