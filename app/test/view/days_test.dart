@@ -89,4 +89,47 @@ void main() {
     expect(trackShare(3), 0, reason: 'before 6 am sits at the start');
     expect(trackShare(27), 1);
   });
+
+  test('shows one strip per day, newest first, with plain labels and gaps', () {
+    final strips = buildStrips(days, monday, zone, cutoff);
+    expect(strips.map((s) => s.label), ['Today', 'Yesterday', 'Tue, Dec 1']);
+    expect(strips[0].meta, '9:40 am · so far');
+    expect(strips[0].gaps, 'Gap: 2h 30m');
+    expect(strips[1].meta, '10:30 am to 12:50 am');
+    expect(strips[1].gaps, 'Gaps: 3h 45m · 10h 35m');
+    expect(strips[1].logs.last.hour, closeTo(24 + 50 / 60, 1e-9));
+    expect(strips[2].gaps, 'One log');
+    expect(strips[0].logs.map((l) => (l.time, l.name)), [
+      ('9:40', 'Breakfast'),
+      ('12:10', 'Lunch'),
+    ]);
+  });
+
+  test('names days of this week, and dates before it', () {
+    final wednesday = dayView('2026-12-09', [
+      (time: '2026-12-09T09:00', note: null, photos: 1),
+    ]);
+    final lastMonday = dayView('2026-12-07', [
+      (time: '2026-12-07T09:00', note: null, photos: 1),
+    ]);
+    expect(
+      buildStrips(
+        [wednesday, lastMonday],
+        monday,
+        zone,
+        cutoff,
+      ).map((s) => s.label),
+      ['Wednesday', 'Mon, Dec 7'],
+    );
+  });
+
+  test('opens an entry in the sheet with each photo’s time', () {
+    final lunch = buildSheet(breakfastAndLunch.entries[1], zone);
+    expect(lunch.title, 'Lunch');
+    expect(lunch.meta, '12:10 · 3 photos, countdown from the first');
+    expect(lunch.photos.map((p) => p.label), ['12:10', '+12 min', '+24 min']);
+    final breakfast = buildSheet(breakfastAndLunch.entries[0], zone);
+    expect(breakfast.meta, 'Logged at 9:40');
+    expect(breakfast.note, 'After the gym.');
+  });
 }

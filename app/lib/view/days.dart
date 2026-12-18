@@ -2,11 +2,14 @@
 // the twin of src/app/view/days.ts. Pure: names and gaps come from the Worker's answer; this only
 // shapes them. Gentle numbers only: no scores and no targets.
 
+import 'dart:math' as math;
+
 import '../core/day_rules.dart';
 import '../core/entry_rules.dart';
 import '../core/local_time.dart';
 import '../data/models.dart';
 import 'format.dart';
+import 'photos.dart';
 
 /// Where a time sits on a Days track, which runs from 6 am to 2 am the next day, as a share of
 /// the track (0 to 1). [hour] is hours since the day's midnight, so 1:30 am the next day is 25.5.
@@ -108,6 +111,121 @@ TrendSummary buildSummary(
     dailyCounts: [
       for (final day in week)
         days.where((d) => d.day == day).firstOrNull?.entries.length ?? 0,
+    ],
+  );
+}
+
+/// One log on a day strip.
+typedef DayLog = ({
+  String id,
+
+  /// Hours since the day's midnight (25.5 = 1:30 am the next day).
+  double hour,
+
+  /// "12:10"
+  String time,
+  String name,
+  List<PhotoLook> photos,
+});
+
+/// One day on Looking back › Photos.
+typedef DayStripData = ({
+  /// "Today", "Yesterday", "Sunday", or "Tue, Dec 1" further back.
+  String label,
+
+  /// "10:30 am to 12:50 am", or "9:40 am · so far" today.
+  String meta,
+
+  /// "Gaps: 3h 45m · 10h 35m", or "One log".
+  String gaps,
+  List<DayLog> logs,
+});
+
+String _stripLabel(DayKey day, DayKey today) {
+  if (day == today) return 'Today';
+  if (day == addDays(today, -1)) return 'Yesterday';
+  if (day.compareTo(addDays(today, -6)) >= 0) return weekdayName(day);
+  return shortDayLabel(day);
+}
+
+/// One strip per day with logs, newest first.
+List<DayStripData> buildStrips(
+  List<DayView> days,
+  DayKey today,
+  String zone,
+  int cutoffMinutes,
+) {
+  final withLogs = [
+    for (final d in days)
+      if (d.entries.isNotEmpty) d,
+  ]..sort((a, b) => b.day.compareTo(a.day));
+  String tzOf(DayEntryView e) => e.tz.isEmpty ? zone : e.tz;
+  return [
+    for (final d in withLogs)
+      () {
+        final first = d.entries.first;
+        final last = d.entries.last;
+        final gaps = [
+          for (final e in d.entries)
+            if (e.gapMs != null) duration(e.gapMs!),
+        ];
+        return (
+          label: _stripLabel(d.day, today),
+          meta: d.day == today
+              ? '${clockWithPeriod(first.startedAt, tzOf(first))} · so far'
+              : '${clockWithPeriod(first.startedAt, tzOf(first))} to '
+                    '${clockWithPeriod(last.startedAt, tzOf(last))}',
+          gaps: gaps.isEmpty
+              ? 'One log'
+              : '${gaps.length == 1 ? 'Gap' : 'Gaps'}: ${gaps.join(' · ')}',
+          logs: [
+            for (final e in d.entries)
+              (
+                id: e.id,
+                hour: _hourOf(e, zone, cutoffMinutes),
+                time: clockTime(e.startedAt, tzOf(e)),
+                name: e.name.label,
+                photos: photosOf(e.photos),
+              ),
+          ],
+        );
+      }(),
+  ];
+}
+
+/// A photo on the entry sheet: "12:10" for the first, "+12 min" for later ones.
+typedef SheetPhoto = ({PhotoLook look, String label});
+
+/// The bottom sheet for one entry.
+typedef EntrySheetData = ({
+  String title,
+
+  /// "Logged at 9:40", or "12:10 · 3 photos, countdown from the first".
+  String meta,
+  String note,
+  List<SheetPhoto> photos,
+});
+
+EntrySheetData buildSheet(DayEntryView entry, String zone) {
+  final tz = entry.tz.isEmpty ? zone : entry.tz;
+  final time = clockTime(entry.startedAt, tz);
+  final n = entry.photos.length;
+  final sorted = [...entry.photos]
+    ..sort((a, b) => a.position.compareTo(b.position));
+  return (
+    title: entry.name.label,
+    meta: n > 1
+        ? '$time · $n photos, countdown from the first'
+        : 'Logged at $time',
+    note: entry.note ?? '',
+    photos: [
+      for (final (i, p) in sorted.indexed)
+        (
+          look: photoOf(p, i),
+          label: i == 0
+              ? clockTime(p.takenAt, tz)
+              : '+${math.max(0, ((p.takenAt - sorted.first.takenAt) / minuteMs).round())} min',
+        ),
     ],
   );
 }

@@ -48,7 +48,10 @@ class _ReviewStackState extends State<ReviewStack> {
   double _from = 0;
   double _dx = 0;
   bool _dragging = false;
-  int _downAt = 0;
+
+  /// The swipe's first and latest event times (touch timestamps, not the wall clock).
+  Duration? _downAt;
+  Duration? _lastAt;
 
   static const _deg = math.pi / 180;
 
@@ -73,8 +76,11 @@ class _ReviewStackState extends State<ReviewStack> {
   }
 
   void _end(DragEndDetails d) {
-    final ms = math.max(1, DateTime.now().millisecondsSinceEpoch - _downAt);
-    final speed = _dx.abs() / ms;
+    final start = _downAt;
+    final last = _lastAt;
+    final speed = start == null || last == null
+        ? 0.0
+        : _dx.abs() / math.max(1, (last - start).inMilliseconds);
     _dragging = false;
     if (_dx.abs() > 40 || (_dx.abs() > 12 && speed > 0.4)) {
       _step(_dx < 0 ? 1 : -1);
@@ -115,12 +121,14 @@ class _ReviewStackState extends State<ReviewStack> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _step(1),
-        onHorizontalDragStart: (_) {
+        onHorizontalDragStart: (d) {
           _dragging = true;
-          _downAt = DateTime.now().millisecondsSinceEpoch;
+          _downAt = _lastAt = d.sourceTimeStamp;
         },
-        onHorizontalDragUpdate: (d) =>
-            setState(() => _dx = (_dx + d.delta.dx).clamp(-140, 140)),
+        onHorizontalDragUpdate: (d) => setState(() {
+          _lastAt = d.sourceTimeStamp;
+          _dx = (_dx + d.delta.dx).clamp(-140, 140);
+        }),
         onHorizontalDragEnd: _end,
         child: SizedBox.square(
           dimension: ReviewStack.size,

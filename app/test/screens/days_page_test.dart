@@ -10,12 +10,14 @@ import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/data/outbox.dart';
+import 'package:ankr/ui/entry_sheet.dart';
 import 'package:ankr/ui/week_dots.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
-import 'today_page_test.dart' show MovingClock, at, monday, mondayAnswer, zone;
+import 'today_page_test.dart'
+    show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
 
 void main() {
   initTimeZones();
@@ -115,5 +117,37 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(services.outbox.items, isEmpty);
+  });
+
+  testWidgets('Photos shows a strip per day; a log opens its sheet, and Done '
+      'or back closes it', (tester) async {
+    await openDays(tester);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('9:40 am · so far'), findsOneWidget);
+    expect(find.text('Gap: 2h 30m'), findsOneWidget);
+
+    await tester.tap(pressLabelled('Lunch at 12:10'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EntrySheet), findsOneWidget);
+    expect(
+      find.text('12:10 · 3 photos, countdown from the first'),
+      findsOneWidget,
+    );
+    expect(find.text('+1 min'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EntrySheet), findsNothing);
+
+    await tester.tap(pressLabelled('Breakfast at 9:40'));
+    await tester.pumpAndSettle();
+    expect(find.text('After the gym.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EntrySheet), findsNothing);
+    // Back again leaves Looking back for Today.
+    expect(find.text('Looking back'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Looking back'), findsNothing);
   });
 }
