@@ -2,6 +2,8 @@
 <resources>
     <!-- The launcher icon's Sea glass background, the same as the Trusted Web Activity's. -->
     <color name="ic_launcher_background">#14B8A6</color>
+    <!-- The splash's sea (ADR 0024), from the tap on the icon until the tide uncovers the app. -->
+    <color name="sea_glass">#14B8A6</color>
     <!-- Rhythm's ground: the window behind the app, from launch on. -->
     <color name="ground">#F4F4F2</color>
 </resources>
