@@ -1,7 +1,7 @@
 // Looking back wired to data (the web's src/app/pages/DaysPage.tsx): the last four weeks through
 // the cache (kept on the phone, so it draws at once), with this phone's waiting and just-sent
 // logs added to today, so a log saved offline counts here too. Tapping a log on a day strip opens
-// its bottom sheet, which hides the nav while it is up; Android's back closes it.
+// that day's bottom sheet on it (a swipe moves through the day's photos), which hides the nav while it is up; Android's back closes it.
 
 import 'package:flutter/widgets.dart';
 
@@ -82,11 +82,11 @@ class _DaysPageState extends State<DaysPage> {
                     ),
                     _ => const <DayView>[],
                   };
-                  final open = _openId == null
+                  // The day holding the open log: its sheet swipes through all of that day.
+                  final openDay = _openId == null
                       ? null
                       : days
-                            .expand((d) => d.entries)
-                            .where((e) => e.id == _openId)
+                            .where((d) => d.entries.any((e) => e.id == _openId))
                             .firstOrNull;
                   return Stack(
                     fit: StackFit.expand,
@@ -121,10 +121,10 @@ class _DaysPageState extends State<DaysPage> {
                         ),
                         onTab: (tab) => setState(() => _tab = tab),
                       ),
-                      if (open != null)
+                      if (openDay != null)
                         EntrySheet(
                           key: _sheet,
-                          sheet: buildSheet(open, zone),
+                          sheet: buildDaySheet(openDay, _openId!, zone),
                           onClosing: _closing,
                           onClose: () => setState(() => _openId = null),
                         ),

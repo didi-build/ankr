@@ -122,8 +122,8 @@ void main() {
     expect(services.outbox.items, isEmpty);
   });
 
-  testWidgets('Photos shows a strip per day; a log opens its sheet, and Done '
-      'or back closes it', (tester) async {
+  testWidgets('Photos shows a strip per day; a log opens its sheet, a drag '
+      'down or back closes it', (tester) async {
     await openDays(tester);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('9:40 am · so far'), findsOneWidget);
@@ -137,7 +137,24 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('+1 min'), findsOneWidget);
-    await tester.tap(find.text('Done'));
+    // No Done button: dragging is the way out.
+    expect(find.text('Done'), findsNothing);
+
+    // A short, slow drag springs back.
+    final meta = find.text('12:10 · 3 photos, countdown from the first');
+    await tester.timedDrag(
+      meta,
+      const Offset(0, 60),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EntrySheet), findsOneWidget);
+    // Past 110 px it closes.
+    await tester.timedDrag(
+      meta,
+      const Offset(0, 200),
+      const Duration(milliseconds: 800),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(EntrySheet), findsNothing);
 
@@ -152,5 +169,27 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Looking back'), findsNothing);
+  });
+
+  testWidgets('a sideways swipe on the sheet moves through the day’s photos, '
+      'across logs', (tester) async {
+    await openDays(tester);
+    await tester.tap(pressLabelled('Breakfast at 9:40'));
+    await tester.pumpAndSettle();
+    expect(find.text('After the gym.'), findsOneWidget);
+
+    // Swipe left: the next photo is lunch's first.
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('After the gym.'), findsNothing);
+    expect(
+      find.text('12:10 · 3 photos, countdown from the first'),
+      findsOneWidget,
+    );
+
+    // And back again.
+    await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('After the gym.'), findsOneWidget);
   });
 }
