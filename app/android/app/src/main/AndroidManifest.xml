@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Talks to ankr.didi.build. Flutter's template declares this only for debug builds, so a
+         release build without it can't reach anything (CI checks the APK for it). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Nudge alarms (ADR 0022, 0026, 0029): notifications, exact alarms re-armed after a reboot,
          the anchor screen over the lock screen, the large banner over other apps, and the alarm
          sound that starts quiet. -->

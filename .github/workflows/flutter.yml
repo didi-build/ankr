@@ -115,6 +115,11 @@ jobs:
               exit 1
             }
           done
+          # A release build without the internet permission can't sign in or load anything.
+          "$tools/aapt" dump permissions "$apk" | grep -q "android.permission.INTERNET" || {
+            echo "::error::The APK has no android.permission.INTERNET"
+            exit 1
+          }
           cp "$apk" "$RUNNER_TEMP/ankr-next.apk"
       - name: Delete the signing key
         if: always()
