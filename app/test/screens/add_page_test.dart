@@ -138,6 +138,9 @@ void main() {
       newCamera: () => camera,
       picker: picker,
       prepare: fakePrepare,
+      // No phone here: no nudge link to take.
+      takeLink: () async => null,
+      listenLinks: (_) {},
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();

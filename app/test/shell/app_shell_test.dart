@@ -1,6 +1,7 @@
 // Widget seam: the frame (AppShell) with stand-in pages that count their own builds of state, so
 // the tests can see which pages stay alive, which way pages move, and when the nav hides.
 
+import 'package:ankr/links/app_links.dart';
 import 'package:ankr/shell/app_shell.dart';
 import 'package:ankr/shell/routes.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,7 +47,11 @@ class _PageState extends State<_Page> {
   }
 }
 
-Future<GlobalKey<AppShellState>> _pump(WidgetTester tester) async {
+Future<GlobalKey<AppShellState>> _pump(
+  WidgetTester tester, {
+  AppLinkInbox? links,
+  ValueChanged<AppLink>? onLink,
+}) async {
   final key = GlobalKey<AppShellState>();
   tester.view
     ..physicalSize = const Size(400, 800)
@@ -55,7 +60,12 @@ Future<GlobalKey<AppShellState>> _pump(WidgetTester tester) async {
   // A real app around it, so the Android back gesture reaches the shell's PopScope.
   await tester.pumpWidget(
     MaterialApp(
-      home: AppShell(key: key, pageBuilder: (context, page) => _Page(page)),
+      home: AppShell(
+        key: key,
+        links: links,
+        onLink: onLink,
+        pageBuilder: (context, page) => _Page(page),
+      ),
     ),
   );
   return key;
@@ -64,6 +74,35 @@ Future<GlobalKey<AppShellState>> _pump(WidgetTester tester) async {
 Finder _nav(String label) => find.bySemanticsLabel(label);
 
 void main() {
+  testWidgets('a nudge link waiting at launch is the first page', (
+    tester,
+  ) async {
+    final links = AppLinkInbox()..put(const AppLink(AppPage.add));
+    final opened = <AppLink>[];
+    final shell = await _pump(tester, links: links, onLink: opened.add);
+    expect(shell.currentState!.current, AppPage.add);
+    expect(opened, [const AppLink(AppPage.add)]);
+    expect(links.hasLink, isFalse);
+  });
+
+  testWidgets('a nudge link while the app runs moves to its page', (
+    tester,
+  ) async {
+    final links = AppLinkInbox();
+    final opened = <AppLink>[];
+    final shell = await _pump(tester, links: links, onLink: opened.add);
+    expect(shell.currentState!.current, AppPage.today);
+
+    links.put(const AppLink(AppPage.add));
+    await tester.pumpAndSettle();
+    expect(shell.currentState!.current, AppPage.add);
+
+    links.put(const AppLink(AppPage.today, bedDay: '2026-12-17'));
+    await tester.pumpAndSettle();
+    expect(shell.currentState!.current, AppPage.today);
+    expect(opened.last.bedDay, '2026-12-17');
+  });
+
   testWidgets(
     'the nav moves between tabs, and Today keeps its state while away',
     (tester) async {

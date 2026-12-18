@@ -6,18 +6,29 @@ import 'package:ankr/auth/sign_in.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/api.dart';
+import 'package:ankr/data/outbox.dart';
 import 'package:ankr/data/queries.dart';
+import 'package:ankr/links/app_links.dart';
+import 'package:ankr/shell/routes.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 
 void main() {
+  // The phone's link channel is listened to at start (a channel needs the binding).
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late FakeServer server;
   late MemoryTokenStore tokens;
   late MemoryAnswerStore answers;
   late AppServices services;
+  String? phoneLink;
+  VoidCallback? linkChanged;
 
   setUp(() {
+    phoneLink = null;
+    linkChanged = null;
     server = FakeServer();
     tokens = MemoryTokenStore()..token = 'kept';
     answers = MemoryAnswerStore()
@@ -31,6 +42,48 @@ void main() {
       credentials: FakeCredentials(),
       tokens: tokens,
       answers: answers,
+      takeLink: () async {
+        final link = phoneLink;
+        phoneLink = null;
+        return link;
+      },
+      listenLinks: (changed) => linkChanged = changed,
+    );
+  });
+
+  test('a nudge link the app opened with waits for the shell', () async {
+    phoneLink = 'ankr://app/add';
+    await services.start();
+    expect(services.links.take(), const AppLink(AppPage.add));
+    expect(services.links.take(), isNull, reason: 'a link opens its page once');
+  });
+
+  test(
+    'a link that comes while the app runs is taken when the phone says so',
+    () async {
+      await services.start();
+      expect(services.links.hasLink, isFalse);
+      phoneLink = 'ankr://app/?bed=2026-12-17';
+      linkChanged!();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        services.links.take(),
+        const AppLink(AppPage.today, bedDay: '2026-12-17'),
+      );
+    },
+  );
+
+  test('Going to bed from a nudge closes the day through the outbox', () async {
+    await services.start();
+    services.linkOpened(const AppLink(AppPage.today, bedDay: '2026-12-17'));
+    await Future<void>.delayed(Duration.zero);
+    final outbox = services.outbox;
+    expect(
+      [
+        ...outbox.items,
+        ...outbox.delivered,
+      ].whereType<CloseDayItem>().map((item) => item.day),
+      contains('2026-12-17'),
     );
   });
 
