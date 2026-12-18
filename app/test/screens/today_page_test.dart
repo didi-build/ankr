@@ -16,6 +16,7 @@ import 'package:ankr/data/outbox.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/ui/timeline.dart';
 import 'package:ankr/ui/press.dart';
+import 'package:ankr/ui/pull_refresh.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -251,6 +252,8 @@ void main() {
     await tester.drag(find.byType(Timeline), const Offset(0, 400));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
+    // The refresh shows for at least its minimum time, even with animations off.
+    await tester.pump(const Duration(milliseconds: refreshMinMs));
     await tester.pumpAndSettle();
     expect(dayAsks(), before + 1);
   });
