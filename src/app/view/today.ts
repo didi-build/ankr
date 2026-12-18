@@ -8,6 +8,7 @@
 //
 // Pure: names, gaps and windows come from src/core; this only shapes them for the screen.
 
+import type { NudgeTiming } from "../../core/alerts.ts";
 import type { PagerEntry } from "../../../components/entry-pager/EntryPager.js";
 import type { TimelineRow } from "../../../components/timeline/Timeline.js";
 import { autoCloseAt, canGoToBed } from "../../core/day-rules.ts";
@@ -104,6 +105,8 @@ export function buildToday(
   tz: string,
   cutoffMinutes: number,
   clock: Clock,
+  /** Settings › Nudges (ADR 0027); the defaults when not known yet. */
+  timing?: NudgeTiming,
 ): TodayView {
   const now = clock.now();
   const base = { dateLabel: dayLabel(view.day), pages: pagerPages(view, tz) };
@@ -166,7 +169,7 @@ export function buildToday(
     };
   }
 
-  const window = nextWindowForDay(day, null)!;
+  const window = nextWindowForDay(day, null, timing)!;
   const nextName = nameEntries(
     [...day, { startedAt: window.opensAt, tz: last.tz || tz }],
     cutoffMinutes,
@@ -177,7 +180,7 @@ export function buildToday(
 
   if (phase.phase === "before") {
     // The nudge comes from the same rules the Android app rings (ADR 0022): the window's opening.
-    const nudgeAt = nextNudgeAt(view, tz, cutoffMinutes, now) ?? window.opensAt;
+    const nudgeAt = nextNudgeAt(view, tz, cutoffMinutes, now, timing) ?? window.opensAt;
     rows.push({
       kind: "next",
       time: `~${opens}`,

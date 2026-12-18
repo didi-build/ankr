@@ -9,11 +9,13 @@ import { useApp, useMinuteClock, useOverlay } from "../context.tsx";
 import { recentDaysQuery } from "../queries.ts";
 import { useLoad } from "../use-load.ts";
 import { buildSheet, buildStrips, buildSummary, buildWeek } from "../view/days.ts";
+import { useNudgeTiming } from "../use-nudge-timing.ts";
 import { tabPath } from "./tabs.ts";
 import { useSplashReady } from "../splash.ts";
 
 export function DaysPage() {
   const { api, tz, cutoffMinutes } = useApp();
+  const timing = useNudgeTiming();
   const clock = useMinuteClock();
   const navigate = useNavigate();
   const today = dayFor(clock.now(), tz, cutoffMinutes);
@@ -31,7 +33,7 @@ export function DaysPage() {
       view={view}
       days={buildStrips(days, today, tz, cutoffMinutes)}
       week={buildWeek(days, today, tz, cutoffMinutes)}
-      summary={buildSummary(days, today, tz, cutoffMinutes)}
+      summary={buildSummary(days, today, tz, cutoffMinutes, timing)}
       loading={loaded.state === "loading"}
       sheet={open ? buildSheet(open, tz) : undefined}
       onView={setView}

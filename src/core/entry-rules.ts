@@ -8,6 +8,7 @@
 //
 // Pure: time comes in as UTC ms or through the `Clock` port; no I/O.
 
+import type { NudgeTiming } from "./alerts.ts";
 import { dayFor, isDuringTheNight, minutesIntoDay } from "./day-rules.ts";
 import { HOUR_MS, MINUTE_MS } from "./local-time.ts";
 import type { Clock } from "./ports.ts";
@@ -107,11 +108,17 @@ export interface EatingWindow {
   closesAt: number;
 }
 
-/** The next eating window after an entry whose first photo was at `startedAt`. */
-export function nextWindowAfter(startedAt: number): EatingWindow {
+/**
+ * The next eating window after an entry whose first photo was at `startedAt`: it opens with the
+ * nudge and closes with the soft reminder (Settings › Nudges, ADR 0027; 3 h and 4 h by default).
+ */
+export function nextWindowAfter(
+  startedAt: number,
+  timing?: Pick<NudgeTiming, "nudgeAfterMs" | "softReminderMs">,
+): EatingWindow {
   return {
-    opensAt: startedAt + NEXT_WINDOW_OPENS_AFTER_MS,
-    closesAt: startedAt + NEXT_WINDOW_CLOSES_AFTER_MS,
+    opensAt: startedAt + (timing?.nudgeAfterMs ?? NEXT_WINDOW_OPENS_AFTER_MS),
+    closesAt: startedAt + (timing?.softReminderMs ?? NEXT_WINDOW_CLOSES_AFTER_MS),
   };
 }
 
@@ -122,10 +129,11 @@ export function nextWindowAfter(startedAt: number): EatingWindow {
 export function nextWindowForDay(
   entries: ReadonlyArray<Pick<Entry, "id" | "startedAt">>,
   closed: ClosedDay | null,
+  timing?: Pick<NudgeTiming, "nudgeAfterMs" | "softReminderMs">,
 ): EatingWindow | null {
   if (closed || entries.length === 0) return null;
   const last = sortEntries([...entries]).at(-1)!;
-  return nextWindowAfter(last.startedAt);
+  return nextWindowAfter(last.startedAt, timing);
 }
 
 export type Countdown =

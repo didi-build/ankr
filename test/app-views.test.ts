@@ -132,6 +132,26 @@ describe("buildToday", () => {
     });
   });
 
+  it("counts down with the timings saved in Settings › Nudges (ADR 0027)", () => {
+    const timing = {
+      nudgeAfterMs: 2 * HOUR_MS,
+      softReminderMs: 3 * HOUR_MS,
+      stopAtMinutes: 0,
+    };
+    const view = buildToday(
+      breakfastAndLunch,
+      TZ,
+      CUTOFF,
+      clockAt("2026-12-14T13:22"),
+      timing,
+    );
+    expect(view.countdown).toEqual({ value: "48 min", around: "2:10" });
+    expect(view.rows.at(-1)).toMatchObject({
+      time: "~2:10",
+      note: "around 2:10 to 3:10",
+    });
+  });
+
   it("in the window: invites, never warns", () => {
     const view = buildToday(breakfastAndLunch, TZ, CUTOFF, clockAt("2026-12-14T15:15"));
     expect(view.headline).toBe("Snack time");
@@ -251,6 +271,13 @@ describe("Days", () => {
     expect(summary.lastLog).toEqual({ time: "12:50", period: "am" });
     expect(summary.logsPerDay).toBe("~3");
     expect(summary.dailyCounts).toEqual([0, 0, 0, 0, 0, 3, 2]);
+  });
+
+  it("states the rhythm from the saved timings", () => {
+    const timing = { nudgeAfterMs: 2 * HOUR_MS, softReminderMs: 5 * HOUR_MS };
+    expect(buildSummary(days, MONDAY, TZ, CUTOFF, timing).rhythmNote).toBe(
+      "Your rhythm is 2 to 5 h.",
+    );
   });
 
   it("opens an entry in the sheet with each photo's time", () => {

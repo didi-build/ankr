@@ -36,6 +36,7 @@ import { useLoad, useSignedOutGuard } from "../use-load.ts";
 import { clockTime, clockWithPeriod, dayLabel, period } from "../view/format.ts";
 import { photoOf } from "../view/photos.ts";
 import { pickTime, timeInputValue } from "../view/time-pick.ts";
+import { useNudgeTiming } from "../use-nudge-timing.ts";
 import { tabPath } from "./tabs.ts";
 import { useSplashReady } from "../splash.ts";
 
@@ -69,6 +70,7 @@ const SAVED_SCREEN_MS = 2500;
 export function AddPage() {
   useSplashReady(true);
   const { api, tz, cutoffMinutes } = useApp();
+  const timing = useNudgeTiming();
   const clock = useMinuteClock();
   const navigate = useNavigate();
   const today = dayFor(clock.now(), tz, cutoffMinutes);
@@ -210,7 +212,7 @@ export function AddPage() {
         await api.putPhoto(target, shot.id, shot.takenAt + shift, shot.bytes);
       }
       const from = joined ? last!.startedAt : startedAt;
-      const window = nextWindowAfter(from);
+      const window = nextWindowAfter(from, timing);
       const opens = clockTime(window.opensAt, tz);
       const closes = clockTime(window.closesAt, tz);
       setSaved(
