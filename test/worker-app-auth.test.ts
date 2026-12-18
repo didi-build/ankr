@@ -156,6 +156,18 @@ describe("Google sign-in from the app", () => {
     expect(await whoIs(answer.body.token)).toBe("id-1");
   });
 
+  it("tells the app which Google client to ask for, with a fresh nonce each time", async () => {
+    const { call } = await setup();
+    const one = await call("/api/auth/app/google/options");
+    const two = await call("/api/auth/app/google/options");
+    expect(one.body).toEqual({
+      clientId: CLIENT_ID,
+      nonce: expect.any(String),
+      flow: expect.any(String),
+    });
+    expect(one.body.nonce).not.toBe(two.body.nonce);
+  });
+
   it("keeps the same user as the web sign-in for the same Google account", async () => {
     const { googleSignIn, whoIs } = await setup();
     const first = await googleSignIn();

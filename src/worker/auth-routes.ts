@@ -14,7 +14,8 @@
 // secure storage, so its routes answer JSON with the token and carry each step's signed state in the
 // body (`flow`) instead of a cookie:
 //
-//   POST /api/auth/app/google/options             `{ nonce, flow }` for Android's Google sign-in
+//   POST /api/auth/app/google/options             `{ clientId, nonce, flow }` for Android's Google
+//                                                 sign-in (the web client the ID token is for)
 //   POST /api/auth/app/google                     `{ idToken, flow }`: checks the ID token's
 //                                                 signature and ALLOWED_EMAIL, answers `{ token }`
 //   POST /api/auth/app/passkey/login/options      `{ options, flow }`
@@ -523,7 +524,10 @@ async function appFlow(
     : null;
 }
 
-/** `POST /api/auth/app/google/options`: a fresh nonce for Android's Google sign-in. */
+/**
+ * `POST /api/auth/app/google/options`: a fresh nonce for Android's Google sign-in, and the web
+ * client id the app asks Google for a token for (public; it is in the web sign-in URL too).
+ */
 async function appGoogleOptions({ config, clock }: Call): Promise<Response> {
   const nonce = randomToken(16);
   const flow = await sealFlowValue(
@@ -533,7 +537,7 @@ async function appGoogleOptions({ config, clock }: Call): Promise<Response> {
     clock.now(),
     GOOGLE_FLOW_TTL_MS,
   );
-  return json({ nonce, flow });
+  return json({ clientId: config.clientId, nonce, flow });
 }
 
 /**
