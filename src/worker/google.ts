@@ -5,7 +5,9 @@
 // with the client secret. OpenID Connect Core 3.1.3.7 lets a client that gets the ID token straight
 // from the token endpoint this way skip the token's signature check; the claims below are still
 // checked. The Worker reads only `sub`, `email`, `name` and `picture` from it (the last two for the
-// Account sheet, ADR 0027) and drops every Google token.
+// Account sheet, ADR 0027) and drops every Google token. Google may leave `name` or `picture` out of
+// the ID token (it does for some Google Workspace accounts), so when one is missing the Worker asks
+// Google's userinfo endpoint once with the access token from the same exchange, then drops it.
 //
 // Docs: https://developers.google.com/identity/openid-connect/openid-connect
 
@@ -13,6 +15,7 @@ import { fromBase64Url } from "./crypto.ts";
 
 export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 const GOOGLE_ISSUERS = new Set(["https://accounts.google.com", "accounts.google.com"]);
 
 /** The Google account an ID token proves. */
@@ -56,7 +59,14 @@ export function googleAuthUrl(options: {
   return url.toString();
 }
 
-/** Trades the callback's one-time code for Google's ID token (and nothing else is kept). */
+/** What Google's token endpoint answers: the ID token, and the access token if it sent one. */
+export interface GoogleTokens {
+  idToken: string;
+  /** Used at most once, for the userinfo call below, and never stored. */
+  accessToken: string | null;
+}
+
+/** Trades the callback's one-time code for Google's tokens (none of them is kept). */
 export async function exchangeCode(
   fetcher: typeof fetch,
   options: {
@@ -66,7 +76,7 @@ export async function exchangeCode(
     codeVerifier: string;
     redirectUri: string;
   },
-): Promise<string> {
+): Promise<GoogleTokens> {
   const answer = await fetcher(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -81,9 +91,46 @@ export async function exchangeCode(
   });
   if (!answer.ok) throw new GoogleSignInError("token_exchange_failed");
   const body: unknown = await answer.json();
-  const idToken = (body as { id_token?: unknown } | null)?.id_token;
+  const tokens = body as { id_token?: unknown; access_token?: unknown } | null;
+  const idToken = tokens?.id_token;
   if (typeof idToken !== "string") throw new GoogleSignInError("no_id_token");
-  return idToken;
+  const accessToken = tokens?.access_token;
+  return {
+    idToken,
+    accessToken:
+      typeof accessToken === "string" && accessToken !== "" ? accessToken : null,
+  };
+}
+
+/**
+ * Fills a missing name or photo from Google's userinfo endpoint. Only fills gaps: the ID token's
+ * values win, the answer must be for the same `sub`, and any failure keeps the identity as it was
+ * (a missing photo never blocks sign-in).
+ */
+export async function withProfile(
+  fetcher: typeof fetch,
+  identity: GoogleIdentity,
+  accessToken: string | null,
+): Promise<GoogleIdentity> {
+  if (!accessToken || (identity.name !== null && identity.picture !== null))
+    return identity;
+  try {
+    const answer = await fetcher(GOOGLE_USERINFO_URL, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (!answer.ok) return identity;
+    const body: unknown = await answer.json();
+    if (typeof body !== "object" || body === null) return identity;
+    const profile = body as Record<string, unknown>;
+    if (profile.sub !== identity.sub) return identity;
+    return {
+      ...identity,
+      name: identity.name ?? shortText(profile.name),
+      picture: identity.picture ?? httpsUrl(profile.picture),
+    };
+  } catch {
+    return identity;
+  }
 }
 
 /**

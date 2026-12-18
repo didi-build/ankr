@@ -30,6 +30,7 @@ import { fromBase64Url, randomToken, sha256Base64Url, toBase64Url } from "./cryp
 import { openFlow, sealFlow } from "./flow-cookie.ts";
 import {
   exchangeCode,
+  withProfile,
   googleAuthUrl,
   GoogleSignInError,
   isAllowedEmail,
@@ -216,18 +217,19 @@ async function googleCallback(call: Call): Promise<Response> {
 
   let identity;
   try {
-    const idToken = await exchangeCode(call.fetch, {
+    const tokens = await exchangeCode(call.fetch, {
       clientId: config.clientId,
       clientSecret: config.clientSecret,
       code,
       codeVerifier: flow.verifier!,
       redirectUri: callbackUrl(url),
     });
-    identity = readIdToken(idToken, {
+    identity = readIdToken(tokens.idToken, {
       clientId: config.clientId,
       nonce: flow.nonce!,
       now: clock.now(),
     });
+    identity = await withProfile(call.fetch, identity, tokens.accessToken);
   } catch (error) {
     if (error instanceof GoogleSignInError) {
       return toSignInPage(url, [done], "google_failed");
