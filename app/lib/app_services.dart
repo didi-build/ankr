@@ -13,6 +13,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
+import 'links/app_links.dart';
 import 'add/photo_picker.dart';
 import 'add/photo_prep.dart';
 import 'auth/auth_client.dart';
@@ -46,6 +47,8 @@ class AppServices {
     this.saveDownload = phoneSaveDownload,
     this.openUrl = phoneOpenUrl,
     NudgeSink nudgeSink = phoneNudgeSink,
+    this.takeLink = phoneTakeLink,
+    this.listenLinks = listenForPhoneLinks,
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -148,8 +151,32 @@ class AppServices {
   Future<void> start() async {
     await cache.restore();
     await outbox.restore();
+    listenLinks(() => pullLink().ignore());
+    await pullLink();
     await signIn.start();
     alarms.start();
+  }
+
+  /// Pages a nudge asked for, waiting for the shell (lib/links/app_links.dart).
+  final links = AppLinkInbox();
+
+  /// Takes the link the phone was opened with (LinksChannel.kt; a fake in tests).
+  final LinkSource takeLink;
+
+  /// Hears of each new link while the app runs.
+  final void Function(VoidCallback onChanged) listenLinks;
+
+  /// Moves the phone's waiting link, if any, to [links].
+  Future<void> pullLink() async {
+    final uri = await takeLink();
+    final link = uri == null ? null : parseAppLink(uri);
+    if (link != null) links.put(link);
+  }
+
+  /// The shell opened [link]: Going to bed closes its day, through the outbox so it works offline.
+  void linkOpened(AppLink link) {
+    final day = link.bedDay;
+    if (day != null) outbox.closeDay(day).ignore();
   }
 
   /// The app came back to the screen: send what waits, and refresh what screens show.

@@ -17,6 +17,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../links/app_links.dart';
 import '../theme/rhythm.dart';
 import 'nav_bar.dart';
 import 'routes.dart';
@@ -66,10 +67,19 @@ class AppShell extends StatefulWidget {
     super.key,
     this.initial = AppPage.today,
     required this.pageBuilder,
+    this.links,
+    this.onLink,
   });
 
   final AppPage initial;
   final ShellPageBuilder pageBuilder;
+
+  /// Pages a nudge asks for (lib/links/app_links.dart): one waiting when the shell starts is its
+  /// first page; one that comes later moves to it.
+  final AppLinkInbox? links;
+
+  /// Told of each link the shell takes, before it moves (Going to bed closes the day).
+  final ValueChanged<AppLink>? onLink;
 
   @override
   State<AppShell> createState() => AppShellState();
@@ -78,13 +88,10 @@ class AppShell extends StatefulWidget {
 enum _Role { current, leaving, peek, parked }
 
 class AppShellState extends State<AppShell> with TickerProviderStateMixin {
-  late AppPage _current = widget.initial;
-  late AppPage _lastTab = navTabs.contains(widget.initial)
-      ? widget.initial
-      : AppPage.today;
-  late final Set<AppPage> _kept = {
-    if (keptPages.contains(widget.initial)) widget.initial,
-  };
+  late final AppPage _first = _takeLink()?.page ?? widget.initial;
+  late AppPage _current = _first;
+  late AppPage _lastTab = navTabs.contains(_first) ? _first : AppPage.today;
+  late final Set<AppPage> _kept = {if (keptPages.contains(_first)) _first};
   AppPage? _leaving;
   PageTransition? _transition;
   bool _overlay = false;
@@ -109,6 +116,33 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
   };
 
   AppPage get current => _current;
+
+  @override
+  void initState() {
+    super.initState();
+    _first;
+    widget.links?.addListener(_linkCame);
+  }
+
+  @override
+  void didUpdateWidget(AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.links != widget.links) {
+      oldWidget.links?.removeListener(_linkCame);
+      widget.links?.addListener(_linkCame);
+    }
+  }
+
+  AppLink? _takeLink() {
+    final link = widget.links?.take();
+    if (link != null) widget.onLink?.call(link);
+    return link;
+  }
+
+  void _linkCame() {
+    final link = _takeLink();
+    if (link != null) go(link.page);
+  }
 
   /// Moves to [page] with its transition.
   void go(AppPage page) {
@@ -183,6 +217,7 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.links?.removeListener(_linkCame);
     _change.dispose();
     _snap.dispose();
     super.dispose();

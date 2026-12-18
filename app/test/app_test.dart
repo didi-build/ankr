@@ -21,6 +21,9 @@ void main() {
       baseUrl: Uri.parse('https://ankr.test'),
       credentials: sheet,
       tokens: MemoryTokenStore(),
+      // No phone here: no nudge link to take.
+      takeLink: () async => null,
+      listenLinks: (_) {},
     );
     server.routes['/api/auth/app/google'] = {'token': 't', 'hasPasskey': true};
 

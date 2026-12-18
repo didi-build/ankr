@@ -123,6 +123,9 @@ void main() {
       outboxStore: outbox,
       zone: zone,
       clock: clock,
+      // No phone here: no nudge link to take.
+      takeLink: () async => null,
+      listenLinks: (_) {},
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();

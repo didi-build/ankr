@@ -9,16 +9,20 @@ class MainActivity : FlutterActivity() {
     private var credentials: CredentialsChannel? = null
     private var device: DeviceChannel? = null
     private var alarms: AlarmsChannel? = null
+    private var links: LinksChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         nudgeSeen(intent)
+        // A relaunch after Android closed the app keeps its old intent: open its page only once.
+        if (savedInstanceState == null) links?.opened(intent?.data)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         nudgeSeen(intent)
+        links?.opened(intent.data)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -27,6 +31,7 @@ class MainActivity : FlutterActivity() {
         credentials = CredentialsChannel(this, messenger)
         device = DeviceChannel(applicationContext, messenger)
         alarms = AlarmsChannel(applicationContext, messenger)
+        links = LinksChannel(messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -36,6 +41,8 @@ class MainActivity : FlutterActivity() {
         device = null
         alarms?.close()
         alarms = null
+        links?.close()
+        links = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

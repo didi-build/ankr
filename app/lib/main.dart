@@ -117,6 +117,8 @@ class _AnkrAppState extends State<AnkrApp> {
             listenable: signIn,
             builder: (context, _) => signIn.step == SignInStep.signedIn
                 ? AppShell(
+                    links: widget.services.links,
+                    onLink: widget.services.linkOpened,
                     pageBuilder: (context, page) => switch (page) {
                       AppPage.today => const TodayPage(),
                       AppPage.add => const AddPage(),

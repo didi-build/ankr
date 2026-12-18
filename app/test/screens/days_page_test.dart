@@ -54,6 +54,9 @@ void main() {
       answers: MemoryAnswerStore(),
       zone: zone,
       clock: MovingClock(at('2026-12-14T14:22')),
+      // No phone here: no nudge link to take.
+      takeLink: () async => null,
+      listenLinks: (_) {},
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
