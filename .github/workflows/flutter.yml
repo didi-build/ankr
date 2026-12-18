@@ -99,7 +99,9 @@ jobs:
           done
           echo "::error::Could not install the NDK and CMake"
           exit 1
-      - name: Build the test APK (build.didi.ankr.next)
+      # Two APKs from the same code: the test build "Ankr next" (build.didi.ankr.next) and the real
+      # app "Ankr" (build.didi.ankr, ANKR_RELEASE=true), which Didi now runs day to day.
+      - name: Build the APKs (Ankr next and Ankr)
         working-directory: app
         env:
           ANKR_KEYSTORE_PASSWORD: ${{ secrets.ANKR_KEYSTORE_PASSWORD }}
@@ -107,14 +109,21 @@ jobs:
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
           flutter --disable-analytics
+          out=build/app/outputs/flutter-apk/app-release.apk
           flutter build apk --release
-      - name: Check the APK's package and signing key
+          cp "$out" "$RUNNER_TEMP/ankr-next.apk"
+          ANKR_RELEASE=true flutter build apk --release
+          cp "$out" "$RUNNER_TEMP/ankr.apk"
+      - name: Check each APK's package and signing key
         run: |
           set -euo pipefail
-          apk=app/build/app/outputs/flutter-apk/app-release.apk
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$tools/aapt2" dump badging "$apk" | grep -q "package: name='build.didi.ankr.next'" || {
-            echo "::error::The test APK must be build.didi.ankr.next"
+          for pair in "ankr-next.apk build.didi.ankr.next" "ankr.apk build.didi.ankr"; do
+          read -r file package <<< "$pair"
+          apk="$RUNNER_TEMP/$file"
+          echo "Checking $file"
+          "$tools/aapt2" dump badging "$apk" | grep -q "package: name='$package'" || {
+            echo "::error::$file must be $package"
             exit 1
           }
           actual=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
@@ -139,14 +148,16 @@ jobs:
             echo "::error::The APK has no android.permission.INTERNET"
             exit 1
           }
-          cp "$apk" "$RUNNER_TEMP/ankr-next.apk"
+          done
       - name: Delete the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/ankr-release.keystore"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ankr-next-apk
-          path: ${{ runner.temp }}/ankr-next.apk
+          path: |
+            ${{ runner.temp }}/ankr-next.apk
+            ${{ runner.temp }}/ankr.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -171,7 +182,7 @@ jobs:
           RUN: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          gh release create "flutter-next-$RUN" apk/ankr-next.apk \
+          gh release create "flutter-next-$RUN" apk/ankr-next.apk apk/ankr.apk \
             --repo "$REPO" --target "$SHA" --prerelease --latest=false \
-            --title "Ankr next, Flutter test build $RUN" \
-            --notes "Test build of the Flutter app (ADR 0029). Installs beside the current Ankr app as \"Ankr next\". Built from $SHA."
+            --title "Ankr, Flutter build $RUN" \
+            --notes "Flutter app (ADR 0029). ankr.apk is the app itself, \"Ankr\" (build.didi.ankr); ankr-next.apk is the test build \"Ankr next\", which installs beside it. Built from $SHA."

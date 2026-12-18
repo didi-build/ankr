@@ -4,8 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-/** True for the switch-over build that replaces the Trusted Web Activity (ADR 0029). */
-val isRelease = (project.findProperty("ankr.release") as String?) == "true"
+// The real app ("Ankr", build.didi.ankr) when ANKR_RELEASE=true or -Pankr.release=true; otherwise the
+// test build "Ankr next". `flutter build` can't pass -P, so CI sets the environment variable.
+val isRelease = (project.findProperty("ankr.release") as String?) == "true" ||
+    System.getenv("ANKR_RELEASE") == "true"
 
 android {
     namespace = "build.didi.ankr"
@@ -18,9 +20,9 @@ android {
     }
 
     defaultConfig {
-        // ADR 0029: test builds are "build.didi.ankr.next" so they install beside the current app;
-        // the switch-over build passes -Pankr.release=true to become "build.didi.ankr" and install
-        // over it (same package and signing key).
+        // ADR 0029: test builds are "build.didi.ankr.next" so they install beside the real app;
+        // the real build (ANKR_RELEASE=true) is "build.didi.ankr", the same package and signing
+        // key as the old Trusted Web Activity, so it installs over it.
         applicationId = if (isRelease) "build.didi.ankr" else "build.didi.ankr.next"
         manifestPlaceholders["appLabel"] = if (isRelease) "Ankr" else "Ankr next"
         // Same floor as the Trusted Web Activity (Android 7).
