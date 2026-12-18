@@ -85,12 +85,15 @@ jobs:
       # retrying. Versions: Flutter's flutter.ndkVersion and the CMake a plugin's native build asks for.
       - name: Install the NDK and CMake (with retries)
         run: |
-          set -uo pipefail
+          # No pipefail: `yes` always ends on a broken pipe, so only sdkmanager's status counts.
+          set -u
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          log="$RUNNER_TEMP/sdk-install.log"
           for attempt in 1 2 3; do
-            if yes | "$sdk" --install "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null; then
+            if yes 2>/dev/null | "$sdk" --install "ndk;28.2.13676358" "cmake;3.22.1" > "$log" 2>&1; then
               exit 0
             fi
+            tail -n 20 "$log"
             echo "::warning::SDK install attempt $attempt failed; retrying"
             sleep $((attempt * 15))
           done
