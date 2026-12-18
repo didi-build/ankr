@@ -130,6 +130,14 @@ void main() {
     await expectScreen(tester, 'days-trends');
   });
 
+  testWidgets('Looking back: a log opens the day sheet', (tester) async {
+    await open(tester);
+    await go(tester, 'Days');
+    await tester.tap(pressLabelled('Lunch at 12:10'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'days-sheet');
+  });
+
   testWidgets('My rhythm', (tester) async {
     await open(tester);
     await tester.tap(pressLabelled('My rhythm settings'));

@@ -132,4 +132,31 @@ void main() {
     expect(breakfast.meta, 'Logged at 9:40');
     expect(breakfast.note, 'After the gym.');
   });
+
+  test('the day sheet pages through every photo of the day, in time order, '
+      'opening on the tapped log', () {
+    final sheet = buildDaySheet(
+      dayView(monday, [
+        log('2026-12-14T12:10', photos: 3),
+        log('2026-12-14T09:40', note: 'After the gym.'),
+        log('2026-12-14T16:00', photos: 0),
+      ]),
+      '$monday-e0', // the lunch: listed first, so the sheet has to sort
+      zone,
+    );
+    expect(sheet.entries.map((e) => e.title), [
+      'Breakfast',
+      'Lunch',
+      'Afternoon snack',
+    ]);
+    // One page per photo; a log without one still gets its plate.
+    expect(sheet.pages.map((p) => (p.entry, p.photo.label)), [
+      (0, '9:40'),
+      (1, '12:10'),
+      (1, '+12 min'),
+      (1, '+24 min'),
+      (2, '4:00'),
+    ]);
+    expect(sheet.start, 1);
+  });
 }
