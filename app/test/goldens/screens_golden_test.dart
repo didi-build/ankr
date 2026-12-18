@@ -1,0 +1,163 @@
+// Golden seam: every app screen state drawn with the real font, compared with the PNGs in
+// test/goldens/screens/ (ADR 0029: golden tests replace the web gallery for app screens). The
+// whole app runs, signed in, against a fake Worker and a fixed clock, with reduced motion so frames
+// settle. Photos are left out (their bytes decode on a real thread, so they would land at random);
+// cards show their plate placeholders instead.
+//
+// After a deliberate change to how a screen looks: `flutter test --update-goldens test/goldens`,
+// look at the new PNGs, and commit them with the change.
+
+import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/app_services.dart';
+import 'package:ankr/auth/credentials.dart';
+import 'package:ankr/auth/token_store.dart';
+import 'package:ankr/core/local_time.dart';
+import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/main.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../screens/today_page_test.dart'
+    show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
+import '../support/fakes.dart';
+
+const _all = {'notifications', 'overlay', 'fullscreen', 'exact'};
+
+void main() {
+  initTimeZones();
+
+  setUpAll(() async {
+    final loader = FontLoader('Hanken Grotesk');
+    for (final weight in [500, 600, 700, 800]) {
+      loader.addFont(rootBundle.load('assets/fonts/HankenGrotesk-$weight.ttf'));
+    }
+    await loader.load();
+  });
+
+  late FakeServer server;
+
+  setUp(() {
+    server = FakeServer()
+      ..routes['/api/settings'] = {
+        'tz': zone,
+        'dayCutoffMinutes': 300,
+        'alerts': {'nudgesOn': true},
+      }
+      ..routes['/api/account'] = {
+        'email': 'sam@example.test',
+        'name': 'Sam Rivers',
+        'pictureUrl': null,
+      }
+      ..routes['/api/days/$monday'] = mondayAnswer()
+      ..routes['/api/days'] = {
+        'days': [mondayAnswer()],
+      };
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    String? token = 'kept',
+    PhoneAlarms phone = const NoPhoneAlarms(),
+  }) async {
+    tester.view
+      ..physicalSize = const Size(400, 860)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final services = AppServices(
+      client: server.client,
+      baseUrl: Uri.parse('https://ankr.test'),
+      // No passkey on the phone: signed out means the first-time sign-in.
+      credentials: FakeCredentials()..passkey = CredentialProblem.none,
+      tokens: MemoryTokenStore()..token = token,
+      answers: MemoryAnswerStore(),
+      zone: zone,
+      clock: MovingClock(at('2026-12-14T14:22')),
+      takeLink: () async => null,
+      listenLinks: (_) {},
+      phoneAlarms: phone,
+    );
+    await tester.pumpWidget(AnkrApp(services: services, splash: false));
+    await services.start();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> expectScreen(WidgetTester tester, String name) =>
+      expectLater(find.byType(AnkrApp), matchesGoldenFile('screens/$name.png'));
+
+  Future<void> go(WidgetTester tester, String tab) async {
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == tab,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('sign-in, first time', (tester) async {
+    await open(tester, token: null);
+    await expectScreen(tester, 'sign-in');
+  });
+
+  testWidgets('Today with two logs', (tester) async {
+    await open(tester);
+    await expectScreen(tester, 'today');
+  });
+
+  testWidgets('Today with no signal and nothing kept', (tester) async {
+    server.routes['/api/days/$monday'] = (503, {'error': 'down'});
+    await open(tester);
+    await expectScreen(tester, 'today-cannot-reach');
+  });
+
+  testWidgets('Today after Going to bed', (tester) async {
+    server.routes['/api/days/$monday'] = mondayAnswer(
+      closedAt: '2026-12-14T14:00',
+    );
+    await open(tester);
+    await expectScreen(tester, 'today-closed');
+  });
+
+  testWidgets('Looking back: photos and trends', (tester) async {
+    await open(tester);
+    await go(tester, 'Days');
+    await expectScreen(tester, 'days-photos');
+    await tester.tap(find.text('Trends'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'days-trends');
+  });
+
+  testWidgets('My rhythm', (tester) async {
+    await open(tester);
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings');
+  });
+
+  testWidgets('My rhythm with a Grant permission line', (tester) async {
+    await open(tester, phone: FakePhoneAlarms(allowed: {'notifications'}));
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Android isn’t letting Ankr ring alarms.'),
+      300,
+    );
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-grant');
+  });
+
+  testWidgets('Account sheet inside the app', (tester) async {
+    await open(
+      tester,
+      phone: FakePhoneAlarms(allowed: _all, appVersion: 'v1.0.0 (24)'),
+    );
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(pressLabelled('Account'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'account');
+  });
+}
