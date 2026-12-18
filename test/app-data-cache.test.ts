@@ -101,6 +101,53 @@ describe("DataCache", () => {
     expect(cache.needsLoad("a")).toBe(true);
   });
 
+  // The Looking back bug (2026-12-18): a page kept mounted reloads from inside the change event
+  // that ends its request (React runs its effect synchronously there). That reload must ask the
+  // server again, not join the request that just ended with an out-of-date answer.
+  it("asks again when a subscriber reloads an answer that a write made stale on its way", async () => {
+    const { cache } = setup();
+    const first = deferred<number>();
+    let calls = 0;
+    const query = {
+      key: "a",
+      load: () => {
+        calls += 1;
+        return calls === 1 ? first.promise : Promise.resolve(2);
+      },
+    };
+    cache.subscribe(() => {
+      if (cache.needsLoad("a")) void cache.load(query);
+    });
+    void cache.load(query);
+    cache.invalidateAll();
+    first.resolve(1);
+    await cache.whenIdle();
+    expect(calls).toBe(2);
+    expect(cache.peek("a")).toMatchObject({ data: 2, stale: false });
+  });
+
+  it("asks again when a subscriber retries a failed answer that a write made stale", async () => {
+    const { cache } = setup();
+    const first = deferred<number>();
+    let calls = 0;
+    const query = {
+      key: "a",
+      load: () => {
+        calls += 1;
+        return calls === 1 ? first.promise : Promise.resolve(2);
+      },
+    };
+    cache.subscribe(() => {
+      if (cache.needsLoad("a")) cache.load(query).catch(() => undefined);
+    });
+    cache.load(query).catch(() => undefined);
+    cache.invalidateAll();
+    first.reject(new Error("offline"));
+    await cache.whenIdle();
+    expect(calls).toBe(2);
+    expect(cache.peek("a")).toMatchObject({ data: 2, stale: false });
+  });
+
   it("forgets everything on clear and drops answers still on their way", async () => {
     const { cache } = setup();
     await cache.load({ key: "a", load: async () => 1 });
