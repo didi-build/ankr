@@ -45,7 +45,7 @@ class PhotoView {
 }
 
 /// An entry in a day, with what src/core derived for it on the server.
-class DayEntryView {
+class DayEntryView implements TimedEntry {
   const DayEntryView({
     required this.id,
     required this.startedAt,
@@ -75,8 +75,11 @@ class DayEntryView {
     ],
   );
 
+  @override
   final String id;
+  @override
   final int startedAt;
+  @override
   final String tz;
 
   /// The day key, `YYYY-MM-DD`.
