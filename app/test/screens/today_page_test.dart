@@ -222,7 +222,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('SETTINGS'), findsOneWidget);
+    expect(find.text('My rhythm'), findsOneWidget);
   });
 
   testWidgets('a card opens its entry full screen; steps, back and Close', (

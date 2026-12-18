@@ -1,5 +1,5 @@
 // Rhythm chips (components/chip): small pills for status, counts and values. Sentence case.
-// Only the looks the app uses so far: ground (default) and soft accent, large.
+// Only the looks the app uses so far: ground (default) and soft accent; large, and value for settings.
 
 import 'package:flutter/widgets.dart';
 
@@ -7,11 +7,20 @@ import '../theme/rhythm.dart';
 
 enum ChipTone { ground, soft }
 
+/// Large (13 px words) for status and counts; value (14 px) for a setting's value.
+enum ChipSize { large, value }
+
 class RhythmChip extends StatelessWidget {
-  const RhythmChip(this.label, {super.key, this.tone = ChipTone.ground});
+  const RhythmChip(
+    this.label, {
+    super.key,
+    this.tone = ChipTone.ground,
+    this.size = ChipSize.large,
+  });
 
   final String label;
   final ChipTone tone;
+  final ChipSize size;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +43,7 @@ class RhythmChip extends StatelessWidget {
           maxLines: 1,
           style: TextStyle(
             fontFamily: RhythmType.family,
-            fontSize: 13,
+            fontSize: size == ChipSize.value ? 14 : 13,
             fontWeight: FontWeight.w700,
             color: foreground,
           ),
