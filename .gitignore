@@ -45,3 +45,6 @@ Thumbs.db
 # Tooling caches
 .eslintcache
 .cache/
+
+# Golden test failure images (flutter test writes them next to the goldens).
+app/test/goldens/failures/
