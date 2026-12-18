@@ -65,7 +65,7 @@ class SettingsSection extends StatelessWidget {
               ),
             ),
           for (final (i, row) in rows.indexed)
-            i == 0
+            i == 0 || row is SettingsGrantLine
                 ? row
                 : DecoratedBox(
                     decoration: const BoxDecoration(
@@ -196,6 +196,78 @@ class SettingsTextRow extends StatelessWidget {
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: RhythmColors.inkMuted,
+      ),
+    ),
+  );
+}
+
+/// A small grey line under a switch whose permission is missing, with the way to grant it
+/// (components/settings-list SettingsGrantLine).
+class SettingsGrantLine extends StatelessWidget {
+  const SettingsGrantLine({
+    super.key,
+    required this.text,
+    this.action = 'Grant permission',
+    this.onAction,
+  });
+
+  /// "Android isn’t letting Ankr show notifications."
+  final String text;
+  final String action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      margin: const EdgeInsets.only(top: 0, bottom: 10),
+      padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        color: RhythmColors.ground,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          const RhythmIcon(
+            RhythmIcons.info,
+            size: 15,
+            color: RhythmColors.inkMuted,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontFamily: RhythmType.family,
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: Color(0xFF3D3D39),
+                ),
+              ),
+            ),
+          ),
+          Press(
+            onTap: onAction,
+            label: action,
+            child: SizedBox(
+              height: 32,
+              child: Center(
+                child: Text(
+                  action,
+                  style: const TextStyle(
+                    fontFamily: RhythmType.family,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: RhythmColors.accentText,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     ),
   );

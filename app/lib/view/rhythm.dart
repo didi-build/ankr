@@ -1,8 +1,9 @@
 // My rhythm's switches and steppers as the screen shows them, and what a tap changes (the web's
-// src/app/view/rhythm.ts, ADR 0027). The rules are lib/core/alerts.dart. The Android permission
-// step (turning a channel on without the permission it needs asks first) comes with the app's
-// permission work in phase 5. Pure.
+// src/app/view/rhythm.ts, ADR 0027). The rules are lib/core/alerts.dart. This file adds the
+// Android permission step: turning a channel on without the permission it needs asks Android
+// first, and a channel that is on but lost its permission says so. Pure.
 
+import '../alarms/phone_alarms.dart';
 import '../core/alerts.dart';
 import 'format.dart';
 
@@ -22,10 +23,17 @@ enum RhythmSwitch {
 /// One stepper: its words and whether each button can still move it.
 typedef StepperView = ({String value, bool atLeast, bool atMost});
 
-/// What My rhythm shows for [AlertSettings]. A channel shows off while Nudges is off.
+/// What My rhythm shows for [AlertSettings]. A channel shows off while Nudges is off. [perms] is
+/// what Android allows (null off a phone: no permission lines).
 class RhythmView {
-  RhythmView(AlertSettings a)
-    : nudges = a.nudgesOn,
+  RhythmView(AlertSettings a, {PhonePerms? perms})
+    : notificationsNeedPermission = _missing(
+        a,
+        perms,
+        AlertChannel.notifications,
+      ),
+      alarmsNeedPermission = _missing(a, perms, AlertChannel.alarms),
+      nudges = a.nudgesOn,
       notifications = effectiveChannels(a).notifications,
       bar = a.notifications.bar,
       pinned = a.notifications.pinned,
@@ -42,6 +50,10 @@ class RhythmView {
       ),
       stopNudgesAt = minuteClock(a.stopAtMinutes),
       snoozeFor = '${a.snoozeMinutes} min';
+
+  /// On, but Android took its permission away: a Grant permission line shows under it.
+  final bool notificationsNeedPermission;
+  final bool alarmsNeedPermission;
 
   final bool nudges;
   final bool notifications;
@@ -87,6 +99,19 @@ class RhythmView {
     return notifications
         ? 'Off: nudges come as a banner only.'
         : 'Off: nudges don’t ring.';
+  }
+
+  static bool _missing(
+    AlertSettings a,
+    PhonePerms? perms,
+    AlertChannel channel,
+  ) {
+    if (perms == null) return false;
+    final on = effectiveChannels(a);
+    final isOn = channel == AlertChannel.notifications
+        ? on.notifications
+        : on.alarms;
+    return isOn && !channelAllowed(perms, channel);
   }
 
   static StepperView _stepper(
@@ -139,4 +164,27 @@ AlertSettings toggled(AlertSettings a, RhythmSwitch which) {
       alarms: a.alarms.copyWith(louder: !a.alarms.louder),
     ),
   };
+}
+
+/// The channel to ask Android for before tapping [which] can take effect, or null: only on a
+/// phone (when [perms] is known), and only when the tap turns that channel on.
+AlertChannel? permissionToAsk(
+  AlertSettings a,
+  RhythmSwitch which,
+  PhonePerms? perms,
+) {
+  if (perms == null) return null;
+  final before = effectiveChannels(a);
+  final after = effectiveChannels(toggled(a, which));
+  if (!before.notifications &&
+      after.notifications &&
+      !channelAllowed(perms, AlertChannel.notifications)) {
+    return AlertChannel.notifications;
+  }
+  if (!before.alarms &&
+      after.alarms &&
+      !channelAllowed(perms, AlertChannel.alarms)) {
+    return AlertChannel.alarms;
+  }
+  return null;
 }

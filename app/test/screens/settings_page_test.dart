@@ -5,12 +5,14 @@
 // back or a drag, signs out, and deletes only after the staged hold. What each switch does is
 // lib/view/rhythm.dart's business, unit-tested in test/view/rhythm_test.dart.
 
+import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/screens/settings/settings_page.dart';
+import 'package:ankr/ui/account_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,8 +27,10 @@ void main() {
   late AppServices services;
   late List<(String, String, int)> saved;
   late List<Uri> opened;
+  late FakePhoneAlarms phone;
 
   setUp(() {
+    phone = FakePhoneAlarms();
     server = FakeServer()
       ..routes['/api/settings'] = {
         'tz': zone,
@@ -87,6 +91,7 @@ void main() {
       // No phone here: no nudge link to take.
       takeLink: () async => null,
       listenLinks: (_) {},
+      phoneAlarms: phone,
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -139,6 +144,87 @@ void main() {
     expect(find.text(couldNotSave), findsOneWidget);
   });
 
+  /// Back in the app after Android's permission step.
+  Future<void> comeBack(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('off a phone there is no permission step', (tester) async {
+    await openSettings(tester);
+    expect(find.text('Grant permission'), findsNothing);
+  });
+
+  testWidgets(
+    'a channel Android took the permission of says so, and Grant permission asks',
+    (tester) async {
+      phone.allowed = {'notifications', 'exact'};
+      await openSettings(tester);
+      expect(isOn(tester, 'Alarms'), isTrue);
+      await tester.scrollUntilVisible(
+        find.text('Android isn’t letting Ankr ring alarms.'),
+        200,
+      );
+      await tester.tap(pressLabelled('Grant permission'));
+      await tester.pumpAndSettle();
+      expect(phone.asked, [AlertChannel.alarms]);
+
+      phone.allowed = {'notifications', 'overlay', 'fullscreen', 'exact'};
+      await comeBack(tester);
+      expect(
+        find.text('Android isn’t letting Ankr ring alarms.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'turning a channel on asks Android first, and turns on once Android says yes',
+    (tester) async {
+      server.routes['/api/settings'] = {
+        'tz': zone,
+        'dayCutoffMinutes': 300,
+        'alerts': {
+          'nudgesOn': true,
+          'alarms': {'on': false},
+        },
+      };
+      phone.allowed = {'notifications', 'exact'};
+      await openSettings(tester);
+      await tester.scrollUntilVisible(toggle('Alarms'), 200);
+      expect(isOn(tester, 'Alarms'), isFalse);
+
+      await tester.tap(toggle('Alarms'));
+      await tester.pumpAndSettle();
+      expect(phone.asked, [AlertChannel.alarms]);
+      expect(
+        isOn(tester, 'Alarms'),
+        isFalse,
+        reason: 'Android hasn’t said yes',
+      );
+      expect(
+        server.requests.where((r) => r.url.path == '/api/alerts'),
+        isEmpty,
+      );
+
+      // Android said no: nothing changes.
+      await comeBack(tester);
+      expect(isOn(tester, 'Alarms'), isFalse);
+      expect(
+        server.requests.where((r) => r.url.path == '/api/alerts'),
+        isEmpty,
+      );
+
+      await tester.tap(toggle('Alarms'));
+      await tester.pumpAndSettle();
+      phone.allowed = {'notifications', 'overlay', 'fullscreen', 'exact'};
+      await comeBack(tester);
+      expect(isOn(tester, 'Alarms'), isTrue);
+      expect(server.bodyOf('/api/alerts')['alarms'], containsPair('on', true));
+    },
+  );
+
   testWidgets('back returns to Today', (tester) async {
     await openSettings(tester);
     await tester.tap(pressLabelled('Back to Today'));
@@ -172,6 +258,39 @@ void main() {
     await tester.tap(pressLabelled('Privacy'));
     await tester.pumpAndSettle();
     expect(opened, [Uri.parse('https://ankr.test/privacy')]);
+  });
+
+  testWidgets('off a phone the sheet has no Developer section', (tester) async {
+    await openAccount(tester);
+    expect(find.text('DEVELOPER'), findsNothing);
+    expect(find.text('Signing out keeps your entries.'), findsOneWidget);
+  });
+
+  testWidgets('in the app, Developer rings a test nudge and opens the log', (
+    tester,
+  ) async {
+    phone
+      ..allowed = {'notifications', 'overlay', 'fullscreen', 'exact'}
+      ..appVersion = 'v1.0.0 (24)';
+    await openAccount(tester);
+    await tester.scrollUntilVisible(
+      find.text('Developer log'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(AccountSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('v1.0.0 (24)'), findsOneWidget);
+    await tester.tap(pressLabelled('Test nudge'));
+    await tester.pumpAndSettle();
+    expect(phone.testNudges, 1);
+    expect(find.text(testNudgeSet), findsOneWidget);
+    await tester.tap(pressLabelled('Developer log'));
+    await tester.pumpAndSettle();
+    expect(phone.devLogs, 1);
   });
 
   testWidgets('a failed export says so', (tester) async {

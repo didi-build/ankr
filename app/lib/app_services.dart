@@ -13,6 +13,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
+import 'alarms/phone_alarms.dart';
 import 'links/app_links.dart';
 import 'add/photo_picker.dart';
 import 'add/photo_prep.dart';
@@ -49,6 +50,7 @@ class AppServices {
     NudgeSink nudgeSink = phoneNudgeSink,
     this.takeLink = phoneTakeLink,
     this.listenLinks = listenForPhoneLinks,
+    this.phoneAlarms = const DevicePhoneAlarms(),
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -128,6 +130,9 @@ class AppServices {
   late final AnkrApi api;
   late final Outbox outbox;
   late final PhotoStore photos;
+
+  /// What My rhythm and the Account sheet ask of the phone's alarms (a fake in tests).
+  final PhoneAlarms phoneAlarms;
 
   /// Keeps the phone's nudge alarms in step with the day, the logs and My rhythm.
   late final AlarmPlanner alarms;

@@ -108,7 +108,8 @@ jobs:
           # them out; the app would crash on launch or never ring). Other classes are renamed by R8.
           dex=$(mktemp)
           unzip -p "$apk" 'classes*.dex' > "$dex"
-          for cls in MainActivity AnkrApplication AlarmActivity NudgeReceiver RearmReceiver; do
+          for cls in MainActivity AnkrApplication AlarmActivity NudgeReceiver RearmReceiver \
+            PermissionActivity DevLogActivity ShortcutActivity; do
             grep -aq "Lbuild/didi/ankr/$cls;" "$dex" || {
               echo "::error::build.didi.ankr.$cls is missing from the APK"
               exit 1

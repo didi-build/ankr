@@ -2,6 +2,7 @@
 
 import 'dart:convert';
 
+import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/auth/auth_client.dart';
 import 'package:ankr/auth/credentials.dart';
 import 'package:http/http.dart' as http;
@@ -81,4 +82,31 @@ class FakeServer {
   Map<String, dynamic> bodyOf(String path) =>
       jsonDecode(requests.lastWhere((r) => r.url.path == path).body)
           as Map<String, dynamic>;
+}
+
+/// The phone's alarms, as My rhythm and the Account sheet ask them (AlarmsChannel.kt).
+class FakePhoneAlarms implements PhoneAlarms {
+  FakePhoneAlarms({this.allowed, this.appVersion});
+
+  /// What Android allows; null plays "not on a phone".
+  PhonePerms? allowed;
+  String? appVersion;
+  final asked = <AlertChannel>[];
+  int testNudges = 0;
+  int devLogs = 0;
+
+  @override
+  Future<PhonePerms?> perms() async => allowed;
+
+  @override
+  Future<void> ask(AlertChannel channel) async => asked.add(channel);
+
+  @override
+  Future<void> testNudge() async => testNudges++;
+
+  @override
+  Future<void> openDevLog() async => devLogs++;
+
+  @override
+  Future<String?> version() async => appVersion;
 }

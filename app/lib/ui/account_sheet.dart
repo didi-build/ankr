@@ -38,6 +38,9 @@ class AccountSheet extends StatefulWidget {
     this.deleting = false,
     this.deleteNotice,
     this.onDelete,
+    this.appVersion,
+    this.onTestNudge,
+    this.onDevLog,
   });
 
   /// Their Google name (or email when Google gave none) and photo.
@@ -59,6 +62,16 @@ class AccountSheet extends StatefulWidget {
   final bool deleting;
   final String? deleteNotice;
   final VoidCallback? onDelete;
+
+  /// Inside the Android app: "v1.0.0 (24)". With it comes the Developer section and the version in
+  /// the footer.
+  final String? appVersion;
+
+  /// Developer: ring a test nudge in 10 seconds.
+  final VoidCallback? onTestNudge;
+
+  /// Developer: open the Developer log.
+  final VoidCallback? onDevLog;
 
   @override
   State<AccountSheet> createState() => AccountSheetState();
@@ -290,6 +303,22 @@ class AccountSheetState extends State<AccountSheet>
                         ),
                       ],
                     ),
+                    if (widget.appVersion case final version?)
+                      SettingsSection(
+                        title: 'Developer',
+                        rows: [
+                          SettingsTextRow(label: 'Android app', value: version),
+                          SettingsLinkRow(
+                            label: 'Test nudge',
+                            hint: 'Rings in 10 seconds, with your alarm settings.',
+                            onTap: widget.onTestNudge,
+                          ),
+                          SettingsLinkRow(
+                            label: 'Developer log',
+                            onTap: widget.onDevLog,
+                          ),
+                        ],
+                      ),
                     _SignOutButton(
                       busy: widget.signingOut,
                       onTap: widget.onSignOut,
@@ -299,12 +328,14 @@ class AccountSheetState extends State<AccountSheet>
                       notice: widget.deleteNotice,
                       onDelete: widget.onDelete,
                     ),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'Signing out keeps your entries.',
+                        widget.appVersion == null
+                            ? 'Signing out keeps your entries.'
+                            : 'Signing out keeps your entries. Ankr app ${widget.appVersion}',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: RhythmType.family,
                           fontSize: 12.5,
                           color: RhythmColors.inkMuted,
