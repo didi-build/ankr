@@ -35,6 +35,8 @@
     <!-- Rings the nudge full screen while the phone is in use, once Didi turns on "Display over
          other apps" for Ankr (ADR 0026); without it, Android shows a banner instead. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Keeps the CPU on while Ankr plays an alarm that starts quiet, then gets louder. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Lets the app find Chrome's Custom Tabs service (PageLink) on Android 11+. -->
     <queries>

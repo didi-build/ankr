@@ -103,6 +103,7 @@ describe("Android app sources", () => {
       "Alerts",
       "BannerOverlay",
       "PermissionActivity",
+      "AlarmSound",
     ]) {
       expect(tracked).toContain(
         `android/app/src/main/java/build/didi/ankr/${name}.java`,
