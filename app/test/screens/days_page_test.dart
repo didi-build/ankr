@@ -1,0 +1,119 @@
+// Seam: Looking back wired to data (widget: the whole app, signed in, with fakes for the Worker
+// and a fixed clock). Proves Days switches between
+// Photos and Trends, shows the week from the server's answer, and counts a log saved on this
+// phone before the server has it. The numbers come from lib/view/days.dart, unit-tested in
+// test/view/days_test.dart.
+
+import 'package:ankr/app_services.dart';
+import 'package:ankr/auth/token_store.dart';
+import 'package:ankr/core/local_time.dart';
+import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/main.dart';
+import 'package:ankr/data/outbox.dart';
+import 'package:ankr/ui/week_dots.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+import 'today_page_test.dart' show MovingClock, at, monday, mondayAnswer, zone;
+
+void main() {
+  initTimeZones();
+
+  late FakeServer server;
+  late AppServices services;
+
+  setUp(() {
+    server = FakeServer()
+      ..routes['/api/settings'] = {
+        'tz': zone,
+        'dayCutoffMinutes': 300,
+        'alerts': <String, Object>{},
+      }
+      ..routes['/api/days/$monday'] = mondayAnswer()
+      ..routes['/api/days'] = {
+        'days': [mondayAnswer()],
+      };
+  });
+
+  Future<void> openDays(WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(400, 860)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    services = AppServices(
+      client: server.client,
+      baseUrl: Uri.parse('https://ankr.test'),
+      credentials: FakeCredentials(),
+      tokens: MemoryTokenStore()..token = 'kept',
+      answers: MemoryAnswerStore(),
+      zone: zone,
+      clock: MovingClock(at('2026-12-14T14:22')),
+    );
+    await tester.pumpWidget(AnkrApp(services: services, splash: false));
+    await services.start();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Days',
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Trends shows the week and its numbers', (tester) async {
+    await openDays(tester);
+    expect(find.text('Looking back'), findsOneWidget);
+    expect(
+      server.requests.map((r) => r.url.toString()),
+      contains('https://ankr.test/api/days?from=2026-11-17&to=$monday'),
+    );
+
+    await tester.tap(find.text('Trends'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekDots), findsOneWidget);
+    expect(find.text('Mon'), findsOneWidget);
+    expect(find.text('2h 30m'), findsOneWidget);
+    expect(
+      find.text('Your rhythm is 3 to 4 h.', findRichText: true),
+      findsNothing,
+    );
+    expect(
+      find.text('On average this week. Your rhythm is 3 to 4 h.'),
+      findsOneWidget,
+    );
+    expect(find.text('9:40'), findsOneWidget);
+    expect(find.text('am, on average.'), findsOneWidget);
+    // Today is still going: no last log and no logs a day yet.
+    expect(find.text('–'), findsWidgets);
+
+    await tester.tap(find.text('Photos'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekDots), findsNothing);
+  });
+
+  testWidgets('a log saved on this phone counts before the server has it', (
+    tester,
+  ) async {
+    await openDays(tester);
+    await tester.tap(find.text('Trends'));
+    await tester.pumpAndSettle();
+    server.offline = true;
+    await services.outbox.saveLog(startedAt: at('2026-12-14T14:00'), tz: zone);
+    await tester.pumpAndSettle();
+    // Gaps now 2h 30m and 1h 50m: 2h 10m on average.
+    expect(find.text('2h 10m'), findsOneWidget);
+
+    // Signal returns and the outbox sends it.
+    final entryId = services.outbox.items.whereType<EntryItem>().single.entryId;
+    server
+      ..offline = false
+      ..routes['/api/entries/$entryId'] = {'ok': true};
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(services.outbox.items, isEmpty);
+  });
+}
