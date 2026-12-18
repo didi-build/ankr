@@ -14,6 +14,7 @@ dependencies:
     sdk: flutter
   # Material moved out of the framework into this package (Flutter 3.47).
   material_ui: ^1.1.0
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

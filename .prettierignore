@@ -5,3 +5,4 @@ test-results/
 package-lock.json
 app/build/
 app/.dart_tool/
+test/fixtures/core-cases.json
