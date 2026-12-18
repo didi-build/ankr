@@ -1,7 +1,8 @@
 // My rhythm's switches and steppers as the screen shows them, and what a tap changes (the web's
 // src/app/view/rhythm.ts, ADR 0027). The rules are lib/core/alerts.dart. This file adds the
-// Android permission step: turning a channel on without the permission it needs asks Android
-// first, and a channel that is on but lost its permission says so. Pure.
+// Android permission step: turning a channel on without a permission it needs asks Android for it
+// first, and a channel that is on but lacks a permission shows one line per missing permission,
+// each with its own button. Pure.
 
 import '../alarms/phone_alarms.dart';
 import '../core/alerts.dart';
@@ -27,12 +28,8 @@ typedef StepperView = ({String value, bool atLeast, bool atMost});
 /// what Android allows (null off a phone: no permission lines).
 class RhythmView {
   RhythmView(AlertSettings a, {PhonePerms? perms})
-    : notificationsNeedPermission = _missing(
-        a,
-        perms,
-        AlertChannel.notifications,
-      ),
-      alarmsNeedPermission = _missing(a, perms, AlertChannel.alarms),
+    : notificationsMissing = _missing(a, perms, AlertChannel.notifications),
+      alarmsMissing = _missing(a, perms, AlertChannel.alarms),
       nudges = a.nudgesOn,
       notifications = effectiveChannels(a).notifications,
       bar = a.notifications.bar,
@@ -51,9 +48,10 @@ class RhythmView {
       stopNudgesAt = minuteClock(a.stopAtMinutes),
       snoozeFor = '${a.snoozeMinutes} min';
 
-  /// On, but Android took its permission away: a Grant permission line shows under it.
-  final bool notificationsNeedPermission;
-  final bool alarmsNeedPermission;
+  /// On, but Android doesn't allow these: a line with its own button shows for each, under the
+  /// switch.
+  final List<PhonePermission> notificationsMissing;
+  final List<PhonePermission> alarmsMissing;
 
   final bool nudges;
   final bool notifications;
@@ -101,17 +99,17 @@ class RhythmView {
         : 'Off: nudges don’t ring.';
   }
 
-  static bool _missing(
+  static List<PhonePermission> _missing(
     AlertSettings a,
     PhonePerms? perms,
     AlertChannel channel,
   ) {
-    if (perms == null) return false;
+    if (perms == null) return const [];
     final on = effectiveChannels(a);
     final isOn = channel == AlertChannel.notifications
         ? on.notifications
         : on.alarms;
-    return isOn && !channelAllowed(perms, channel);
+    return isOn ? missingFor(perms, channel) : const [];
   }
 
   static StepperView _stepper(
@@ -124,6 +122,16 @@ class RhythmView {
     atMost: !canStep(a, which, 1),
   );
 }
+
+/// The line My rhythm shows while Android doesn't allow [p], named as the phone's settings name it.
+String grantText(PhonePermission p) => switch (p) {
+  PhonePermission.notifications =>
+    'Android isn’t letting Ankr show notifications.',
+  PhonePermission.overlay =>
+    '“Display over other apps” is off, so the alarm banner can’t show.',
+  PhonePermission.fullscreen =>
+    '“Full screen alerts” is off, so alarms can’t fill a locked screen.',
+};
 
 /// "3 h", "2 h 30 min"
 String hours(int minutes) => minutes % 60 == 0
@@ -166,9 +174,10 @@ AlertSettings toggled(AlertSettings a, RhythmSwitch which) {
   };
 }
 
-/// The channel to ask Android for before tapping [which] can take effect, or null: only on a
-/// phone (when [perms] is known), and only when the tap turns that channel on.
-AlertChannel? permissionToAsk(
+/// The permission to ask Android for before tapping [which] can take effect, or null: only on a
+/// phone (when [perms] is known), and only when the tap turns a channel on. One page at a time:
+/// the first one missing; any other shows as its own line once the channel is on.
+PhonePermission? permissionToAsk(
   AlertSettings a,
   RhythmSwitch which,
   PhonePerms? perms,
@@ -176,15 +185,12 @@ AlertChannel? permissionToAsk(
   if (perms == null) return null;
   final before = effectiveChannels(a);
   final after = effectiveChannels(toggled(a, which));
-  if (!before.notifications &&
-      after.notifications &&
-      !channelAllowed(perms, AlertChannel.notifications)) {
-    return AlertChannel.notifications;
-  }
-  if (!before.alarms &&
-      after.alarms &&
-      !channelAllowed(perms, AlertChannel.alarms)) {
-    return AlertChannel.alarms;
+  for (final (channel, was, will) in [
+    (AlertChannel.notifications, before.notifications, after.notifications),
+    (AlertChannel.alarms, before.alarms, after.alarms),
+  ]) {
+    final missing = missingFor(perms, channel);
+    if (!was && will && missing.isNotEmpty) return missing.first;
   }
   return null;
 }

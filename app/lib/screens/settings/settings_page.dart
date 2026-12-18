@@ -56,8 +56,8 @@ class _SettingsPageState extends State<SettingsPage> {
   /// "v1.0.0 (24)" inside the Android app.
   String? _version;
 
-  /// A tap waiting on Android's answer.
-  RhythmSwitch? _pendingTap;
+  /// A tap waiting on Android's answer, and the permission it asked for.
+  (RhythmSwitch, PhonePermission)? _pendingTap;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -85,27 +85,27 @@ class _SettingsPageState extends State<SettingsPage> {
     return perms;
   }
 
-  /// Back in the app (from Android's permission step, or anywhere): read what Android allows, and
-  /// make the waiting tap if it now can.
+  /// Back in the app (from Android's permission page, or anywhere): read what Android allows, and
+  /// make the waiting tap if Android said yes to what it asked for. Another permission the
+  /// channel still lacks then shows as its own line.
   Future<void> _backFromAndroid() async {
-    final tap = _pendingTap;
+    final pending = _pendingTap;
     _pendingTap = null;
     final perms = await _readPerms();
     final alerts = _draft ?? _saved;
-    if (tap == null || perms == null || alerts == null || !mounted) return;
-    if (permissionToAsk(alerts, tap, perms) == null) {
-      _save(toggled(alerts, tap));
-    }
+    if (pending == null || perms == null || alerts == null || !mounted) return;
+    final (tap, asked) = pending;
+    if (perms.contains(asked.name)) _save(toggled(alerts, tap));
   }
 
   void _toggle(AlertSettings alerts, RhythmSwitch which) {
-    final channel = permissionToAsk(alerts, which, _perms);
-    if (channel == null) {
+    final permission = permissionToAsk(alerts, which, _perms);
+    if (permission == null) {
       _save(toggled(alerts, which));
       return;
     }
-    _pendingTap = which;
-    AppScope.of(context).phoneAlarms.ask(channel).ignore();
+    _pendingTap = (which, permission);
+    AppScope.of(context).phoneAlarms.ask(permission).ignore();
   }
 
   void _testNudge() {
@@ -256,7 +256,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 (settings is Failed<SettingsView> ? cannotReach : null),
             onBack: () => shell.go(AppPage.today),
             onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
-            onGrant: (channel) => services.phoneAlarms.ask(channel).ignore(),
+            onGrant: (permission) =>
+                services.phoneAlarms.ask(permission).ignore(),
             onStep: alerts == null
                 ? null
                 : (nudgeAfter, delta) => _save(

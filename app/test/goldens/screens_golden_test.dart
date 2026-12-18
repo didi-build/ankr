@@ -8,6 +8,7 @@
 // look at the new PNGs, and commit them with the change.
 
 import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/view/rhythm.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/credentials.dart';
 import 'package:ankr/auth/token_store.dart';
@@ -136,14 +137,16 @@ void main() {
     await expectScreen(tester, 'settings');
   });
 
-  testWidgets('My rhythm with a Grant permission line', (tester) async {
+  testWidgets('My rhythm with a line per missing permission', (tester) async {
     await open(tester, phone: FakePhoneAlarms(allowed: {'notifications'}));
     await tester.tap(pressLabelled('My rhythm settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Android isn’t letting Ankr ring alarms.'),
+      find.text(grantText(PhonePermission.fullscreen)),
       300,
     );
+    // Show the Alarms switch above its two lines.
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 140));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-grant');
   });

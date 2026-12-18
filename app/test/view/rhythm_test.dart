@@ -88,12 +88,19 @@ void main() {
         isTrue,
       );
       expect(channelAllowed({'overlay'}, AlertChannel.notifications), isFalse);
+      expect(missingFor({'overlay'}, AlertChannel.alarms), [
+        PhonePermission.fullscreen,
+      ]);
     });
 
-    test('turning a channel on without its permission asks Android first', () {
+    test('turning a channel on asks Android for one missing permission', () {
       expect(
         permissionToAsk(alarmsOff, RhythmSwitch.alarms, {'notifications'}),
-        AlertChannel.alarms,
+        PhonePermission.overlay,
+      );
+      expect(
+        permissionToAsk(alarmsOff, RhythmSwitch.alarms, {'overlay'}),
+        PhonePermission.fullscreen,
       );
       expect(permissionToAsk(alarmsOff, RhythmSwitch.alarms, all), isNull);
       expect(
@@ -112,20 +119,41 @@ void main() {
       final off = toggled(defaultAlerts, RhythmSwitch.nudges);
       expect(
         permissionToAsk(off, RhythmSwitch.nudges, {}),
-        AlertChannel.notifications,
+        PhonePermission.notifications,
       );
       expect(
         permissionToAsk(off, RhythmSwitch.nudges, {'notifications'}),
-        AlertChannel.alarms,
+        PhonePermission.overlay,
       );
     });
 
-    test('a channel on without its permission shows Grant permission', () {
+    test('a channel on shows one line per missing permission', () {
       final view = RhythmView(defaultAlerts, perms: {'notifications'});
-      expect(view.notificationsNeedPermission, isFalse);
-      expect(view.alarmsNeedPermission, isTrue);
-      expect(RhythmView(alarmsOff, perms: {}).alarmsNeedPermission, isFalse);
-      expect(RhythmView(defaultAlerts).alarmsNeedPermission, isFalse);
+      expect(view.notificationsMissing, isEmpty);
+      expect(view.alarmsMissing, [
+        PhonePermission.overlay,
+        PhonePermission.fullscreen,
+      ]);
+      expect(
+        RhythmView(
+          defaultAlerts,
+          perms: {'notifications', 'overlay'},
+        ).alarmsMissing,
+        [PhonePermission.fullscreen],
+      );
+      expect(RhythmView(alarmsOff, perms: {}).alarmsMissing, isEmpty);
+      expect(RhythmView(defaultAlerts).alarmsMissing, isEmpty);
+    });
+
+    test('each line names the switch as the phone’s settings call it', () {
+      expect(
+        grantText(PhonePermission.overlay),
+        contains('Display over other apps'),
+      );
+      expect(
+        grantText(PhonePermission.fullscreen),
+        contains('Full screen alerts'),
+      );
     });
   });
 }
