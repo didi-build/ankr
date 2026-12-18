@@ -142,11 +142,15 @@ class SignInFlow extends ChangeNotifier {
   Future<void> google() => _guard(() async {
     try {
       final options = await _client.googleOptions();
-      final idToken = await _credentials.googleIdToken(
+      final google = await _credentials.googleIdToken(
         clientId: options.clientId,
         nonce: options.nonce,
       );
-      final answer = await _client.google(idToken, options.flow);
+      final answer = await _client.google(
+        google.idToken,
+        options.flow,
+        pictureUrl: google.pictureUrl,
+      );
       await _tokens.write(answer.token);
       _token = answer.token;
       _show(answer.hasPasskey ? SignInStep.signedIn : SignInStep.passkey);

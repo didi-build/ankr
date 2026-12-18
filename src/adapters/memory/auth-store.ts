@@ -18,8 +18,8 @@ export class MemoryAuthStore implements AuthStore {
       ? {
           ...existing,
           email: newUser.email,
-          name: newUser.name,
-          pictureUrl: newUser.pictureUrl,
+          name: newUser.name ?? existing.name,
+          pictureUrl: newUser.pictureUrl ?? existing.pictureUrl,
         }
       : { ...newUser };
     this.#users.set(user.id, user);

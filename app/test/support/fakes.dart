@@ -22,11 +22,17 @@ class FakeCredentials implements Credentials {
     return value as String;
   }
 
+  /// The account photo the phone reports beside the token.
+  String? googlePicture;
+
   @override
-  Future<String> googleIdToken({
+  Future<GoogleCredential> googleIdToken({
     required String clientId,
     required String nonce,
-  }) async => _answer('google $clientId $nonce', google);
+  }) async => (
+    idToken: _answer('google $clientId $nonce', google),
+    pictureUrl: googlePicture,
+  );
 
   @override
   Future<String> getPasskey(String requestJson, {bool silent = false}) async =>

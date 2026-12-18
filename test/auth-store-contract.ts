@@ -76,6 +76,24 @@ export function authStoreContract(name: string, makeStore: () => Promise<AuthSto
         expect(again).toEqual({ ...first, email: "new@example.test" });
         expect(await store.getUser(first.id)).toEqual(again);
       });
+
+      it("keeps the stored name and photo when a sign-in doesn't carry them", async () => {
+        const store = await makeStore();
+        const first = await store.signInWithGoogle(
+          userFor({
+            name: "Didi",
+            pictureUrl: "https://lh3.googleusercontent.com/a/me",
+          }),
+        );
+        const again = await store.signInWithGoogle(
+          userFor({ googleSub: first.googleSub, email: first.email }),
+        );
+        expect(again).toEqual(first);
+        const renamed = await store.signInWithGoogle(
+          userFor({ googleSub: first.googleSub, email: first.email, name: "D" }),
+        );
+        expect(renamed.name).toBe("D");
+      });
     });
 
     describe("passkeys", () => {

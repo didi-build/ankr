@@ -42,4 +42,32 @@ void main() {
     expect(theme.scaffoldBackgroundColor, RhythmColors.ground);
     expect(theme.textTheme.bodyMedium?.fontFamily, RhythmType.family);
   });
+
+  testWidgets('the splash words use the app\'s text style, with no underline', (
+    tester,
+  ) async {
+    final services = AppServices(
+      client: FakeServer().client,
+      baseUrl: Uri.parse('https://ankr.test'),
+      credentials: FakeCredentials(),
+      tokens: MemoryTokenStore(),
+      takeLink: () async => null,
+      listenLinks: (_) {},
+    );
+    await tester.pumpWidget(AnkrApp(services: services));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final words in ['Ankr', 'Anchor your day']) {
+      final text = tester.widget<RichText>(
+        find.descendant(of: find.text(words), matching: find.byType(RichText)),
+      );
+      expect(text.text.style?.decoration, TextDecoration.none, reason: words);
+      expect(text.text.style?.fontFamily, RhythmType.family, reason: words);
+    }
+    // Let the splash finish so no timers are left.
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 20),
+    );
+  });
 }

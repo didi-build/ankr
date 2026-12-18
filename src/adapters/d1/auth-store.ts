@@ -54,7 +54,9 @@ export class D1AuthStore implements AuthStore {
       .prepare(
         `INSERT INTO users (${USER_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (google_sub) DO UPDATE SET
-           email = excluded.email, name = excluded.name, picture_url = excluded.picture_url
+           email = excluded.email,
+           name = COALESCE(excluded.name, users.name),
+           picture_url = COALESCE(excluded.picture_url, users.picture_url)
          RETURNING ${USER_COLUMNS}`,
       )
       .bind(
