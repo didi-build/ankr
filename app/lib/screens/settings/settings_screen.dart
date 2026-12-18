@@ -25,7 +25,6 @@ typedef YourDay = ({
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
-    required this.person,
     required this.rhythm,
     required this.day,
     this.notificationSound = 'Soft chime',
@@ -39,8 +38,6 @@ class SettingsScreen extends StatelessWidget {
     this.onGrant,
   });
 
-  /// The person button: their Google name (or email) and photo.
-  final ({String name, String? pictureUrl}) person;
   final RhythmView rhythm;
   final YourDay day;
   final String notificationSound;
@@ -124,11 +121,7 @@ class SettingsScreen extends StatelessWidget {
               Positioned(
                 top: insets.top + 44,
                 right: 20,
-                child: PersonButton(
-                  name: person.name,
-                  pictureUrl: person.pictureUrl,
-                  onTap: onOpenAccount,
-                ),
+                child: PersonButton(onTap: onOpenAccount),
               ),
             ],
           ),

@@ -220,14 +220,13 @@ describe("Google sign-in", () => {
 
     const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
     const user = await store.getUser(session!.userId);
-    // Only Google's subject, email, name and photo address are kept, never its tokens.
+    // Only Google's subject, email and name are kept, never its tokens or photo.
     expect(user).toEqual({
       id: session!.userId,
       googleSub: "google-sub-1",
       email: "didi@example.test",
       createdAt: T0,
       name: "Didi",
-      pictureUrl: "https://lh3.googleusercontent.com/a/photo",
     });
   });
 
@@ -292,22 +291,20 @@ describe("Google sign-in", () => {
     expect(jar.has(SESSION_COOKIE)).toBe(false);
   });
 
-  it("keeps no name or photo that isn't plain text or an https address", async () => {
-    const { googleSignIn, jar, store } = setup({
-      claims: goodClaims({ name: "   ", picture: "http://example.test/me.jpg" }),
-    });
+  it("keeps no name that isn't plain text", async () => {
+    const { googleSignIn, jar, store } = setup({ claims: goodClaims({ name: "   " }) });
     await googleSignIn();
     const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
     const user = await store.getUser(session!.userId);
-    expect(user).toMatchObject({ name: null, pictureUrl: null });
+    expect(user).toMatchObject({ name: null });
   });
 
-  it("asks userinfo once for a photo the ID token left out (some Workspace accounts)", async () => {
+  it("asks userinfo once for a name the ID token left out, and keeps no photo", async () => {
     const { googleSignIn, jar, store, google } = setup({
-      claims: goodClaims({ picture: undefined }),
+      claims: goodClaims({ name: undefined }),
       profile: {
         sub: "google-sub-1",
-        name: "Someone else",
+        name: "Didi from userinfo",
         picture: "https://lh3.googleusercontent.com/a/from-userinfo",
       },
     });
@@ -315,35 +312,28 @@ describe("Google sign-in", () => {
     expect(google.userinfoAuth).toEqual(["Bearer x"]);
     const session = await store.findSession(sha256Hex(jar.get(SESSION_COOKIE)!));
     const user = await store.getUser(session!.userId);
-    // The photo comes from userinfo; the ID token's name still wins.
-    expect(user).toMatchObject({
-      name: "Didi",
-      pictureUrl: "https://lh3.googleusercontent.com/a/from-userinfo",
-    });
+    expect(user).toMatchObject({ name: "Didi from userinfo" });
+    expect(user).not.toHaveProperty("pictureUrl");
   });
 
-  it("skips userinfo when the ID token has both, and ignores another account's answer", async () => {
-    const full = setup({
-      profile: { sub: "google-sub-1", picture: "https://x.test/p" },
-    });
+  it("skips userinfo when the ID token has a name, and ignores another account's answer", async () => {
+    const full = setup({ claims: goodClaims({ picture: undefined }) });
     await full.googleSignIn();
     expect(full.google.userinfoAuth).toEqual([]);
 
     const other = setup({
-      claims: goodClaims({ picture: undefined }),
-      profile: { sub: "someone-else", picture: "https://x.test/p" },
+      claims: goodClaims({ name: undefined }),
+      profile: { sub: "someone-else", name: "Not Didi" },
     });
     await other.googleSignIn();
     const session = await other.store.findSession(
       sha256Hex(other.jar.get(SESSION_COOKIE)!),
     );
-    expect(await other.store.getUser(session!.userId)).toMatchObject({
-      pictureUrl: null,
-    });
+    expect(await other.store.getUser(session!.userId)).toMatchObject({ name: null });
   });
 
   it("still signs in when userinfo fails", async () => {
-    const { googleSignIn, jar } = setup({ claims: goodClaims({ picture: undefined }) });
+    const { googleSignIn, jar } = setup({ claims: goodClaims({ name: undefined }) });
     const answer = await googleSignIn();
     expect(answer.headers.get("location")).toBe(`${ORIGIN}/signin/`);
     expect(jar.has(SESSION_COOKIE)).toBe(true);

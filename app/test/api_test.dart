@@ -159,11 +159,7 @@ void main() {
       180,
       reason: 'missing fields take the defaults',
     );
-    final a = AccountView.fromJson({
-      'email': 'a@b.c',
-      'name': null,
-      'pictureUrl': null,
-    });
+    final a = AccountView.fromJson({'email': 'a@b.c', 'name': null});
     expect(a.email, 'a@b.c');
   });
 }

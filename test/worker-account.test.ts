@@ -121,7 +121,6 @@ describe("GET /api/account/export", () => {
       email: alice.email,
       createdAt: alice.createdAt,
       name: null,
-      pictureUrl: null,
     });
     expect(data.settings).toEqual({ tz: "America/Toronto", dayCutoffMinutes: 300 });
     expect(data.entries).toHaveLength(1);

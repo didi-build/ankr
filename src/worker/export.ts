@@ -29,9 +29,8 @@ export interface ExportDeps {
 const README = `Your Ankr export
 
 data.json   Everything Ankr keeps about you, as JSON: your account (email, when it was made, and
-            the name and photo address Google gave),
-            your settings, every entry with its time, time zone, day and note, the details of its
-            photos, the days you closed, and when your passkeys were added and last used.
+            the name Google gave), your settings, every entry with its time, time zone, day and
+            note, the details of its photos, the days you closed, and when your passkeys were added and last used.
             Times are milliseconds since 1 January 1970 (UTC).
 photos/     Every photo you uploaded, by day. Each file's name is its entry's id and its place in
             that entry, so it matches the "file" field in data.json.
@@ -72,7 +71,6 @@ export async function exportData(deps: ExportDeps, userId: string, now: number) 
       email: user.email,
       createdAt: user.createdAt,
       name: user.name,
-      pictureUrl: user.pictureUrl,
     },
     settings: settings
       ? { tz: settings.tz, dayCutoffMinutes: settings.dayCutoffMinutes }

@@ -88,7 +88,7 @@ const KEPT = [
   {
     what: "Your account",
     detail:
-      "Your email, Google account ID, name and profile photo link, plus a passkey’s public key so your fingerprint or face unlocks it next time.",
+      "Your email, Google account ID and name, plus a passkey’s public key so your fingerprint or face unlocks it next time.",
     why: "so only you get in.",
   },
   {
@@ -101,7 +101,7 @@ const KEPT = [
 const FACTS = [
   {
     h: "Where it lives",
-    p: "On Cloudflare (servers, database, photo storage), which may process data outside Canada. Google only confirms who you are at sign-in, and your profile photo loads from Google; Ankr keeps no Google tokens. Whoever runs this Ankr can reach the stored data through Cloudflare; nobody else can.",
+    p: "On Cloudflare (servers, database, photo storage), which may process data outside Canada. Google only confirms who you are at sign-in; Ankr keeps no Google tokens. Whoever runs this Ankr can reach the stored data through Cloudflare; nobody else can.",
   },
   {
     h: "Take it with you",

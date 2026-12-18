@@ -2,13 +2,7 @@
 // fake. The real one talks to CredentialsChannel.kt over a method channel (ADR 0029, decision 4):
 // Google's ID token for Ankr's web client, and passkeys for ankr.didi.build in WebAuthn JSON.
 
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
-
-/// What Google's account sheet gives: the ID token, and the account's photo address as the phone
-/// knows it. The photo is a fallback for tokens without a `picture` claim (some Workspace accounts).
-typedef GoogleCredential = ({String idToken, String? pictureUrl});
 
 /// Why the account sheet gave no credential.
 enum CredentialProblem {
@@ -36,7 +30,7 @@ class CredentialException implements Exception {
 
 abstract interface class Credentials {
   /// A Google ID token for [clientId], carrying [nonce]. Shows Google's account sheet.
-  Future<GoogleCredential> googleIdToken({
+  Future<String> googleIdToken({
     required String clientId,
     required String nonce,
   });
@@ -74,20 +68,10 @@ class PlatformCredentials implements Credentials {
   }
 
   @override
-  Future<GoogleCredential> googleIdToken({
+  Future<String> googleIdToken({
     required String clientId,
     required String nonce,
-  }) async {
-    final answer = await _call('googleIdToken', {
-      'clientId': clientId,
-      'nonce': nonce,
-    });
-    final j = jsonDecode(answer) as Map<String, Object?>;
-    return (
-      idToken: j['idToken'] as String,
-      pictureUrl: j['pictureUrl'] as String?,
-    );
-  }
+  }) => _call('googleIdToken', {'clientId': clientId, 'nonce': nonce});
 
   @override
   Future<String> getPasskey(String requestJson, {bool silent = false}) =>

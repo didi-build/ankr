@@ -30,10 +30,6 @@ d1_tables:
         whose: user
         data: Google account display name, as of the last Google sign-in (migrations/0002_alerts_and_profile.sql)
         purpose: greet the user on the Account sheet
-      picture_url:
-        whose: user
-        data: address of the Google account's profile photo on Google's servers, as of the last Google sign-in; the phone loads the photo from Google
-        purpose: show the user's photo on the Settings person button and the Account sheet
   entries:
     defaults:
       storage: D1

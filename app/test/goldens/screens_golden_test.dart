@@ -47,7 +47,6 @@ void main() {
       ..routes['/api/account'] = {
         'email': 'sam@example.test',
         'name': 'Sam Rivers',
-        'pictureUrl': null,
       }
       ..routes['/api/days/$monday'] = mondayAnswer()
       ..routes['/api/days'] = {

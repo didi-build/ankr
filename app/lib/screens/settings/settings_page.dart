@@ -242,7 +242,6 @@ class _SettingsPageState extends State<SettingsPage> {
           final name = who?.name ?? who?.email ?? '';
           final screen = SettingsScreen(
             onRefresh: services.refresh,
-            person: (name: name, pictureUrl: who?.pictureUrl),
             onOpenAccount: _openSheet,
             rhythm: RhythmView(alerts ?? defaultAlerts, perms: _perms),
             day: (
@@ -278,7 +277,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 AccountSheet(
                   key: _sheet,
                   name: name,
-                  pictureUrl: who?.pictureUrl,
                   onClosing: _sheetClosing,
                   onClose: () => setState(() => _sheetOpen = false),
                   exporting: _exporting,
