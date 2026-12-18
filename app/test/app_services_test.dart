@@ -65,4 +65,33 @@ void main() {
     expect(answers.answers, isEmpty);
     expect(services.signIn.step, SignInStep.first);
   });
+
+  test(
+    'a log saved while signed out of the server is sent after signing in again',
+    () async {
+      await services.start();
+      server.routes['/api/entries/x'] = {};
+      tokens.token = null;
+      await services.signIn.sessionEnded();
+      final id = await services.outbox.saveLog(startedAt: 5, tz: 'UTC');
+      await services.outbox.flush();
+      expect(services.outbox.waiting, 1);
+
+      server.routes['/api/entries/$id'] = {'id': id};
+      server.routes['/api/auth/app/google'] = {
+        'token': 'again',
+        'hasPasskey': true,
+      };
+      await services.signIn.google();
+      await services.outbox.flush();
+      expect(services.outbox.waiting, 0);
+      expect(
+        server.requests
+            .where((r) => r.url.path == '/api/entries/$id')
+            .last
+            .headers['authorization'],
+        'Bearer again',
+      );
+    },
+  );
 }

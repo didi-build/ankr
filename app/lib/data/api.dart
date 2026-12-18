@@ -8,6 +8,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'outbox.dart';
+
 /// The session ended or never started: sign in again.
 class SignedOutException implements Exception {
   const SignedOutException();
@@ -29,7 +31,7 @@ class ApiException implements Exception {
   String toString() => 'ApiException($status)';
 }
 
-class AnkrApi {
+class AnkrApi implements OutboxTransport {
   AnkrApi({
     required http.Client client,
     required this.baseUrl,
@@ -87,6 +89,7 @@ class AnkrApi {
   // --- Data ------------------------------------------------------------------------------------
 
   /// Creates an entry; the same id again is the same entry (ADR 0010).
+  @override
   Future<void> putEntry(
     String id, {
     required int startedAt,
@@ -99,6 +102,7 @@ class AnkrApi {
   );
 
   /// Uploads one prepared JPEG to an entry; the same photo id again is the same photo.
+  @override
   Future<void> putPhoto(
     String entryId,
     String photoId, {
@@ -111,6 +115,7 @@ class AnkrApi {
   );
 
   /// Going to bed.
+  @override
   Future<void> closeDay(String day) => _send('POST', '/api/days/$day/close');
 
   Future<void> putSettings({
