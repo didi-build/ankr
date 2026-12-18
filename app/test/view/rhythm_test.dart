@@ -1,6 +1,7 @@
 // Seam: My rhythm's view model (lib/view/rhythm.dart), pure. The switch rules themselves are
 // lib/core/alerts.dart, checked against the TypeScript by test/core_cases_test.dart.
 
+import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/core/alerts.dart';
 import 'package:ankr/view/rhythm.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,5 +75,57 @@ void main() {
     expect(minuteClock(300), '5:00 am');
     expect(minuteClock(21 * 60, short: true), '9 pm');
     expect(minuteClock(21 * 60 + 30, short: true), '9:30 pm');
+  });
+
+  group('the Android permission step', () {
+    const all = {'notifications', 'overlay', 'fullscreen', 'exact'};
+    final alarmsOff = toggled(defaultAlerts, RhythmSwitch.alarms);
+
+    test('alarms need both the banner and the full-screen permission', () {
+      expect(channelAllowed({'overlay'}, AlertChannel.alarms), isFalse);
+      expect(
+        channelAllowed({'overlay', 'fullscreen'}, AlertChannel.alarms),
+        isTrue,
+      );
+      expect(channelAllowed({'overlay'}, AlertChannel.notifications), isFalse);
+    });
+
+    test('turning a channel on without its permission asks Android first', () {
+      expect(
+        permissionToAsk(alarmsOff, RhythmSwitch.alarms, {'notifications'}),
+        AlertChannel.alarms,
+      );
+      expect(permissionToAsk(alarmsOff, RhythmSwitch.alarms, all), isNull);
+      expect(
+        permissionToAsk(alarmsOff, RhythmSwitch.alarms, null),
+        isNull,
+        reason: 'off a phone there is nothing to ask',
+      );
+      expect(
+        permissionToAsk(defaultAlerts, RhythmSwitch.alarms, {}),
+        isNull,
+        reason: 'turning a channel off never asks',
+      );
+    });
+
+    test('Nudges on brings both channels back, notifications asked first', () {
+      final off = toggled(defaultAlerts, RhythmSwitch.nudges);
+      expect(
+        permissionToAsk(off, RhythmSwitch.nudges, {}),
+        AlertChannel.notifications,
+      );
+      expect(
+        permissionToAsk(off, RhythmSwitch.nudges, {'notifications'}),
+        AlertChannel.alarms,
+      );
+    });
+
+    test('a channel on without its permission shows Grant permission', () {
+      final view = RhythmView(defaultAlerts, perms: {'notifications'});
+      expect(view.notificationsNeedPermission, isFalse);
+      expect(view.alarmsNeedPermission, isTrue);
+      expect(RhythmView(alarmsOff, perms: {}).alarmsNeedPermission, isFalse);
+      expect(RhythmView(defaultAlerts).alarmsNeedPermission, isFalse);
+    });
   });
 }

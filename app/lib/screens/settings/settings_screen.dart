@@ -3,6 +3,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../../alarms/phone_alarms.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/pull_refresh.dart';
 import '../../theme/rhythm_icon.dart';
@@ -35,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
     this.onToggle,
     this.onStep,
     this.onRefresh,
+    this.onGrant,
   });
 
   /// The person button: their Google name (or email) and photo.
@@ -55,6 +57,9 @@ class SettingsScreen extends StatelessWidget {
 
   /// Pull to refresh.
   final Future<void> Function()? onRefresh;
+
+  /// Grant permission, under a channel Android took the permission of.
+  final ValueChanged<AlertChannel>? onGrant;
 
   @override
   Widget build(BuildContext context) {
@@ -203,6 +208,13 @@ class SettingsScreen extends StatelessWidget {
                           on: r.notifications,
                           onToggle: toggle(RhythmSwitch.notifications),
                         ),
+                        if (r.notificationsNeedPermission)
+                          SettingsGrantLine(
+                            text: 'Android isn’t letting Ankr show notifications.',
+                            onAction: onGrant == null
+                                ? null
+                                : () => onGrant!(AlertChannel.notifications),
+                          ),
                         if (r.notifications) ...[
                           SettingsSwitchRow(
                             label: 'In the notification bar',
@@ -246,6 +258,13 @@ class SettingsScreen extends StatelessWidget {
                           on: r.alarms,
                           onToggle: toggle(RhythmSwitch.alarms),
                         ),
+                        if (r.alarmsNeedPermission)
+                          SettingsGrantLine(
+                            text: 'Android isn’t letting Ankr ring alarms.',
+                            onAction: onGrant == null
+                                ? null
+                                : () => onGrant!(AlertChannel.alarms),
+                          ),
                         if (r.alarms) ...[
                           SettingsTextRow(label: 'Sound', value: alarmSound),
                           SettingsSwitchRow(

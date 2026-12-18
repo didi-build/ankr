@@ -9,13 +9,16 @@
 // the server has deleted, forgets everything this phone kept (unsent logs too). Either way the app
 // goes back to sign-in. Android's back closes the sheet first.
 //
-// Still to come: the Developer section and Android's permission step for Notifications and Alarms
-// (phase 5).
+// On the phone, turning Notifications or Alarms on without Android's permission asks Android first
+// (PermissionActivity); when the app comes back, the switch turns on if Android said yes. A channel
+// that is on but lost its permission shows Grant permission. The Account sheet's Developer section
+// has the app version, Test nudge and the Developer log.
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../alarms/phone_alarms.dart';
 import '../../app_scope.dart';
 import '../../core/alerts.dart';
 import '../../core/day_rules.dart';
@@ -34,6 +37,8 @@ import 'settings_screen.dart';
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
 const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
 const notExported = 'Couldn’t export just now. Please try again.';
+const testNudgeSet =
+    'Test nudge in 10 seconds. Lock the phone to see it full screen.';
 const cannotReach =
     'Can’t reach Ankr. Your settings show once you’re back online.';
 
@@ -45,6 +50,69 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  /// What Android allows (null off a phone, or until known).
+  PhonePerms? _perms;
+
+  /// "v1.0.0 (24)" inside the Android app.
+  String? _version;
+
+  /// A tap waiting on Android's answer.
+  RhythmSwitch? _pendingTap;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _backFromAndroid);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final phone = AppScope.of(context).phoneAlarms;
+      final version = await phone.version();
+      if (mounted) setState(() => _version = version);
+      await _readPerms();
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<PhonePerms?> _readPerms() async {
+    final perms = await AppScope.of(context).phoneAlarms.perms();
+    if (mounted) setState(() => _perms = perms);
+    return perms;
+  }
+
+  /// Back in the app (from Android's permission step, or anywhere): read what Android allows, and
+  /// make the waiting tap if it now can.
+  Future<void> _backFromAndroid() async {
+    final tap = _pendingTap;
+    _pendingTap = null;
+    final perms = await _readPerms();
+    final alerts = _draft ?? _saved;
+    if (tap == null || perms == null || alerts == null || !mounted) return;
+    if (permissionToAsk(alerts, tap, perms) == null) {
+      _save(toggled(alerts, tap));
+    }
+  }
+
+  void _toggle(AlertSettings alerts, RhythmSwitch which) {
+    final channel = permissionToAsk(alerts, which, _perms);
+    if (channel == null) {
+      _save(toggled(alerts, which));
+      return;
+    }
+    _pendingTap = which;
+    AppScope.of(context).phoneAlarms.ask(channel).ignore();
+  }
+
+  void _testNudge() {
+    AppScope.of(context).phoneAlarms.testNudge().ignore();
+    setState(() => _toast = testNudgeSet);
+  }
+
   /// What the screen shows while changes are on their way; null shows the loaded settings.
   AlertSettings? _draft;
 
@@ -176,7 +244,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onRefresh: services.refresh,
             person: (name: name, pictureUrl: who?.pictureUrl),
             onOpenAccount: _openSheet,
-            rhythm: RhythmView(alerts ?? defaultAlerts),
+            rhythm: RhythmView(alerts ?? defaultAlerts, perms: _perms),
             day: (
               gym: '8:30 to 9:30',
               firstMeal: 'around 9:30',
@@ -188,9 +256,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 _notice ??
                 (settings is Failed<SettingsView> ? cannotReach : null),
             onBack: () => shell.go(AppPage.today),
-            onToggle: alerts == null
-                ? null
-                : (which) => _save(toggled(alerts, which)),
+            onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
+            onGrant: (channel) => services.phoneAlarms.ask(channel).ignore(),
             onStep: alerts == null
                 ? null
                 : (nudgeAfter, delta) => _save(
@@ -224,6 +291,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   deleting: _deleting,
                   deleteNotice: _deleteNotice,
                   onDelete: _delete,
+                  appVersion: _version,
+                  onTestNudge: _testNudge,
+                  onDevLog: () => services.phoneAlarms.openDevLog().ignore(),
                 ),
               if (_toast case final toast?)
                 Positioned(

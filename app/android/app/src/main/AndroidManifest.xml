@@ -55,6 +55,27 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <!-- My rhythm's permission step: Android's pop-up or settings pages in turn, then back. -->
+        <activity android:name=".PermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The icon's long-press shortcuts (AnkrApplication): hands Log food to the running app
+             without restarting it, or sets a test nudge. A task of its own, never in Recents. -->
+        <activity android:name=".ShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="build.didi.ankr.shortcut"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Account > Developer log: what the app knows about its nudges, in plain views. -->
+        <activity android:name=".DevLogActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
         <!-- Nudge alarms ringing and In 30 min taps; only Ankr sends these. -->
         <receiver android:name=".NudgeReceiver" android:exported="false" />
 
