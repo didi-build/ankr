@@ -21,6 +21,7 @@ import 'package:ankr/screens/add/add_page.dart';
 import 'package:ankr/screens/add/viewfinder.dart';
 import 'package:ankr/ui/orbit_button.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icons, TextField;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -187,7 +188,7 @@ void main() {
 
     // The review: named among the day's logs, the camera off.
     expect(find.text('Afternoon snack'), findsOneWidget);
-    expect(find.text('at 2:22 pm', findRichText: true), findsOneWidget);
+    expect(pressLabelled('When you ate: 2:22 pm'), findsOneWidget);
     expect(pressLabelled('Retake photo 1'), findsOneWidget);
     expect(camera.state, isA<CameraOff>());
 
@@ -196,6 +197,14 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
+    // A moment that says when to eat next, then Today by itself.
+    expect(find.text('Afternoon snack saved'), findsOneWidget);
+    expect(
+      find.text('Next: something around 5:22 to 6:22 pm.'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 2500));
+    await tester.pumpAndSettle();
     expect(find.byType(AddPage), findsNothing);
     expect(find.text('Afternoon snack'), findsWidgets);
     expect(find.text('Apple'), findsOneWidget);
@@ -286,6 +295,9 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(services.outbox.items, hasLength(1));
+    // A tap skips the saved moment.
+    await tester.tap(find.text('Afternoon snack saved'));
+    await tester.pumpAndSettle();
     expect(find.byType(AddPage), findsNothing);
     expect(find.text('2:22'), findsWidgets);
     await deliver(tester);
@@ -336,5 +348,84 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(camera.state, isA<CameraLive>());
+  });
+
+  testWidgets('within an hour of lunch, the photo joins it; the chip makes it '
+      'separate', (tester) async {
+    clock.at = at('2026-12-14T12:40');
+    await openAdd(tester);
+    await tester.tap(shutter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lunch'), findsOneWidget);
+    expect(find.text('With 12:10 lunch'), findsOneWidget);
+    expect(find.text('NEW'), findsOneWidget);
+    expect(find.text('4/4'), findsOneWidget, reason: 'lunch had 3 photos');
+    expect(find.text('Note on this lunch'), findsOneWidget);
+
+    await tester.tap(pressLabelled('Make it separate from 12:10 lunch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Afternoon snack'), findsOneWidget);
+    expect(find.text('Add to 12:10 lunch'), findsOneWidget);
+    expect(find.text('NEW'), findsNothing);
+
+    await tester.tap(pressLabelled('Add to 12:10 lunch'));
+    await tester.pumpAndSettle();
+    server.offline = true;
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Added to lunch'), findsOneWidget);
+    expect(
+      find.text(
+        'Your next window still counts from 12:10: around 3:10 to 4:10.',
+      ),
+      findsOneWidget,
+    );
+    final items = services.outbox.items;
+    expect(items.whereType<EntryItem>(), isEmpty);
+    expect(items.whereType<PhotoItem>().single.entryId, 'e1');
+    await deliver(tester);
+  });
+
+  testWidgets('the time can be set earlier today with the phone’s picker', (
+    tester,
+  ) async {
+    await openAdd(tester);
+    await tester.tap(pressLabelled('No photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Afternoon snack'), findsOneWidget);
+
+    await tester.tap(pressLabelled('When you ate: 2:22 pm'));
+    await tester.pumpAndSettle();
+    // Type it rather than turn the dial.
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    // The picker's hour and minute fields come after the review's note.
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), '11');
+    await tester.enterText(fields.at(2), '05');
+    await tester.tap(find.text('AM'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(pressLabelled('When you ate: 11:05 am'), findsOneWidget);
+    expect(
+      find.text('Morning snack'),
+      findsOneWidget,
+      reason: 'renamed by its new time',
+    );
+
+    // A later clock time would be last night, a day that has ended.
+    await tester.tap(pressLabelled('When you ate: 11:05 am'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), '3');
+    await tester.enterText(find.byType(TextField).at(2), '00');
+    await tester.tap(find.text('PM'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(otherDay), findsOneWidget);
+    expect(pressLabelled('When you ate: 11:05 am'), findsOneWidget);
   });
 }

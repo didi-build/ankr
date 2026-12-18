@@ -218,6 +218,21 @@ class Outbox extends ChangeNotifier {
     return entryId;
   }
 
+  /// Adds photos to an entry already saved (joining the last entry, ADR 0011).
+  Future<void> addPhotos(String entryId, List<NewPhoto> photos) {
+    final now = _clock.now();
+    return _add([
+      for (final photo in photos)
+        PhotoItem(
+          entryId: entryId,
+          photoId: _uuid.v4(),
+          takenAt: photo.takenAt,
+          jpeg: photo.jpeg,
+          createdAt: now,
+        ),
+    ]);
+  }
+
   /// Going to bed for [day].
   Future<void> closeDay(String day) =>
       _add([CloseDayItem(day: day, createdAt: _clock.now())]);
