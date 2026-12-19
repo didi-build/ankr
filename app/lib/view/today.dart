@@ -147,10 +147,10 @@ class TodayView {
 }
 
 /// "Next: snack" says "snack" for any snack name, and the meal's own name otherwise.
-String _shortName(EntryName name) =>
+String shortName(EntryName name) =>
     name.label.endsWith('snack') ? 'snack' : name.label.toLowerCase();
 
-String _capitalised(String word) =>
+String capitalised(String word) =>
     word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
 
 /// The day's close: the stored one, a Going to bed still waiting to send ([pendingCloseAt]), or
@@ -265,6 +265,17 @@ class _At implements TimedEntry {
   final String tz;
 }
 
+/// What the next window is called: the name a log at its opening would get. [day] is not empty.
+EntryName nextWindowName(
+  List<DayEntryView> day,
+  EatingWindow window,
+  String zone,
+  int cutoffMinutes,
+) {
+  final tz = day.last.tz.isEmpty ? zone : day.last.tz;
+  return nameEntries([...day, _At(window.opensAt, tz)], cutoffMinutes).last;
+}
+
 /// Today as the screen draws it. Entries in [onPhone] (waiting in the outbox) are marked on
 /// their cards.
 TodayView buildToday(
@@ -373,10 +384,7 @@ TodayView _buildToday(
   }
 
   final window = nextWindowForDay(day, null, timing)!;
-  final nextName = nameEntries([
-    ...day,
-    _At(window.opensAt, last.tz.isEmpty ? zone : last.tz),
-  ], cutoffMinutes).last;
+  final nextName = nextWindowName(day, window, zone, cutoffMinutes);
   final opens = clockTime(window.opensAt, zone);
   final closes = clockTime(window.closesAt, zone);
 
@@ -388,7 +396,7 @@ TodayView _buildToday(
     return TodayView(
       dateLabel: dateLabel,
       pages: pages,
-      headline: 'Next: ${_shortName(nextName)}',
+      headline: 'Next: ${shortName(nextName)}',
       countdown: (
         value: duration(msUntilOpen),
         around: clockTime(nudgeAt, zone),
@@ -408,7 +416,7 @@ TodayView _buildToday(
   return TodayView(
     dateLabel: dateLabel,
     pages: pages,
-    headline: '${_capitalised(_shortName(nextName))} time',
+    headline: '${capitalised(shortName(nextName))} time',
     sub: phase is InWindow
         ? 'Window’s open until about $closes. No rush.'
         : 'Whenever you’re ready. No rush.',

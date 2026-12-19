@@ -29,7 +29,9 @@ import 'data/data_cache.dart';
 import 'data/database.dart';
 import 'data/outbox.dart';
 import 'data/photo_store.dart';
+import 'data/today_planner.dart';
 import 'device.dart';
+import 'home_widget/widget_planner.dart';
 
 class AppServices {
   AppServices({
@@ -49,6 +51,7 @@ class AppServices {
     this.saveDownload = phoneSaveDownload,
     this.openUrl = phoneOpenUrl,
     NudgeSink nudgeSink = phoneNudgeSink,
+    PhoneSink widgetSink = phoneWidgetSink,
     this.takeLink = phoneTakeLink,
     this.listenLinks = listenForPhoneLinks,
     this.phoneAlarms = const DevicePhoneAlarms(),
@@ -86,6 +89,15 @@ class AppServices {
       signIn: signIn,
       clock: clock,
       sink: nudgeSink,
+    );
+    homeWidget = WidgetPlanner(
+      cache: cache,
+      api: api,
+      outbox: outbox,
+      zone: this.zone,
+      signIn: signIn,
+      clock: clock,
+      sink: widgetSink,
     );
   }
 
@@ -138,6 +150,9 @@ class AppServices {
   /// Keeps the phone's nudge alarms in step with the day, the logs and My rhythm.
   late final AlarmPlanner alarms;
 
+  /// Keeps the home screen widget in step with the day and the logs.
+  late final WidgetPlanner homeWidget;
+
   /// Add's live camera, made each time the viewfinder opens (a fake in tests).
   final AddCamera Function() newCamera;
 
@@ -161,6 +176,7 @@ class AppServices {
     await pullLink();
     await signIn.start();
     alarms.start();
+    homeWidget.start();
   }
 
   /// Pages a nudge asked for, waiting for the shell (lib/links/app_links.dart).
