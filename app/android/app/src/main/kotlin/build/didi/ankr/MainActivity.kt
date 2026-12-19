@@ -10,6 +10,7 @@ class MainActivity : FlutterActivity() {
     private var device: DeviceChannel? = null
     private var alarms: AlarmsChannel? = null
     private var links: LinksChannel? = null
+    private var widget: WidgetChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +33,7 @@ class MainActivity : FlutterActivity() {
         device = DeviceChannel(applicationContext, messenger)
         alarms = AlarmsChannel(applicationContext, messenger)
         links = LinksChannel(messenger)
+        widget = WidgetChannel(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -43,6 +45,8 @@ class MainActivity : FlutterActivity() {
         alarms = null
         links?.close()
         links = null
+        widget?.close()
+        widget = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

@@ -47,6 +47,7 @@ void main() {
       zone: zone,
       clock: MovingClock(at('2026-12-14T14:22')),
       nudgeSink: (list) async => sent.add(list),
+      widgetSink: (_) async {},
       // No phone here: no nudge link to take.
       takeLink: () async => null,
       listenLinks: (_) {},

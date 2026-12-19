@@ -8,16 +8,16 @@ This page is the map. Each choice an agent might otherwise guess has its own dec
 
 [ADR 0017](../decisions/0017-v1-scope-routine-not-nutrition.md) holds the full list and the reasons.
 
-| Area        | In v1                                                                                                                      | Later                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing entries with full edit history                                                                  |
-| Today       | Day timeline, gaps between meals, countdown to the next window, Going to bed                                               | Nudges (lock-screen reminders, snooze)                                                                  |
-| Days        | Photos (per-day timeline) and Trends (week dot chart)                                                                      |                                                                                                         |
-| Day rules   | Day starts at the first log, 5 AM cutoff, Going to bed, auto-close at midnight, night logs                                 | Wake-up capture                                                                                         |
-| Sign-in     | Google once, then a passkey (phone biometrics)                                                                             | Invite list for more people                                                                             |
-| Offline     | Logs saved on the phone first and sent when back online                                                                    |                                                                                                         |
-| Home screen | Installable app; the shortcut opens Log food, a normal open lands on Today                                                 | Android app with Log food widget ([ADR 0021](../decisions/0021-android-app-as-trusted-web-activity.md)) |
-| Settings    | Time zone, 5 AM cutoff, privacy page, Export, Delete account                                                               | Rhythm targets for nudges                                                                               |
+| Area        | In v1                                                                                                                      | Later                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing entries with full edit history                                                                                                                   |
+| Today       | Day timeline, gaps between meals, countdown to the next window, Going to bed                                               | Nudges (lock-screen reminders, snooze)                                                                                                                   |
+| Days        | Photos (per-day timeline) and Trends (week dot chart)                                                                      |                                                                                                                                                          |
+| Day rules   | Day starts at the first log, 5 AM cutoff, Going to bed, auto-close at midnight, night logs                                 | Wake-up capture                                                                                                                                          |
+| Sign-in     | Google once, then a passkey (phone biometrics)                                                                             | Invite list for more people                                                                                                                              |
+| Offline     | Logs saved on the phone first and sent when back online                                                                    |                                                                                                                                                          |
+| Home screen | Installable app; the shortcut opens Log food, a normal open lands on Today                                                 | Android app with a home screen widget (gap since the last log, the day's rope; tap opens Log food) ([ADR 0030](../decisions/0030-home-screen-widget.md)) |
+| Settings    | Time zone, 5 AM cutoff, privacy page, Export, Delete account                                                               | Rhythm targets for nudges                                                                                                                                |
 
 Out of scope until Didi works with a dietitian again: nutrition, macros, food tagging.
 
@@ -293,7 +293,7 @@ Eleven tickets, each one small pull request. This docs pass is ticket 1.
 
 ## Open questions
 
-- **Home-screen widget:** an Android web app gets a long-press Log food shortcut, not a true widget. A real widget needs a small native wrapper. v1 ships the shortcut unless Didi decides otherwise (Linear DIDI-1324).
+- **Home-screen widget:** the Flutter Android app has a real widget (ADR 0030) in three sizes (1×1, 2×1, 2×2), drawn on the phone from a day plan the app hands over, plus the long-press Log food shortcut on its icon.
 - **Single-option design item (before ticket 2):** confirm Foreman accepts a design item that ports an already-picked design with no second option ([ADR 0015](../decisions/0015-port-rhythm-as-picked-design.md)).
 - **Naming windows:** a first guess; tune once real days are logged.
 
