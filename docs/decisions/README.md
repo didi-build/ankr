@@ -37,3 +37,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0027](./0027-nudge-settings-and-account-sheet.md)                                         | Nudge settings live on the server; My rhythm and the Account sheet           |
 | [0028](./0028-android-alerts-banner-pinned-and-channels.md)                                | The app rings by My rhythm: large banner, anchor screen, pinned notification |
 | [0029](./0029-port-the-android-app-to-flutter.md)                                          | Port the Android app to Flutter, Android first (proposed)                    |
+| [0030](./0030-home-screen-widget.md)                                                       | One home screen widget, drawn on the phone from a day plan (proposed)        |

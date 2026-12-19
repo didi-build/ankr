@@ -137,7 +137,7 @@ jobs:
           dex=$(mktemp)
           unzip -p "$apk" 'classes*.dex' > "$dex"
           for cls in MainActivity AnkrApplication AlarmActivity NudgeReceiver RearmReceiver \
-            PermissionActivity DevLogActivity ShortcutActivity; do
+            PermissionActivity DevLogActivity ShortcutActivity AnkrWidget; do
             grep -aq "Lbuild/didi/ankr/$cls;" "$dex" || {
               echo "::error::build.didi.ankr.$cls is missing from the APK"
               exit 1

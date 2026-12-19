@@ -91,6 +91,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home screen widget (ADR 0030): drawn from the app's plan; its tick is its own. -->
+        <receiver android:name=".AnkrWidget"
+            android:exported="false"
+            android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ankr_widget_info" />
+        </receiver>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

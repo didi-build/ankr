@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget list's picture of the home screen widget (ADR 0030): the 2×2 with its rope. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="172dp"
+    android:height="176dp"
+    android:viewportWidth="172"
+    android:viewportHeight="176">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,0H148A24,24 0,0 1,172 24V152A24,24 0,0 1,148 176H24A24,24 0,0 1,0 152V24A24,24 0,0 1,24 0Z" />
+    <!-- "2h 40m" as two bars -->
+    <path android:fillColor="#0D0D0D" android:pathData="M16,20h88v24h-88z" />
+    <path android:fillColor="#6B6B65" android:pathData="M16,50h64v10h-64z" />
+    <!-- The rope, knots and the stretch since the last log -->
+    <path android:fillColor="#D6D6D1" android:pathData="M16,93h126v2h-126z" />
+    <path android:fillColor="#14B8A6" android:pathData="M98,92h44v4h-44z" />
+    <path android:fillColor="#0D0D0D" android:pathData="M21,94m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#0D0D0D" android:pathData="M62,94m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#0D0D0D" android:pathData="M98,94m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <!-- The water: wave on top, the bottom corners rounded -->
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M0,134C17,126 34,126 53,134C72,142 88,142 107,134C126,126 141,126 172,133V152A24,24 0,0 1,148 176H24A24,24 0,0 1,0 152Z" />
+    <!-- The anchor knob -->
+    <path android:fillColor="#14B8A6" android:pathData="M142,94m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:strokeColor="#042F2B"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M142,88.5m-1.5,0a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0M142,90v9.5M139.3,93h5.4M136.9,95.3C137.6,98 139.6,99.7 142,99.7C144.4,99.7 146.4,98 147.1,95.3" />
+</vector>
