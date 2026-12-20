@@ -69,6 +69,11 @@ final class CommitmentAlarms {
         am.cancel(runIntent(context));
         if (run != null && run.phase == CommitmentRun.Phase.SNOOZED) {
             setRunTimer(context, Math.max(run.nextAt, now + 1_000));
+        } else if (run != null && run.phase == CommitmentRun.Phase.RINGING && run.isTest()) {
+            // A test cut off (an update or a crash): it doesn't come back.
+            prefs(context).edit().remove(RUN).apply();
+            run = null;
+            log(context, "dropped an unanswered test alarm");
         } else if (run != null && run.phase == CommitmentRun.Phase.RINGING) {
             // Rebooted mid-ring: ring again straight away.
             setRunTimer(context, now + 1_000);
@@ -182,6 +187,15 @@ final class CommitmentAlarms {
 
     /** Start: the checklist opens in the app, which carries the run on. */
     static void start(Context context) {
+        start(context, false);
+    }
+
+    /**
+     * Starts the checklist. {@code inPlace} (Start on the banner, Didi 2026-12-20): it floats over
+     * the app in use instead of opening Ankr, when Display over other apps allows; otherwise, and
+     * from the full screen, the checklist opens in the app.
+     */
+    static void start(Context context, boolean inPlace) {
         CommitmentRun run = run(context);
         if (run == null || run.phase == CommitmentRun.Phase.STARTED
                 || run.phase == CommitmentRun.Phase.DONE) {
@@ -194,6 +208,10 @@ final class CommitmentAlarms {
         stopShowing(context);
         clearNotes(context);
         log(context, "started " + run.name());
+        if (inPlace && Settings.canDrawOverlays(context)) {
+            ReadyFloat.show(context, run.id);
+            return;
+        }
         try {
             context.startActivity(AppLinks.open(context,
                     AppLinks.page(context, "/ready", "run", run.id)));

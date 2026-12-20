@@ -29,7 +29,8 @@ import java.util.Locale;
  * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
- * comes after. "—" shrinks it to a pill at the side; a tap on the pill opens it again, a tap on
+ * comes after. "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
+ * stays where it's left); a tap on the pill opens it again, a tap on
  * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
  * moment and goes away.
  *
@@ -47,6 +48,9 @@ final class ReadyFloat {
     private static FrameLayout showing;
     private static String runId;
     private static boolean small;
+    /** Where the pill was left: from the right edge and from the top, in px; -1 = not moved yet. */
+    private static int pillX = 0;
+    private static int pillY = -1;
 
     private ReadyFloat() {}
 
@@ -68,7 +72,7 @@ final class ReadyFloat {
                 showing = view;
                 runId = id;
                 small = false;
-                app.getSystemService(WindowManager.class).addView(view, params(false));
+                app.getSystemService(WindowManager.class).addView(view, params(app, false));
                 draw(app);
                 MAIN.postDelayed(new Runnable() {
                     @Override
@@ -106,7 +110,7 @@ final class ReadyFloat {
 
     /** The card along the bottom, or the pill at the right; only it takes touches. */
     @SuppressWarnings("deprecation")
-    private static WindowManager.LayoutParams params(boolean pill) {
+    private static WindowManager.LayoutParams params(Context c, boolean pill) {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -118,7 +122,14 @@ final class ReadyFloat {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = pill ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.BOTTOM;
+        if (pill) {
+            lp.gravity = Gravity.END | Gravity.TOP;
+            if (pillY < 0) pillY = c.getResources().getDisplayMetrics().heightPixels / 2;
+            lp.x = pillX;
+            lp.y = pillY;
+        } else {
+            lp.gravity = Gravity.BOTTOM;
+        }
         lp.windowAnimations = android.R.style.Animation_Toast;
         lp.setTitle("Ankr get ready checklist");
         return lp;
@@ -150,7 +161,7 @@ final class ReadyFloat {
     private static void resize(Context c, boolean pill) {
         small = pill;
         try {
-            c.getSystemService(WindowManager.class).updateViewLayout(showing, params(pill));
+            c.getSystemService(WindowManager.class).updateViewLayout(showing, params(c, pill));
         } catch (RuntimeException e) {
             CommitmentAlarms.log(c, "floating checklist resize failed: " + e);
         }
@@ -312,7 +323,7 @@ final class ReadyFloat {
         if (small) {
             small = false;
             try {
-                c.getSystemService(WindowManager.class).updateViewLayout(frame, params(false));
+                c.getSystemService(WindowManager.class).updateViewLayout(frame, params(c, false));
             } catch (RuntimeException ignored) {
                 // Closing anyway.
             }
@@ -359,12 +370,73 @@ final class ReadyFloat {
         pill.setContentDescription(left + " minutes until " + run.name() + ", "
                 + run.doneCount() + " of " + run.tasks.size() + " done. Show the checklist");
         pill.setOnClickListener(v -> resize(c, false));
+        pill.setOnTouchListener(new PillDrag(c));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(AlarmViews.dp(c, 8), AlarmViews.dp(c, 8), AlarmViews.dp(c, 8),
                 AlarmViews.dp(c, 8));
         pill.setLayoutParams(lp);
         return pill;
+    }
+
+    /**
+     * Drags the pill's window with the finger; a touch that doesn't move past the touch slop is
+     * still a tap (performClick), so the pill opens as before. TalkBack keeps the click.
+     */
+    private static final class PillDrag implements View.OnTouchListener {
+        private final Context c;
+        private final int slop;
+        private float downX;
+        private float downY;
+        private int startX;
+        private int startY;
+        private boolean dragging;
+
+        PillDrag(Context c) {
+            this.c = c;
+            this.slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
+        }
+
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startX = pillX;
+                    startY = pillY;
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - downX;
+                    float dy = e.getRawY() - downY;
+                    if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
+                    if (dragging) move(startX - (int) dx, startY + (int) dy);
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (!dragging) v.performClick();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void move(int x, int y) {
+            android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+            View frame = showing;
+            if (frame == null) return;
+            pillX = Math.max(0, Math.min(x, m.widthPixels - frame.getWidth()));
+            pillY = Math.max(0, Math.min(y, m.heightPixels - frame.getHeight()));
+            try {
+                c.getSystemService(WindowManager.class)
+                        .updateViewLayout(frame, params(c, true));
+            } catch (RuntimeException e) {
+                CommitmentAlarms.log(c, "pill move failed: " + e);
+            }
+        }
     }
 
     private static void openApp(Context c, CommitmentRun run) {

@@ -115,6 +115,15 @@ final class CommitmentBanner {
         GradientDrawable bg = AlarmViews.rounded(c, Color.WHITE, 22, 0);
         card.setBackground(bg);
         card.setElevation(AlarmViews.dp(c, 12));
+        // A tap on the card (not its buttons) opens the full-screen alarm; it keeps ringing there.
+        card.setOnClickListener(v -> {
+            try {
+                c.startActivity(CommitmentAlarms.screen(c));
+                removeNow(c);
+            } catch (RuntimeException e) {
+                CommitmentAlarms.log(c, "screen not opened: " + e);
+            }
+        });
 
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -167,7 +176,7 @@ final class CommitmentBanner {
             buttons.addView(later, lp);
         }
         Button start = AlarmViews.button(c, "Start", 17, AlarmViews.ON, AlarmViews.SEA, 14, 0);
-        start.setOnClickListener(v -> CommitmentAlarms.start(c));
+        start.setOnClickListener(v -> CommitmentAlarms.start(c, true));
         buttons.addView(start, new LinearLayout.LayoutParams(0, AlarmViews.dp(c, 48), 2));
         LinearLayout.LayoutParams buttonsLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
