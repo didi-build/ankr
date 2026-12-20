@@ -4,6 +4,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../alarms/phone_alarms.dart';
+import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/pull_refresh.dart';
 import '../../theme/rhythm_icon.dart';
@@ -12,10 +13,11 @@ import '../../ui/person_button.dart';
 import '../../ui/press.dart';
 import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart';
+import '../../view/routine_settings.dart' show RemovedTask;
+import 'routine_sections.dart';
 
 /// Your day: the ideal day template, read-only for now.
 typedef YourDay = ({
-  String gym,
   String firstMeal,
   String gentleAim,
   String bedOfferAfter,
@@ -36,6 +38,9 @@ class SettingsScreen extends StatelessWidget {
     this.onStep,
     this.onRefresh,
     this.onGrant,
+    this.routines,
+    this.removedTask,
+    this.routineActions,
   });
 
   final RhythmView rhythm;
@@ -57,6 +62,13 @@ class SettingsScreen extends StatelessWidget {
 
   /// Grant permission on one missing permission's line: opens that permission's page only.
   final ValueChanged<PhonePermission>? onGrant;
+
+  /// The wake alarm and commitments (ADR 0031); their sections wait until they are known.
+  final Routines? routines;
+
+  /// A task just removed, offered back with Undo in its commitment.
+  final RemovedTask? removedTask;
+  final RoutineActions? routineActions;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +166,30 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (routines case final routines?) ...[
+                      WakeUpSection(
+                        wake: routines.wake,
+                        actions: routineActions,
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(8, 10, 8, 0),
+                        child: Text('COMMITMENTS', style: RhythmType.kick),
+                      ),
+                      for (final c in routines.commitments)
+                        CommitmentSection(
+                          key: ValueKey('commitment:${c.id}'),
+                          commitment: c,
+                          removed: removedTask?.commitmentId == c.id
+                              ? removedTask
+                              : null,
+                          actions: routineActions,
+                        ),
+                      if (routines.commitments.length < maxCommitments)
+                        AddCommitmentButton(
+                          onTap: routineActions?.addCommitment,
+                        ),
+                      const SizedBox(height: 10),
+                    ],
                     SettingsSection(
                       footnote: r.nudgesNote,
                       rows: [
@@ -280,7 +316,6 @@ class SettingsScreen extends StatelessWidget {
                       footnote:
                           'Your day starts with your first log and ends at bed. A log before ${day.newDayAt.replaceFirst(':00 ', ' ')} stays with the day before.',
                       rows: [
-                        SettingsValueRow(label: 'Gym', value: day.gym),
                         SettingsValueRow(
                           label: 'First meal',
                           value: day.firstMeal,

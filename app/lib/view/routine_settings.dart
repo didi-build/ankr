@@ -1,0 +1,197 @@
+// My rhythm's Wake up and Commitments sections (ADR 0031; board "Settings", locked 2026-12-20):
+// the edits a tap makes to the routines, and the words the rows show. Pure, so every rule is
+// unit-tested without widgets. The rules themselves (ring time, limits) are lib/core/routines.dart.
+
+import '../core/routines.dart';
+import 'format.dart' show minuteAsClock;
+import 'rhythm.dart' show minuteClock;
+
+/// Monday first, as the day chips show them.
+const dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekdays = 0x1f;
+const weekend = 0x60;
+
+/// "Every day", "Weekdays", "Weekends", "No days" or "Mon, Wed, Fri".
+String daysLabel(int days) => switch (days & everyDay) {
+  everyDay => 'Every day',
+  weekdays => 'Weekdays',
+  weekend => 'Weekends',
+  0 => 'No days',
+  final d => [
+    for (var i = 0; i < 7; i++)
+      if (d & (1 << i) != 0) _dayNames[i],
+  ].join(', '),
+};
+
+/// "8:30 to 9:30 am", or "11:30 am to 12:30 pm" across noon.
+String spanLabel(Commitment c) {
+  final start = minuteAsClock(c.startMinutes);
+  final end = minuteAsClock(c.endMinutes);
+  return start.period == end.period
+      ? '${start.time} to ${end.time} ${end.period}'
+      : '${start.time} ${start.period} to ${end.time} ${end.period}';
+}
+
+/// The ring-time box: "8:00" and "25 min of tasks + 5 min buffer".
+({String at, String why}) ringLabel(Commitment c) => (
+  at: minuteClock(ringMinutes(c).clamp(0, 24 * 60 - 1)),
+  why:
+      '${taskMinutes(c.tasks.map((t) => t.minutes))} min of tasks + '
+      '${c.bufferMinutes} min buffer',
+);
+
+/// One change from a tap, or null when it isn't allowed (it would break a limit, or ring
+/// before midnight). Every edit goes through [validRoutines], so Settings can never save
+/// something the server would refuse.
+Routines? _checked(Routines next) => validRoutines(next) ? next : null;
+
+Routines _withCommitment(
+  Routines r,
+  String id,
+  Commitment Function(Commitment) edit,
+) => r.copyWith(
+  commitments: [for (final c in r.commitments) c.id == id ? edit(c) : c],
+);
+
+Routines? setWakeOn(Routines r, bool on) =>
+    _checked(r.copyWith(wake: r.wake.copyWith(on: on)));
+
+Routines? setWakeTime(Routines r, int minutes) =>
+    _checked(r.copyWith(wake: r.wake.copyWith(minutes: minutes)));
+
+Routines? toggleWakeDay(Routines r, int day) =>
+    _checked(r.copyWith(wake: r.wake.copyWith(days: r.wake.days ^ (1 << day))));
+
+Routines? toggleDay(Routines r, String id, int day) => _checked(
+  _withCommitment(r, id, (c) => c.copyWith(days: c.days ^ (1 << day))),
+);
+
+/// The start moves with its length kept, like moving a meeting.
+Routines? setStart(Routines r, String id, int minutes) => _checked(
+  _withCommitment(
+    r,
+    id,
+    (c) => c.copyWith(
+      startMinutes: minutes,
+      endMinutes: minutes + (c.endMinutes - c.startMinutes),
+    ),
+  ),
+);
+
+Routines? setEnd(Routines r, String id, int minutes) =>
+    _checked(_withCommitment(r, id, (c) => c.copyWith(endMinutes: minutes)));
+
+Routines? stepBuffer(Routines r, String id, int delta) => _checked(
+  _withCommitment(
+    r,
+    id,
+    (c) => c.copyWith(bufferMinutes: c.bufferMinutes + delta),
+  ),
+);
+
+Routines? stepTask(Routines r, String id, String taskId, int delta) => _checked(
+  _withCommitment(
+    r,
+    id,
+    (c) => c.copyWith(
+      tasks: [
+        for (final t in c.tasks)
+          t.id == taskId
+              ? RoutineTask(id: t.id, name: t.name, minutes: t.minutes + delta)
+              : t,
+      ],
+    ),
+  ),
+);
+
+Routines? renameTask(Routines r, String id, String taskId, String name) =>
+    _checked(
+      _withCommitment(
+        r,
+        id,
+        (c) => c.copyWith(
+          tasks: [
+            for (final t in c.tasks)
+              t.id == taskId
+                  ? RoutineTask(id: t.id, name: name.trim(), minutes: t.minutes)
+                  : t,
+          ],
+        ),
+      ),
+    );
+
+/// A removed task and where it was, for Undo.
+typedef RemovedTask = ({String commitmentId, int index, RoutineTask task});
+
+/// Removes a task; null when there is no such task.
+({Routines routines, RemovedTask removed})? removeTask(
+  Routines r,
+  String id,
+  String taskId,
+) {
+  final c = r.commitments.where((c) => c.id == id).firstOrNull;
+  final index = c?.tasks.indexWhere((t) => t.id == taskId) ?? -1;
+  if (c == null || index < 0) return null;
+  return (
+    routines: _withCommitment(
+      r,
+      id,
+      (c) => c.copyWith(tasks: [...c.tasks]..removeAt(index)),
+    ),
+    removed: (commitmentId: id, index: index, task: c.tasks[index]),
+  );
+}
+
+/// Undo: puts the task back where it was (or at the end, if the list got shorter).
+Routines? restoreTask(Routines r, RemovedTask removed) => _checked(
+  _withCommitment(r, removed.commitmentId, (c) {
+    final tasks = [...c.tasks];
+    tasks.insert(removed.index.clamp(0, tasks.length), removed.task);
+    return c.copyWith(tasks: tasks);
+  }),
+);
+
+/// "+ Add a task": a 5-minute "New task" at the end, named by the caller's [newId].
+Routines? addTask(Routines r, String id, String newId) => _checked(
+  _withCommitment(
+    r,
+    id,
+    (c) => c.copyWith(
+      tasks: [
+        ...c.tasks,
+        RoutineTask(id: newId, name: 'New task', minutes: 5),
+      ],
+    ),
+  ),
+);
+
+/// "+ Add a commitment": a one-hour "New commitment" at 6 pm on no days, so nothing rings
+/// until its days are picked.
+Routines? addCommitment(Routines r, String newId) => _checked(
+  r.copyWith(
+    commitments: [
+      ...r.commitments,
+      Commitment(
+        id: newId,
+        name: 'New commitment',
+        startMinutes: 18 * 60,
+        endMinutes: 19 * 60,
+        days: 0,
+        bufferMinutes: 5,
+        on: true,
+        tasks: const [],
+      ),
+    ],
+  ),
+);
+
+Routines? renameCommitment(Routines r, String id, String name) =>
+    _checked(_withCommitment(r, id, (c) => c.copyWith(name: name.trim())));
+
+Routines removeCommitment(Routines r, String id) => r.copyWith(
+  commitments: [
+    for (final c in r.commitments)
+      if (c.id != id) c,
+  ],
+);

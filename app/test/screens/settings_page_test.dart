@@ -10,6 +10,7 @@ import 'package:ankr/view/rhythm.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/screens/settings/settings_page.dart';
@@ -420,5 +421,82 @@ void main() {
     await holdToDelete(tester);
     expect(find.text(notDeleted), findsOneWidget);
     expect(find.text('Hold for 5 seconds to delete'), findsWidgets);
+  });
+
+  group('Wake up and Commitments (ADR 0031)', () {
+    setUp(() => server.routes['/api/routines'] = defaultRoutines.toJson());
+
+    /// Brings [text] to the middle of the page (the header covers the top).
+    Future<void> show(WidgetTester tester, String text) async {
+      await tester.scrollUntilVisible(
+        find.text(text),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last,
+      );
+      await tester.runAsync(
+        () => Scrollable.ensureVisible(
+          tester.element(find.text(text)),
+          alignment: 0.5,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Routines? saved() => services.outbox.latestRoutines;
+
+    testWidgets('a day chip saves on the phone at once', (tester) async {
+      await openSettings(tester);
+      await show(tester, 'GET READY');
+      await tester.tap(pressLabelled('Gym on Wednesday'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.days, 1 << 2);
+    });
+
+    testWidgets('a task\'s minutes move the ring time live', (tester) async {
+      await openSettings(tester);
+      await show(tester, 'Alarm rings at');
+      expect(find.text('8:00 am'), findsOneWidget);
+      await show(tester, '~10 min');
+      await tester.tap(pressLabelled('More: Head out to the gym'));
+      await tester.pumpAndSettle();
+      await show(tester, 'Alarm rings at');
+      expect(find.text('7:59 am'), findsOneWidget);
+      expect(find.text('26 min of tasks + 5 min buffer'), findsOneWidget);
+    });
+
+    testWidgets('× removes a task and Undo puts it back', (tester) async {
+      await openSettings(tester);
+      await show(tester, 'Fill my water bottle');
+      await tester.tap(pressLabelled('Remove Fill my water bottle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Removed “Fill my water bottle”.'), findsOneWidget);
+      expect(
+        saved()?.commitments.single.tasks.map((t) => t.id),
+        isNot(contains('water')),
+      );
+      await tester.tap(pressLabelled('Undo'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.tasks[2].id, 'water');
+      expect(find.textContaining('Removed'), findsNothing);
+    });
+
+    testWidgets('the wake alarm turns on and shows its time and days', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      expect(find.text('7:45 am'), findsNothing, reason: 'off by default');
+      await tester.tap(toggle('Wake alarm'));
+      await tester.pumpAndSettle();
+      expect(saved()?.wake.on, isTrue);
+      expect(find.text('7:45 am'), findsOneWidget);
+      expect(
+        server.requests.where((r) => r.url.path == '/api/routines'),
+        isNotEmpty,
+      );
+    });
   });
 }

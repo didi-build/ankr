@@ -12,6 +12,7 @@ import 'package:ankr/view/rhythm.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/credentials.dart';
 import 'package:ankr/auth/token_store.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
@@ -22,6 +23,13 @@ import 'package:flutter_test/flutter_test.dart';
 import '../screens/today_page_test.dart'
     show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
 import '../support/fakes.dart';
+
+/// The page's own list: the last up-and-down scrollable (name fields scroll sideways).
+final _page = find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .last;
 
 const _all = {'notifications', 'overlay', 'fullscreen', 'exact'};
 
@@ -52,7 +60,16 @@ void main() {
       ..routes['/api/days/$monday'] = mondayAnswer()
       ..routes['/api/days'] = {
         'days': [mondayAnswer()],
-      };
+      }
+      // Wake at 7:45 on weekdays; the gym on Monday, Wednesday and Friday.
+      ..routes['/api/routines'] = defaultRoutines
+          .copyWith(
+            wake: defaultRoutines.wake.copyWith(on: true, days: 0x1f),
+            commitments: [
+              defaultRoutines.commitments.single.copyWith(days: 0x15),
+            ],
+          )
+          .toJson();
   });
 
   Future<void> open(
@@ -145,6 +162,23 @@ void main() {
     await expectScreen(tester, 'settings');
   });
 
+  testWidgets('My rhythm: the gym commitment and its ring time', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    // The last tasks, the buffer and the ring time together.
+    await tester.runAsync(
+      () => Scrollable.ensureVisible(
+        tester.element(find.text('Alarm rings at')),
+        alignment: 0.75,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-commitment');
+  });
+
   testWidgets('My rhythm with a line per missing permission', (tester) async {
     await open(tester, phone: FakePhoneAlarms(allowed: {'notifications'}));
     await tester.tap(pressLabelled('My rhythm settings'));
@@ -152,9 +186,10 @@ void main() {
     await tester.scrollUntilVisible(
       find.text(grantText(PhonePermission.fullscreen)),
       300,
+      scrollable: _page,
     );
     // Show the Alarms switch above its two lines.
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, 140));
+    await tester.drag(_page, const Offset(0, 140));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-grant');
   });
