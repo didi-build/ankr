@@ -174,6 +174,58 @@ d1_tables:
         whose: user
         data: when the nudge settings last changed
         purpose: sync troubleshooting
+  routine_settings:
+    defaults:
+      storage: D1
+      processors: [Cloudflare]
+      who_can_see: the user; the operator through the Cloudflare dashboard
+      source: migrations/0004_routines.sql, src/adapters/d1/entry-repo.ts
+      retention: until the user deletes the account
+    columns:
+      user_id:
+        whose: user
+        data: the owning user's id
+        purpose: keep each user's routines separate
+      prefs:
+        whose: user
+        data: wake alarm time and days; time commitments (name such as Gym, start and end time, days, buffer) and their get-ready tasks (name, rough minutes)
+        purpose: ring the wake alarm and each commitment's alarm on the phone, and show the get-ready checklist
+      updated_at:
+        whose: user
+        data: when the routines last changed
+        purpose: sync troubleshooting
+  routine_runs:
+    defaults:
+      storage: D1
+      processors: [Cloudflare]
+      who_can_see: the user; the operator through the Cloudflare dashboard
+      source: migrations/0004_routines.sql, src/adapters/d1/entry-repo.ts
+      retention: until the user deletes the account
+    columns:
+      id:
+        whose: user
+        data: a random id made on the phone
+        purpose: make retried uploads idempotent
+      user_id:
+        whose: user
+        data: the owning user's id
+        purpose: keep each user's runs separate
+      day:
+        whose: user
+        data: the local day the alarm rang
+        purpose: group runs by day for Today and Looking back
+      kind:
+        whose: user
+        data: wake alarm or time commitment
+        purpose: read the body
+      body:
+        whose: user
+        data: when the alarm rang, snoozes, when the user got up and answered Still up; for a commitment, each get-ready task done, skipped or done later with times, and arrival time; no health data
+        purpose: show the morning on Today and Looking back, and later learn how long tasks really take
+      updated_at:
+        whose: user
+        data: the phone's clock when the run last changed
+        purpose: keep the newest copy when uploads arrive out of order
   passkeys:
     defaults:
       storage: D1

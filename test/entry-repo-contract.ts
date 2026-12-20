@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_ALERTS } from "../src/core/alerts.ts";
+import { DEFAULT_ROUTINES, type RoutineRun } from "../src/core/routines.ts";
 import {
   EntryNotFoundError,
   UserMismatchError,
@@ -279,6 +280,123 @@ export function entryRepoContract(
         await repo.deleteAll(a);
         expect(await repo.getAlerts(a)).toBeNull();
         expect(await repo.getAlerts(b)).toEqual(DEFAULT_ALERTS);
+      });
+    });
+
+    describe("routines and runs (ADR 0031)", () => {
+      const runFor = (
+        userId: string,
+        overrides: Partial<RoutineRun> = {},
+      ): RoutineRun => ({
+        id: randomUUID(),
+        userId,
+        day: "2026-12-14",
+        body: {
+          kind: "wake",
+          rangAt: T0,
+          snoozes: 1,
+          upAt: T0 + 9 * MIN,
+          stillUpAt: null,
+          rangAgain: false,
+        },
+        updatedAt: T0,
+        ...overrides,
+      });
+
+      it("answers null before any routines, then creates and replaces them, per user", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        expect(await repo.getRoutines(a)).toBeNull();
+        await repo.putRoutines(a, DEFAULT_ROUTINES, T0);
+        const changed = {
+          ...DEFAULT_ROUTINES,
+          wake: { on: true, minutes: 420, days: 31 },
+        };
+        await repo.putRoutines(a, changed, T0 + MIN);
+        expect(await repo.getRoutines(a)).toEqual(changed);
+        expect(await repo.getRoutines(b)).toBeNull();
+      });
+
+      it("keeps the newest version of a run and ignores an older retry", async () => {
+        const { repo, newUser } = await setUp();
+        const a = await newUser();
+        const first = runFor(a);
+        expect(await repo.putRun(a, first)).toBe("saved");
+        const newer = {
+          ...first,
+          body: { ...first.body, snoozes: 2 },
+          updatedAt: T0 + MIN,
+        };
+        expect(await repo.putRun(a, newer)).toBe("saved");
+        expect(await repo.putRun(a, first)).toBe("stale");
+        expect(await repo.putRun(a, newer)).toBe("stale");
+        expect(await repo.listRuns(a, "2026-12-14", "2026-12-14")).toEqual([newer]);
+      });
+
+      it("lists runs by day within the range, and never another user's", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        const r13 = runFor(a, { day: "2026-12-13" });
+        const r14 = runFor(a, {
+          day: "2026-12-14",
+          body: {
+            kind: "commitment",
+            commitmentId: "gym",
+            rangAt: T0,
+            snoozedMinutes: 0,
+            startedAt: T0,
+            arrivedAt: T0 + 30 * MIN,
+            skipped: false,
+            tasks: [
+              {
+                taskId: "teeth",
+                name: "Brush my teeth",
+                plannedMinutes: 3,
+                status: "done",
+                startedAt: T0,
+                at: T0 + 3 * MIN,
+              },
+            ],
+          },
+        });
+        const r16 = runFor(a, { day: "2026-12-16" });
+        for (const r of [r16, r13, r14]) await repo.putRun(a, r);
+        await repo.putRun(b, runFor(b));
+        expect(await repo.listRuns(a, "2026-12-13", "2026-12-14")).toEqual([r13, r14]);
+        expect((await repo.listAllRuns(a)).map((r) => r.day)).toEqual([
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-16",
+        ]);
+      });
+
+      it("refuses another user's run id, and a run made out for someone else", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        const run = runFor(a);
+        await repo.putRun(a, run);
+        expect(await repo.putRun(b, { ...run, userId: b, updatedAt: T0 + MIN })).toBe(
+          "taken",
+        );
+        expect(await repo.listRuns(a, "2026-12-14", "2026-12-14")).toEqual([run]);
+        await expect(repo.putRun(a, runFor(b))).rejects.toBeInstanceOf(
+          UserMismatchError,
+        );
+      });
+
+      it("go with Delete account", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        await repo.putRoutines(a, DEFAULT_ROUTINES, T0);
+        await repo.putRoutines(b, DEFAULT_ROUTINES, T0);
+        await repo.putRun(a, runFor(a));
+        const bRun = runFor(b);
+        await repo.putRun(b, bRun);
+        await repo.deleteAll(a);
+        expect(await repo.getRoutines(a)).toBeNull();
+        expect(await repo.listAllRuns(a)).toEqual([]);
+        expect(await repo.getRoutines(b)).toEqual(DEFAULT_ROUTINES);
+        expect(await repo.listAllRuns(b)).toEqual([bRun]);
       });
     });
 

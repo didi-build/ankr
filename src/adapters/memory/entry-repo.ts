@@ -8,6 +8,7 @@
 import type { DayKey } from "../../core/local-time.ts";
 import { EntryNotFoundError, assertOwnedBy, type EntryRepo } from "../../core/ports.ts";
 import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
+import { routinesFrom, type RoutineRun, type Routines } from "../../core/routines.ts";
 import type { ClosedDay, Entry, Photo, Settings } from "../../core/types.ts";
 
 /** Oldest first; ties broken by id so the order is stable (the D1 adapter sorts the same way). */
@@ -24,6 +25,11 @@ export class MemoryEntryRepo implements EntryRepo {
   readonly #alerts = new Map<string, AlertSettings>();
   /** When each user's nudge settings changed, as D1's `updated_at` keeps it. */
   readonly #alertsUpdatedAt = new Map<string, number>();
+  readonly #routines = new Map<string, Routines>();
+  /** When each user's routines changed, as D1's `updated_at` keeps it. */
+  readonly #routinesUpdatedAt = new Map<string, number>();
+  /** Keyed by run id, across users, as D1's primary key is. */
+  readonly #runs = new Map<string, RoutineRun>();
 
   async putEntry(userId: string, entry: Entry): Promise<{ created: boolean }> {
     assertOwnedBy(userId, entry);
@@ -133,6 +139,43 @@ export class MemoryEntryRepo implements EntryRepo {
     this.#settings.delete(userId);
     this.#alerts.delete(userId);
     this.#alertsUpdatedAt.delete(userId);
+    this.#routines.delete(userId);
+    this.#routinesUpdatedAt.delete(userId);
+    for (const [id, run] of this.#runs) {
+      if (run.userId === userId) this.#runs.delete(id);
+    }
+  }
+
+  async getRoutines(userId: string): Promise<Routines | null> {
+    const routines = this.#routines.get(userId);
+    return routines ? routinesFrom(structuredClone(routines)) : null;
+  }
+
+  async putRoutines(userId: string, routines: Routines, now: number): Promise<void> {
+    this.#routines.set(userId, structuredClone(routines));
+    this.#routinesUpdatedAt.set(userId, now);
+  }
+
+  async putRun(userId: string, run: RoutineRun): Promise<"saved" | "stale" | "taken"> {
+    assertOwnedBy(userId, run);
+    const stored = this.#runs.get(run.id);
+    if (stored && stored.userId !== userId) return "taken";
+    if (stored && stored.updatedAt >= run.updatedAt) return "stale";
+    this.#runs.set(run.id, structuredClone(run));
+    return "saved";
+  }
+
+  async listRuns(userId: string, from: DayKey, to: DayKey): Promise<RoutineRun[]> {
+    return (await this.listAllRuns(userId)).filter((r) => r.day >= from && r.day <= to);
+  }
+
+  async listAllRuns(userId: string): Promise<RoutineRun[]> {
+    return [...this.#runs.values()]
+      .filter((r) => r.userId === userId)
+      .sort((a, b) =>
+        a.day < b.day ? -1 : a.day > b.day ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+      )
+      .map((r) => structuredClone(r));
   }
 
   async getAlerts(userId: string): Promise<AlertSettings | null> {

@@ -7,6 +7,12 @@
 
 import { alertsFrom, validTiming, type AlertSettings } from "../core/alerts.ts";
 import { isValidTimeZone, parseDayKey, type DayKey } from "../core/local-time.ts";
+import {
+  parseRoutines,
+  parseRunBody,
+  type RunBody,
+  type Routines,
+} from "../core/routines.ts";
 import { ApiError, invalid } from "./http.ts";
 
 /**
@@ -182,4 +188,30 @@ export function parseAlertsInput(body: Record<string, unknown>): AlertSettings {
   const alerts = alertsFrom(body);
   if (!validTiming(alerts)) throw invalid("timing");
   return alerts;
+}
+
+/** `PUT /api/routines`: the whole wake alarm and commitments, strictly (src/core/routines.ts). */
+export function parseRoutinesInput(body: Record<string, unknown>): Routines {
+  const routines = parseRoutines(body);
+  if (!routines) throw invalid("routines");
+  return routines;
+}
+
+/**
+ * `PUT /api/runs/{id}`: `{ day, updatedAt, body }`. The day is the phone's local day of the alarm
+ * (the phone decides it: a run belongs to the morning it rang); `updatedAt` is the phone's clock.
+ */
+export function parseRunInput(body: Record<string, unknown>): {
+  day: DayKey;
+  updatedAt: number;
+  body: RunBody;
+} {
+  const day = parseDay(typeof body.day === "string" ? body.day : null);
+  const updatedAt = body.updatedAt;
+  if (typeof updatedAt !== "number" || !Number.isInteger(updatedAt) || updatedAt < 0) {
+    throw invalid("updatedAt");
+  }
+  const run = parseRunBody(body.body);
+  if (!run) throw invalid("body");
+  return { day, updatedAt, body: run };
 }

@@ -8,6 +8,7 @@
 
 import type { AlertSettings } from "./alerts.ts";
 import type { DayKey } from "./local-time.ts";
+import type { RoutineRun, Routines } from "./routines.ts";
 import type {
   ClosedDay,
   Entry,
@@ -80,6 +81,19 @@ export interface EntryRepo {
   /** Creates or replaces them. */
   putAlerts(userId: string, alerts: AlertSettings, now: number): Promise<void>;
 
+  /** The wake alarm and time commitments (ADR 0031); null when never set (the defaults). */
+  getRoutines(userId: string): Promise<Routines | null>;
+  /** Creates or replaces them. */
+  putRoutines(userId: string, routines: Routines, now: number): Promise<void>;
+  /**
+   * Stores one alarm's run, keyed by its phone-made id. A run already stored with a later or equal
+   * `updatedAt` is kept (`stale`, so a late retry can't undo a newer change); `taken` means the
+   * id is another user's run.
+   */
+  putRun(userId: string, run: RoutineRun): Promise<"saved" | "stale" | "taken">;
+  /** Runs for the days `from` to `to` inclusive, by day then id. */
+  listRuns(userId: string, from: DayKey, to: DayKey): Promise<RoutineRun[]>;
+
   // Export and Delete account (ADR 0020).
   /** Every entry of the user's, oldest first. */
   listAllEntries(userId: string): Promise<Entry[]>;
@@ -87,8 +101,10 @@ export interface EntryRepo {
   listAllPhotos(userId: string): Promise<Photo[]>;
   /** Every day the user closed, oldest first. */
   listClosedDays(userId: string): Promise<ClosedDay[]>;
-  /** Removes the user's entries, photo records, closed days and settings (nudge settings too).
-   * Other users' stay. */
+  /** Every run of the user's, by day then id. */
+  listAllRuns(userId: string): Promise<RoutineRun[]>;
+  /** Removes the user's entries, photo records, closed days, settings (nudge settings and
+   * routines too) and runs. Other users' stay. */
   deleteAll(userId: string): Promise<void>;
 }
 

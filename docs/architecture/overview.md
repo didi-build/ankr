@@ -107,6 +107,8 @@ JSON routes under `/api`. Every route except health and sign-in needs the sessio
 | `POST /api/days/{day}/close`                                     | Going to bed                                                                                                                                                         | D1         |
 | `GET /api/photos/{photoId}`                                      | Streams a photo from R2 after an auth check, long private caching                                                                                                    | R2         |
 | `GET`, `PUT /api/settings`                                       | Time zone and cutoff                                                                                                                                                 | D1         |
+| `GET`, `PUT /api/routines`                                       | Wake alarm and time commitments ([ADR 0031](../decisions/0031-wake-alarm-and-time-commitments.md))                                                                   | D1         |
+| `PUT /api/runs/{id}`, `GET /api/runs?from=&to=`                  | One alarm's morning (snoozes, checklist, arrival); a newer `updatedAt` wins                                                                                          | D1         |
 
 Privacy routes for Export and Delete account are added by the privacy ticket ([ADR 0016](../decisions/0016-privacy-by-design-pipeda-on-nodrift.md)).
 

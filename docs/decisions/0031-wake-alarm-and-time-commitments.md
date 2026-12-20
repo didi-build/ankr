@@ -1,0 +1,29 @@
+# 0031. A wake alarm and time commitment alarms, set up in My rhythm and recorded per morning
+
+- **Status:** proposed
+- **Date:** 2026-12-20
+- **Related:** [0010](./0010-offline-first-with-phone-made-ids.md) (phone-made ids, idempotent PUTs), [0027](./0027-nudge-settings-and-account-sheet.md) (settings blobs read leniently), [0029](./0029-port-the-android-app-to-flutter.md) (shared JSON cases, the alarm planner)
+
+## Context
+
+Didi locked the design on 2026-12-20 (prototype board "Ankr time commitment alarms board"; build plan doc "Wake alarm and time commitments"). Two separate kinds of alarm:
+
+- **The wake alarm** gets you up. It rings at a set time on set days. Slide the sun up to stop it. Snooze shrinks each ring (9, 7, 5, 3 minutes) and then goes away. Five minutes after you're up it asks "Still up?"; no answer within two minutes rings it again, with no snooze.
+- **A time commitment** is something at a fixed time, such as the gym at 8:30 to 9:30. It has get-ready tasks, each with rough minutes. Its alarm rings early enough to do them all: **start − the tasks − a buffer** (8:30 − 25 − 5 = 8:00). It opens the get-ready checklist: ahead or behind = minutes until the start − the open tasks; each open task, in order, either fits (grey), would start but not finish (olive-gold), or wouldn't be reached (red). The checklist ends with "I'm at the gym".
+
+Looking back later wants to know, per day, which tasks were done during the checklist, skipped, or done later, with times, and when you arrived, so it can compare real and planned task times.
+
+## Decision
+
+1. **The rules live in `src/core/routines.ts`, with a Dart twin** (`app/lib/core/routines.dart`), checked case for case through `test/fixtures/core-cases.json` (area `routines`): ring time, pace, task risk, which alarms apply on a day, the snooze ladder, and reading settings.
+2. **Settings are one JSON blob per user** (`routine_settings`, migration 0004), like `alert_settings`: the wake alarm (`on`, time, days) and a list of commitments (name, start, end, days, buffer, on, tasks). It is read field by field with defaults, so a new field needs no migration; writes are checked strictly (`PUT /api/routines`). Days are a 7-bit mask, Monday = bit 0. With no row, the defaults apply: the wake alarm off at 7:45 every day, and a Gym commitment 8:30 to 9:30 with the prototype's five tasks on no days, so nothing rings until Didi sets it up.
+3. **Each alarm's morning is one run** (`routine_runs`): a phone-made UUID, the local day it rang, its kind, a JSON body and the phone's `updatedAt`. A wake run records rang, snoozes, up and "Still up?" times. A commitment run records rang, "In 5 min" minutes, start, arrival or "no gym today", and each task's planned minutes, status (`done`, `skipped`, `later`) and times, with the task's name copied so history survives a rename. `PUT /api/runs/{id}` replaces the stored run only when its `updatedAt` is later (last write wins), so the phone can send the run again as it changes, through the outbox, and a late retry can't undo a newer change. Another user's id answers 409.
+4. **The phone is the source.** It plans and rings both alarms offline (later PRs); the server stores what it sends for Looking back, Export and a new phone.
+
+This is simpler than the six tables first sketched in the build plan (wake settings, commitments, tasks, wake runs, commitment runs, task events). The same facts are kept; they are grouped the way the phone reads and writes them, and nothing queries inside a run yet.
+
+## Consequences
+
+- Export includes `routines` and `routineRuns`; Delete account removes both tables (docs/privacy/data-map.yml).
+- If Trends later needs SQL over task events, a migration can split them out of `body`.
+- Times inside a run are UTC milliseconds; the day is the phone's local day of the alarm, not derived by the server (a run belongs to the morning it rang, whatever the cutoff).
