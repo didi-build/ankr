@@ -92,6 +92,15 @@ class AlarmsChannel(
                     CommitmentAlarms.readyAct(context, run, action, call.argument<String>("task"))
                 )
             }
+            // The checklist floats over other apps while the app is in the background (ReadyFloat).
+            "readyFloat" -> {
+                call.argument<String>("run")?.let { ReadyFloat.show(context, it) }
+                result.success(null)
+            }
+            "readyHide" -> {
+                ReadyFloat.hide(context)
+                result.success(null)
+            }
             "doneRuns" -> {
                 val taken = call.argument<String>("runs")
                 if (taken != null) RunOutbox.drop(context, taken)

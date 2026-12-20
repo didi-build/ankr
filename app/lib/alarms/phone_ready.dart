@@ -1,5 +1,5 @@
 // The get-ready checklist as the phone's alarm code keeps it (CommitmentRun.java, ADR 0031). The
-// phone owns it, so the app's screen and the floating card over other apps (a later step) read
+// phone owns it, so the app's screen and the floating card over other apps (ReadyFloat.java) read
 // and change the same checklist, and it survives the app closing. The app draws a snapshot and
 // sends each step; the phone answers with the checklist after it.
 
@@ -135,6 +135,12 @@ abstract interface class PhoneReady {
 
   /// Takes one step; answers the checklist after it, or null.
   Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId});
+
+  /// The app went to the background with the checklist open: it floats over other apps.
+  Future<void> float(String runId);
+
+  /// The app is back in front: the floating checklist goes away.
+  Future<void> unfloat();
 }
 
 /// AlarmsChannel.kt's readyRun and readyAct.
@@ -149,6 +155,22 @@ class DevicePhoneReady implements PhoneReady {
   @override
   Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId}) =>
       _call('readyAct', {'run': runId, 'action': action.name, 'task': taskId});
+
+  @override
+  Future<void> float(String runId) => _send('readyFloat', {'run': runId});
+
+  @override
+  Future<void> unfloat() => _send('readyHide', const {});
+
+  Future<void> _send(String method, Map<String, Object?> args) async {
+    try {
+      await _channel.invokeMethod<void>(method, args);
+    } on MissingPluginException {
+      // Not on a phone (tests, desktop): nothing floats.
+    } on PlatformException {
+      // The phone refused: the checklist is still in the app.
+    }
+  }
 
   Future<ReadyRun?> _call(String method, Map<String, Object?> args) async {
     try {
