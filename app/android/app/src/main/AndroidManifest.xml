@@ -18,6 +18,9 @@
          ringing in the background, allowed to apps with exact alarms. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- The wake and commitment alarms vibrate while they ring (RingService). Without it Android
+         throws on vibrate(), which crashed the ringing service. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:label="${appLabel}"
