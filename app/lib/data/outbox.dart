@@ -291,8 +291,13 @@ class Outbox extends ChangeNotifier {
 
   /// Saves the wake alarm and commitments (Settings › My rhythm). The phone plans from them at
   /// once; the server gets them when there is signal.
-  Future<void> saveRoutines(Routines routines) =>
-      _add([RoutinesItem(routines: routines, createdAt: _clock.now())]);
+  /// Routines still waiting are replaced, so a run of taps sends only the last.
+  Future<void> saveRoutines(Routines routines) async {
+    for (final old in _items.whereType<RoutinesItem>()) {
+      if (!old.stuck) await _store.remove(old.seq);
+    }
+    await _add([RoutinesItem(routines: routines, createdAt: _clock.now())]);
+  }
 
   /// Saves one alarm's morning as it stands now; [updatedAt] is this phone's clock.
   Future<void> saveRun({

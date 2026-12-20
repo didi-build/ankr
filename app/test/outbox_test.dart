@@ -181,42 +181,30 @@ void main() {
     expect(await store.list(), isEmpty);
   });
 
-  test(
-    'routines and alarm runs go out in order; the newest routines show at once',
-    () async {
-      final earlier = defaultRoutines.copyWith(
-        wake: defaultRoutines.wake.copyWith(minutes: 420),
-      );
-      final later = defaultRoutines.copyWith(
-        wake: defaultRoutines.wake.copyWith(minutes: 435),
-      );
-      expect(outbox.latestRoutines, isNull);
-      server.failures.add(const ApiException(0));
-      await outbox.saveRoutines(earlier);
-      await outbox.saveRoutines(later);
-      expect(
-        outbox.latestRoutines?.wake.minutes,
-        435,
-        reason: 'before any send',
-      );
-      await outbox.saveRun(
-        runId: 'r1',
-        day: '2026-12-21',
-        body: {'kind': 'wake'},
-      );
-      await outbox.flush();
-      await outbox.whenIdle();
-      expect(server.sent, [
-        'routines wake 420',
-        'routines wake 435',
-        'run r1 2026-12-21 1000 wake',
-      ]);
-      expect(outbox.items, isEmpty);
-      expect(
-        outbox.latestRoutines?.wake.minutes,
-        435,
-        reason: 'kept once sent',
-      );
-    },
-  );
+  test('routines and alarm runs go out in order; only the newest routines are sent', () async {
+    final earlier = defaultRoutines.copyWith(
+      wake: defaultRoutines.wake.copyWith(minutes: 420),
+    );
+    final later = defaultRoutines.copyWith(
+      wake: defaultRoutines.wake.copyWith(minutes: 435),
+    );
+    expect(outbox.latestRoutines, isNull);
+    server.failures.add(const ApiException(0));
+    await outbox.saveRoutines(earlier);
+    await outbox.saveRoutines(later);
+    expect(outbox.latestRoutines?.wake.minutes, 435, reason: 'before any send');
+    await outbox.saveRun(
+      runId: 'r1',
+      day: '2026-12-21',
+      body: {'kind': 'wake'},
+    );
+    await outbox.flush();
+    await outbox.whenIdle();
+    expect(server.sent, [
+      'routines wake 435',
+      'run r1 2026-12-21 1000 wake',
+    ], reason: 'routines still waiting are replaced by newer ones');
+    expect(outbox.items, isEmpty);
+    expect(outbox.latestRoutines?.wake.minutes, 435, reason: 'kept once sent');
+  });
 }

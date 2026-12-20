@@ -17,21 +17,28 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show TimeOfDay, showTimePicker;
+import 'package:uuid/uuid.dart';
 
 import '../../alarms/phone_alarms.dart';
 import '../../app_scope.dart';
+import '../../app_services.dart';
 import '../../core/alerts.dart';
 import '../../core/day_rules.dart';
+import '../../core/routines.dart';
 import '../../core/types.dart';
 import '../../data/api.dart';
 import '../../data/load.dart';
 import '../../data/models.dart';
 import '../../data/queries.dart';
+import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
 import '../../ui/toast.dart';
 import '../../view/rhythm.dart';
+import '../../view/routine_settings.dart';
+import 'routine_sections.dart';
 import 'settings_screen.dart';
 
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
@@ -148,6 +155,76 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  // Wake up and Commitments (ADR 0031). Saved on the phone first (the outbox), so the alarms
+  // move at once, with or without signal.
+
+  /// What the screen shows after this visit's taps; null shows what the phone knows.
+  Routines? _routines;
+
+  /// The task the last × removed, for Undo, until the next change.
+  RemovedTask? _removed;
+  static const _uuid = Uuid();
+
+  Routines? _knownRoutines(AppServices services) => routinesOnPhone(
+    cache: services.cache,
+    api: services.api,
+    outbox: services.outbox,
+  );
+
+  /// Shows [next] at once and saves it; null (a tap past a limit) changes nothing.
+  void _change(Routines? next, {RemovedTask? removed}) {
+    if (next == null) return;
+    setState(() {
+      _routines = next;
+      _removed = removed;
+    });
+    AppScope.of(context).outbox.saveRoutines(next).ignore();
+  }
+
+  Future<int?> _pickTime(int minutes) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+    );
+    return picked == null ? null : picked.hour * 60 + picked.minute;
+  }
+
+  RoutineActions _routineActions(Routines Function() current) => RoutineActions(
+    wakeOn: (on) => _change(setWakeOn(current(), on)),
+    wakeTime: () async {
+      final minutes = await _pickTime(current().wake.minutes);
+      if (minutes != null && mounted) _change(setWakeTime(current(), minutes));
+    },
+    wakeDay: (day) => _change(toggleWakeDay(current(), day)),
+    day: (id, day) => _change(toggleDay(current(), id, day)),
+    start: (id) async {
+      final c = current().commitments.firstWhere((c) => c.id == id);
+      final minutes = await _pickTime(c.startMinutes);
+      if (minutes != null && mounted) _change(setStart(current(), id, minutes));
+    },
+    end: (id) async {
+      final c = current().commitments.firstWhere((c) => c.id == id);
+      final minutes = await _pickTime(c.endMinutes);
+      if (minutes != null && mounted) _change(setEnd(current(), id, minutes));
+    },
+    rename: (id, name) => _change(renameCommitment(current(), id, name)),
+    buffer: (id, delta) => _change(stepBuffer(current(), id, delta)),
+    taskStep: (id, taskId, delta) =>
+        _change(stepTask(current(), id, taskId, delta)),
+    taskRename: (id, taskId, name) =>
+        _change(renameTask(current(), id, taskId, name)),
+    taskRemove: (id, taskId) {
+      final done = removeTask(current(), id, taskId);
+      if (done != null) _change(done.routines, removed: done.removed);
+    },
+    taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
+    undo: () {
+      final removed = _removed;
+      if (removed != null) _change(restoreTask(current(), removed));
+    },
+    addCommitment: () => _change(addCommitment(current(), _uuid.v4())),
+  );
+
   // The Account sheet.
   bool _sheetOpen = false;
   final _sheet = GlobalKey<AccountSheetState>();
@@ -226,85 +303,101 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
-    final shell = ShellScope.of(context);
     return QueryBuilder<AccountView>(
       cache: services.cache,
       query: accountQuery(services.api),
       builder: (context, account) => QueryBuilder<SettingsView>(
         cache: services.cache,
         query: settingsQuery(services.api),
-        builder: (context, settings) {
-          final loaded = settings is Ready<SettingsView> ? settings.data : null;
-          _saved ??= loaded?.alerts;
-          final alerts = _draft ?? loaded?.alerts;
-          final who = account is Ready<AccountView> ? account.data : null;
-          final cutoff = loaded?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
-          final name = who?.name ?? who?.email ?? '';
-          final screen = SettingsScreen(
-            onRefresh: services.refresh,
-            onOpenAccount: _openSheet,
-            rhythm: RhythmView(alerts ?? defaultAlerts, perms: _perms),
-            day: (
-              gym: '8:30 to 9:30',
-              firstMeal: 'around 9:30',
-              gentleAim: '3 meals, 2 snacks',
-              bedOfferAfter: minuteClock(goingToBedFromMinutes, short: true),
-              newDayAt: minuteClock(cutoff),
-            ),
-            saveNotice:
-                _notice ??
-                (settings is Failed<SettingsView> ? cannotReach : null),
-            onBack: () => shell.go(AppPage.today),
-            onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
-            onGrant: (permission) =>
-                services.phoneAlarms.ask(permission).ignore(),
-            onStep: alerts == null
-                ? null
-                : (nudgeAfter, delta) => _save(
-                    stepTiming(
-                      alerts,
-                      nudgeAfter
-                          ? TimingStepper.nudgeAfter
-                          : TimingStepper.softReminder,
-                      delta,
-                    ),
-                  ),
-          );
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              screen,
-              if (_sheetOpen)
-                AccountSheet(
-                  key: _sheet,
-                  name: name,
-                  onClosing: _sheetClosing,
-                  onClose: () => setState(() => _sheetOpen = false),
-                  exporting: _exporting,
-                  onExport: _export,
-                  onPrivacy: () => services.openUrl(
-                    services.api.baseUrl.resolve('/privacy'),
-                  ),
-                  signingOut: _signingOut,
-                  onSignOut: _signOut,
-                  deleting: _deleting,
-                  deleteNotice: _deleteNotice,
-                  onDelete: _delete,
-                  appVersion: _version,
-                  onTestNudge: _testNudge,
-                  onDevLog: () => services.phoneAlarms.openDevLog().ignore(),
-                ),
-              if (_toast case final toast?)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 24 + MediaQuery.paddingOf(context).bottom,
-                  child: RhythmToast(message: toast),
-                ),
-            ],
-          );
-        },
+        builder: (context, settings) => QueryBuilder<Routines>(
+          cache: services.cache,
+          query: routinesQuery(services.api),
+          builder: (context, _) => ListenableBuilder(
+            listenable: services.outbox,
+            builder: (context, _) => _build(context, account, settings),
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _build(
+    BuildContext context,
+    Loaded<AccountView> account,
+    Loaded<SettingsView> settings,
+  ) {
+    final services = AppScope.of(context);
+    final shell = ShellScope.of(context);
+    final routines = _routines ?? _knownRoutines(services);
+    final loaded = settings is Ready<SettingsView> ? settings.data : null;
+    _saved ??= loaded?.alerts;
+    final alerts = _draft ?? loaded?.alerts;
+    final who = account is Ready<AccountView> ? account.data : null;
+    final cutoff = loaded?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
+    final name = who?.name ?? who?.email ?? '';
+    final screen = SettingsScreen(
+      onRefresh: services.refresh,
+      onOpenAccount: _openSheet,
+      rhythm: RhythmView(alerts ?? defaultAlerts, perms: _perms),
+      day: (
+        firstMeal: 'around 9:30',
+        gentleAim: '3 meals, 2 snacks',
+        bedOfferAfter: minuteClock(goingToBedFromMinutes, short: true),
+        newDayAt: minuteClock(cutoff),
+      ),
+      saveNotice:
+          _notice ?? (settings is Failed<SettingsView> ? cannotReach : null),
+      onBack: () => shell.go(AppPage.today),
+      routines: routines,
+      removedTask: _removed,
+      routineActions: routines == null
+          ? null
+          : _routineActions(() => _routines ?? _knownRoutines(services)!),
+      onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
+      onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
+      onStep: alerts == null
+          ? null
+          : (nudgeAfter, delta) => _save(
+              stepTiming(
+                alerts,
+                nudgeAfter
+                    ? TimingStepper.nudgeAfter
+                    : TimingStepper.softReminder,
+                delta,
+              ),
+            ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        screen,
+        if (_sheetOpen)
+          AccountSheet(
+            key: _sheet,
+            name: name,
+            onClosing: _sheetClosing,
+            onClose: () => setState(() => _sheetOpen = false),
+            exporting: _exporting,
+            onExport: _export,
+            onPrivacy: () =>
+                services.openUrl(services.api.baseUrl.resolve('/privacy')),
+            signingOut: _signingOut,
+            onSignOut: _signOut,
+            deleting: _deleting,
+            deleteNotice: _deleteNotice,
+            onDelete: _delete,
+            appVersion: _version,
+            onTestNudge: _testNudge,
+            onDevLog: () => services.phoneAlarms.openDevLog().ignore(),
+          ),
+        if (_toast case final toast?)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            child: RhythmToast(message: toast),
+          ),
+      ],
     );
   }
 }
