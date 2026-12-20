@@ -7,6 +7,9 @@
 //   2×2  the gap and "since lunch", the day's rope (knots = logs, anchor at the right end = now),
 //        and the water with "TAP TO LOG"
 //
+// While a get-ready checklist runs (WidgetReady) it draws that instead: "GETTING READY", the
+// minutes until the commitment, ahead or behind, the current task and a done bar.
+//
 // Sizes are picked from the widget's size in dp: two columns wide and two rows tall is the 2×2,
 // two columns only is the 2×1, anything else the 1×1 (taller ones stretch its water down).
 
@@ -33,6 +36,9 @@ object WidgetArt {
     private const val ACCENT_TEXT = 0xFF0F766E.toInt()
     private const val ON_ACCENT = 0xFF042F2B.toInt()
     private const val SHADOW = 0x40042F2B
+    private const val LINE = 0xFFE2E2DE.toInt()
+    private const val RED = 0xFFA33B30.toInt()
+    private const val RED_BAR = 0xFFC2564A.toInt()
 
     /** Two cells, in dp, is at least this much on every launcher. */
     private const val TWO_CELLS_DP = 110
@@ -42,7 +48,32 @@ object WidgetArt {
 
     private val fonts = HashMap<Int, Typeface>()
 
-    fun draw(context: Context, look: WidgetLook, widthDp: Int, heightDp: Int, density: Float): Bitmap {
+    fun draw(context: Context, look: WidgetLook, widthDp: Int, heightDp: Int, density: Float): Bitmap =
+        picture(context, widthDp, heightDp, density) { canvas, w, h, wide, tall ->
+            when {
+                wide && tall -> drawRope(context, canvas, look, w, h)
+                wide -> drawSide(context, canvas, look, w, h)
+                else -> drawTile(context, canvas, look, w, h)
+            }
+        }
+
+    /** The widget while getting ready, in the same three sizes. */
+    fun drawReady(context: Context, ready: ReadyLook, widthDp: Int, heightDp: Int, density: Float): Bitmap =
+        picture(context, widthDp, heightDp, density) { canvas, w, h, wide, tall ->
+            when {
+                wide && tall -> readyLarge(context, canvas, ready, w, h)
+                wide -> readySide(context, canvas, ready, w, h)
+                else -> readyTile(context, canvas, ready, w, h)
+            }
+        }
+
+    private fun picture(
+        context: Context,
+        widthDp: Int,
+        heightDp: Int,
+        density: Float,
+        paint: (Canvas, Float, Float, Boolean, Boolean) -> Unit,
+    ): Bitmap {
         val w = widthDp.toFloat()
         val h = heightDp.toFloat()
         val scale = min(density, sqrt(MAX_PIXELS / (w * h)))
@@ -59,14 +90,93 @@ object WidgetArt {
         canvas.clipPath(card)
         canvas.drawColor(SURFACE)
 
-        val wide = widthDp >= TWO_CELLS_DP
-        val tall = heightDp >= TWO_CELLS_DP
-        when {
-            wide && tall -> drawRope(context, canvas, look, w, h)
-            wide -> drawSide(context, canvas, look, w, h)
-            else -> drawTile(context, canvas, look, w, h)
-        }
+        paint(canvas, w, h, widthDp >= TWO_CELLS_DP, heightDp >= TWO_CELLS_DP)
         return bitmap
+    }
+
+    /** 2×2 getting ready: the kick, the big minutes with their line, pace, the task, the bar. */
+    private fun readyLarge(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
+        val s = min(w / 172f, h / 176f)
+        val left = 16f * s
+        val room = w - 2 * left
+        val kick = text(context, 700, ACCENT_TEXT).apply {
+            textSize = 11f * s
+            letterSpacing = 0.12f
+        }
+        canvas.drawText("GETTING READY", left, 26f * s, kick)
+
+        val big = text(context, 800, INK).apply { textSize = 48f * s }
+        val bigWidth = big.measureText(r.number)
+        val unit = text(context, 700, INK)
+        unit.textSize = fit(unit, r.unit.split(' ', limit = 2), room - bigWidth - 8f * s, 14f * s)
+        val baseline = 34f * s + big.textSize * 0.8f
+        canvas.drawText(r.number, left, baseline, big)
+        val unitLines = listOf(r.unit.substringBefore(' '), r.unit.substringAfter(' '))
+        canvas.drawText(unitLines[0], left + bigWidth + 8f * s, baseline - unit.textSize * 1.1f, unit)
+        canvas.drawText(unitLines[1], left + bigWidth + 8f * s, baseline, unit)
+
+        val pace = text(context, 800, if (r.behind) RED else ACCENT_TEXT)
+        pace.textSize = fit(pace, listOf(r.pace), room, 13f * s)
+        canvas.drawText(r.pace, left, baseline + 20f * s, pace)
+
+        val barY = h - 20f * s
+        if (r.now.isNotEmpty()) {
+            val label = text(context, 500, INK)
+            val name = text(context, 800, INK)
+            label.textSize = 13f * s
+            val prefix = "Now: "
+            val prefixWidth = label.measureText(prefix)
+            name.textSize = fit(name, listOf(r.now), room - prefixWidth, 13f * s)
+            canvas.drawText(prefix, left, barY - 14f * s, label)
+            canvas.drawText(r.now, left + prefixWidth, barY - 14f * s, name)
+        }
+        bar(canvas, left, w - left, barY, 6f * s, r)
+    }
+
+    /** 2×1 getting ready: "22 min" and "until gym · 3 min ahead", the bar along the bottom. */
+    private fun readySide(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
+        val s = min(w / 172f, h / 76f)
+        val left = 16f * s
+        val room = w - 2 * left
+        val big = text(context, 800, INK)
+        val head = "${r.number} min"
+        big.textSize = fit(big, listOf(head), room, 24f * s)
+        val sub = text(context, 600, if (r.behind) RED else ACCENT_TEXT)
+        val line = "${r.unit.removePrefix("min ")} · ${r.pace}"
+        sub.textSize = fit(sub, listOf(line), room, 12f * s)
+        val top = 14f * s
+        canvas.drawText(head, left, top + big.textSize * 0.8f, big)
+        canvas.drawText(line, left, top + big.textSize + 4f * s + sub.textSize * 0.8f, sub)
+        bar(canvas, left, w - left, h - 14f * s, 5f * s, r)
+    }
+
+    /** 1×1 getting ready: the minutes on two lines and the bar. */
+    private fun readyTile(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
+        val s = min(w, h) / 76f
+        val pad = 12f * s
+        val lines = listOf("${r.number}m", r.place)
+        val big = text(context, 800, INK)
+        big.textSize = fit(big, lines.take(1), w - 2 * pad, 24f * s)
+        val small = text(context, 700, if (r.behind) RED else ACCENT_TEXT)
+        small.textSize = fit(small, lines.drop(1), w - 2 * pad, 13f * s)
+        canvas.drawText(lines[0], pad, 10f * s + big.textSize * 0.8f, big)
+        canvas.drawText(lines[1], pad, 14f * s + big.textSize + small.textSize * 0.8f, small)
+        bar(canvas, pad, w - pad, h - 14f * s, 5f * s, r)
+    }
+
+    /** The done bar: a grey track, filled in sea (red when behind). */
+    private fun bar(canvas: Canvas, x0: Float, x1: Float, y: Float, thick: Float, r: ReadyLook) {
+        val round = thick / 2f
+        canvas.drawRoundRect(RectF(x0, y - round, x1, y + round), round, round, fill(LINE))
+        val filled = x0 + (x1 - x0) * r.progress.coerceIn(0f, 1f)
+        if (filled > x0) {
+            canvas.drawRoundRect(
+                RectF(x0, y - round, max(filled, x0 + thick), y + round),
+                round,
+                round,
+                fill(if (r.behind) RED_BAR else ACCENT),
+            )
+        }
     }
 
     /** 1×1: the gap on two lines, water at the bottom. */
