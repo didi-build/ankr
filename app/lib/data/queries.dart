@@ -2,6 +2,7 @@
 // (src/app/queries.ts on the web).
 
 import '../core/local_time.dart';
+import '../core/routines.dart';
 import 'api.dart';
 import 'data_cache.dart';
 import 'models.dart';
@@ -41,4 +42,11 @@ Query<AccountView> accountQuery(AnkrApi api) => Query(
   key: 'account',
   fetch: () => api.getJson('/api/account'),
   decode: (json) => AccountView.fromJson(json! as Json),
+);
+
+/// The wake alarm and commitments (ADR 0031); the defaults until they are set.
+Query<Routines> routinesQuery(AnkrApi api) => Query(
+  key: 'routines',
+  fetch: () => api.getJson('/api/routines'),
+  decode: routinesFrom,
 );

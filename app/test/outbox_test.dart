@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/api.dart';
 import 'package:ankr/data/outbox.dart';
@@ -39,6 +40,18 @@ class _Server implements OutboxTransport {
 
   @override
   Future<void> closeDay(String day) => _answer('close $day');
+
+  @override
+  Future<void> putRoutines(Routines routines) =>
+      _answer('routines wake ${routines.wake.minutes}');
+
+  @override
+  Future<void> putRun(
+    String id, {
+    required String day,
+    required int updatedAt,
+    required Map<String, Object?> body,
+  }) => _answer('run $id $day $updatedAt ${body['kind']}');
 }
 
 final _jpeg = Uint8List.fromList([0xff, 0xd8]);
@@ -167,4 +180,43 @@ void main() {
     expect(outbox.items, isEmpty);
     expect(await store.list(), isEmpty);
   });
+
+  test(
+    'routines and alarm runs go out in order; the newest routines show at once',
+    () async {
+      final earlier = defaultRoutines.copyWith(
+        wake: defaultRoutines.wake.copyWith(minutes: 420),
+      );
+      final later = defaultRoutines.copyWith(
+        wake: defaultRoutines.wake.copyWith(minutes: 435),
+      );
+      expect(outbox.latestRoutines, isNull);
+      server.failures.add(const ApiException(0));
+      await outbox.saveRoutines(earlier);
+      await outbox.saveRoutines(later);
+      expect(
+        outbox.latestRoutines?.wake.minutes,
+        435,
+        reason: 'before any send',
+      );
+      await outbox.saveRun(
+        runId: 'r1',
+        day: '2026-12-21',
+        body: {'kind': 'wake'},
+      );
+      await outbox.flush();
+      await outbox.whenIdle();
+      expect(server.sent, [
+        'routines wake 420',
+        'routines wake 435',
+        'run r1 2026-12-21 1000 wake',
+      ]);
+      expect(outbox.items, isEmpty);
+      expect(
+        outbox.latestRoutines?.wake.minutes,
+        435,
+        reason: 'kept once sent',
+      );
+    },
+  );
 }

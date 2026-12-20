@@ -7,10 +7,12 @@
 // unit-tested without SQLite or a network.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/routines.dart';
 import '../core/types.dart';
 import 'api.dart';
 
@@ -90,6 +92,44 @@ final class CloseDayItem extends OutboxItem {
   final String day;
 }
 
+/// `PUT /api/routines`: the wake alarm and commitments as saved in Settings (ADR 0031). The newest
+/// one waiting is what the phone plans its alarms from.
+final class RoutinesItem extends OutboxItem {
+  const RoutinesItem({
+    required this.routines,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final Routines routines;
+}
+
+/// `PUT /api/runs/{runId}`: one alarm's morning as it stands (ADR 0031). Sent again whenever it
+/// changes; the server keeps the newest `updatedAt`.
+final class RunItem extends OutboxItem {
+  const RunItem({
+    required this.runId,
+    required this.day,
+    required this.updatedAt,
+    required this.body,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String runId;
+  final String day;
+  final int updatedAt;
+
+  /// The run's JSON (`RunBody` in src/core/routines.ts).
+  final Map<String, Object?> body;
+}
+
 /// Where the outbox lives (SQLite on the phone, memory in tests).
 abstract interface class OutboxStore {
   /// Adds [items] together (all or none) at the end of the line.
@@ -104,7 +144,7 @@ abstract interface class OutboxStore {
   Future<void> clear();
 }
 
-/// The three requests the outbox sends; [AnkrApi] is the real one.
+/// The requests the outbox sends; [AnkrApi] is the real one.
 abstract interface class OutboxTransport {
   Future<void> putEntry(
     String id, {
@@ -119,6 +159,13 @@ abstract interface class OutboxTransport {
     required Uint8List jpeg,
   });
   Future<void> closeDay(String day);
+  Future<void> putRoutines(Routines routines);
+  Future<void> putRun(
+    String id, {
+    required String day,
+    required int updatedAt,
+    required Map<String, Object?> body,
+  });
 }
 
 /// A photo the person took, ready to save.
@@ -183,6 +230,11 @@ class Outbox extends ChangeNotifier {
   List<PhotoItem> pendingPhotos(String entryId) =>
       _items.whereType<PhotoItem>().where((p) => p.entryId == entryId).toList();
 
+  /// The newest routines saved on this phone and not yet confirmed (or confirmed since the app
+  /// opened, until the server's answer catches up); null when there are none.
+  Routines? get latestRoutines =>
+      [..._delivered, ..._items].whereType<RoutinesItem>().lastOrNull?.routines;
+
   /// Reads what the phone kept. Call once at open; sending starts with [flush].
   Future<void> restore() async {
     _items = await _store.list();
@@ -236,6 +288,29 @@ class Outbox extends ChangeNotifier {
   /// Going to bed for [day].
   Future<void> closeDay(String day) =>
       _add([CloseDayItem(day: day, createdAt: _clock.now())]);
+
+  /// Saves the wake alarm and commitments (Settings › My rhythm). The phone plans from them at
+  /// once; the server gets them when there is signal.
+  Future<void> saveRoutines(Routines routines) =>
+      _add([RoutinesItem(routines: routines, createdAt: _clock.now())]);
+
+  /// Saves one alarm's morning as it stands now; [updatedAt] is this phone's clock.
+  Future<void> saveRun({
+    required String runId,
+    required String day,
+    required Map<String, Object?> body,
+  }) {
+    final now = _clock.now();
+    return _add([
+      RunItem(
+        runId: runId,
+        day: day,
+        updatedAt: now,
+        body: body,
+        createdAt: now,
+      ),
+    ]);
+  }
 
   Future<void> _add(List<OutboxItem> items) async {
     await _store.addAll(items);
@@ -328,6 +403,13 @@ class Outbox extends ChangeNotifier {
       jpeg: item.jpeg,
     ),
     CloseDayItem() => _transport.closeDay(item.day),
+    RoutinesItem() => _transport.putRoutines(item.routines),
+    RunItem() => _transport.putRun(
+      item.runId,
+      day: item.day,
+      updatedAt: item.updatedAt,
+      body: item.body,
+    ),
   };
 
   /// No answer, a server error, a timeout or "too many": try again later. Any other refusal
@@ -391,6 +473,17 @@ Map<String, Object?> outboxRow(OutboxItem item) => {
       'jpeg': item.jpeg,
     },
     CloseDayItem() => {'kind': 'close', 'day': item.day},
+    RoutinesItem() => {
+      'kind': 'routines',
+      'json': jsonEncode(item.routines.toJson()),
+    },
+    RunItem() => {
+      'kind': 'run',
+      'entry_id': item.runId,
+      'day': item.day,
+      'started_at': item.updatedAt,
+      'json': jsonEncode(item.body),
+    },
   },
 };
 
@@ -426,6 +519,25 @@ OutboxItem outboxItem(Map<String, Object?> row) {
     ),
     'close' => CloseDayItem(
       day: row['day']! as String,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'routines' => RoutinesItem(
+      routines: routinesFrom(jsonDecode(row['json']! as String)),
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'run' => RunItem(
+      runId: row['entry_id']! as String,
+      day: row['day']! as String,
+      updatedAt: row['started_at']! as int,
+      body: (jsonDecode(row['json']! as String) as Map).cast<String, Object?>(),
       seq: seq,
       createdAt: createdAt,
       attempts: attempts,

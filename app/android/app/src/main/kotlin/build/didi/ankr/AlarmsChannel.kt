@@ -5,6 +5,9 @@
 //
 // Also what My rhythm and the Account sheet ask of the alarms (lib/alarms/phone_alarms.dart):
 // what Android allows, its permission step, a test nudge, the Developer log and the app version.
+//
+// And the routine alarm plan (lib/alarms/routine_planner.dart, ADR 0031), kept in
+// RoutinePlanStore.
 
 package build.didi.ankr
 
@@ -51,6 +54,19 @@ class AlarmsChannel(
             "clear" -> {
                 NudgeAlarms.forget(context)
                 NudgeStore(context).saveLink("signed out: nudges cleared")
+                result.success(null)
+            }
+            "setRoutines" -> {
+                // The wake alarm and commitment alarms for the week (ADR 0031).
+                val plan = call.argument<String>("plan")
+                if (plan == null || !RoutinePlanStore(context).save(plan)) {
+                    result.error("bad_plan", "not a routine plan this app reads", null)
+                    return
+                }
+                result.success(null)
+            }
+            "clearRoutines" -> {
+                RoutinePlanStore(context).clear()
                 result.success(null)
             }
             "perms" -> result.success(AppLinks.perms(context))

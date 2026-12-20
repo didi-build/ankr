@@ -14,6 +14,7 @@ import 'package:sqflite/sqflite.dart';
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
 import 'alarms/phone_alarms.dart';
+import 'alarms/routine_planner.dart';
 import 'alarms/speed_meter.dart';
 import 'links/app_links.dart';
 import 'add/photo_picker.dart';
@@ -52,6 +53,7 @@ class AppServices {
     this.openUrl = phoneOpenUrl,
     NudgeSink nudgeSink = phoneNudgeSink,
     PhoneSink widgetSink = phoneWidgetSink,
+    PhoneSink routineSink = phoneRoutineSink,
     this.takeLink = phoneTakeLink,
     this.listenLinks = listenForPhoneLinks,
     this.phoneAlarms = const DevicePhoneAlarms(),
@@ -98,6 +100,15 @@ class AppServices {
       signIn: signIn,
       clock: clock,
       sink: widgetSink,
+    );
+    routineAlarms = RoutinePlanner(
+      cache: cache,
+      api: api,
+      outbox: outbox,
+      zone: this.zone,
+      signIn: signIn,
+      clock: clock,
+      sink: routineSink,
     );
   }
 
@@ -153,6 +164,9 @@ class AppServices {
   /// Keeps the home screen widget in step with the day and the logs.
   late final WidgetPlanner homeWidget;
 
+  /// Keeps the wake alarm and commitment alarms in step with Settings (ADR 0031).
+  late final RoutinePlanner routineAlarms;
+
   /// Add's live camera, made each time the viewfinder opens (a fake in tests).
   final AddCamera Function() newCamera;
 
@@ -177,6 +191,7 @@ class AppServices {
     await signIn.start();
     alarms.start();
     homeWidget.start();
+    routineAlarms.start();
   }
 
   /// Pages a nudge asked for, waiting for the shell (lib/links/app_links.dart).
