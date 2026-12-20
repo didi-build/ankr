@@ -45,6 +45,27 @@ void main() {
     expect(stepBuffer(r, 'gym', 1)!.commitments.single.bufferMinutes, 6);
   });
 
+  test('a task moves to a new place; a bad place changes nothing', () {
+    List<String> ids(Routines? x) => [
+      for (final t in x!.commitments.single.tasks) t.id,
+    ];
+    expect(ids(moveTask(r, gym.id, 3, 1)), [
+      'teeth',
+      'bag',
+      'clothes',
+      'water',
+      'out',
+    ]);
+    expect(ids(moveTask(r, gym.id, 0, 4)), [
+      'clothes',
+      'water',
+      'bag',
+      'out',
+      'teeth',
+    ]);
+    expect(ids(moveTask(r, gym.id, 9, 0)), ids(r));
+  });
+
   test('a tap past a limit changes nothing', () {
     final noBuffer = stepBuffer(
       r.copyWith(commitments: [gym.copyWith(bufferMinutes: 0)]),

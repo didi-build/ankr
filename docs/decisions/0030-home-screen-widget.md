@@ -12,7 +12,7 @@ Didi locked the widget design on 2026-12-19 (canvas "Ankr home screen widgets", 
 - **2×1:** the gap and "since lunch", Sea glass water on the right side with the anchor.
 - **2×2:** the gap, the day's rope (first log on the left, the anchor always at the right end = now, knots spaced by time) and the water with "TAP TO LOG".
 
-A tap anywhere opens Log food. Its words follow Today: midday ("since lunch"), a window open ("Snack time", in accent text), before the first log ("Breakfast · is next"), after Going to bed ("Day closed · Back tomorrow"). "Drop anchor" is kept for drag gestures and never shows on the widget.
+A tap anywhere opens Log food (since ADR 0031 decision 12, only a tap on the water does; the white part opens the app). Its words follow Today: midday ("since lunch"), a window open ("Snack time", in accent text), before the first log ("Breakfast · is next"), after Going to bed ("Day closed · Back tomorrow"). "Drop anchor" is kept for drag gestures and never shows on the widget.
 
 A widget runs with the app closed, so it can't ask Flutter anything. Android widgets also can't host custom views or smooth animation.
 

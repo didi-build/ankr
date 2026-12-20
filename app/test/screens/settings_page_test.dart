@@ -484,6 +484,28 @@ void main() {
       expect(find.textContaining('Removed'), findsNothing);
     });
 
+    testWidgets('a task drags by its handle to a new place', (tester) async {
+      await openSettings(tester);
+      await show(tester, 'Pack my gym bag');
+      final handle = find.bySemanticsLabel('Reorder Pack my gym bag');
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump(const Duration(milliseconds: 100));
+      // Up two rows and a bit: above "Put on gym clothes".
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, -20));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.tasks.map((t) => t.id), [
+        'teeth',
+        'bag',
+        'clothes',
+        'water',
+        'out',
+      ]);
+    });
+
     testWidgets('the wake alarm turns on and shows its time and days', (
       tester,
     ) async {

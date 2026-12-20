@@ -16,6 +16,7 @@ import '../../app_scope.dart';
 import '../../app_services.dart';
 import '../../core/alerts.dart';
 import '../../core/entry_rules.dart';
+import '../../core/local_time.dart';
 import '../../core/day_rules.dart';
 import '../../core/routines.dart';
 import '../../core/types.dart';
@@ -62,9 +63,12 @@ class _TodayPageState extends State<TodayPage> {
             builder: (context, now) {
               final zone = services.zone.value;
               final day = dayFor(now, zone, cutoff);
+              // Alarms belong to the calendar day (the phone rings by the clock), so before the
+              // day cutoff Today still shows this morning's alarms under last night's food.
+              final here = localParts(now, zone);
               return _Routine(
                 services: services,
-                day: day,
+                day: toDayKey(here.year, here.month, here.day),
                 now: now,
                 builder: (routine) => QueryBuilder<DayView>(
                   cache: services.cache,

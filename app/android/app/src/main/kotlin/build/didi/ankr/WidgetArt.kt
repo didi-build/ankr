@@ -48,6 +48,25 @@ object WidgetArt {
 
     private val fonts = HashMap<Int, Typeface>()
 
+    /** Where the water is drawn: on the right (2×1) or along the bottom, and how deep, in dp. */
+    data class WaterArea(val onRight: Boolean, val depthDp: Int)
+
+    /**
+     * The water of the widget at this size, so taps on it can open Log food while the white part
+     * opens the app. Matches drawTile, drawSide and drawRope (to the middle of the wave).
+     */
+    fun waterArea(widthDp: Int, heightDp: Int): WaterArea {
+        val w = widthDp.toFloat()
+        val h = heightDp.toFloat()
+        val wide = widthDp >= TWO_CELLS_DP
+        val tall = heightDp >= TWO_CELLS_DP
+        return when {
+            wide && tall -> WaterArea(false, (52f * min(w / 172f, h / 176f)).toInt())
+            wide -> WaterArea(true, (50f * min(w / 172f, h / 76f)).toInt())
+            else -> WaterArea(false, (18f * min(w, h) / 76f).toInt())
+        }
+    }
+
     fun draw(context: Context, look: WidgetLook, widthDp: Int, heightDp: Int, density: Float): Bitmap =
         picture(context, widthDp, heightDp, density) { canvas, w, h, wide, tall ->
             when {

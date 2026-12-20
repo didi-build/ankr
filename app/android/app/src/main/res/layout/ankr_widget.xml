@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home screen widget (AnkrWidget, ADR 0030): one picture drawn by WidgetArt. The root is
-     Android's widget background, so Android 12+ launchers clip it to their own corners. -->
+<!-- The home screen widget (AnkrWidget, ADR 0030) with its water along the bottom (1×1, 2×2): one
+     picture drawn by WidgetArt, and two invisible tap areas over it. The white part opens the app,
+     the water opens Log food; AnkrWidget sizes the water area to the drawing (WidgetArt.waterArea).
+     The root is Android's widget background, so Android 12+ launchers clip it to their corners. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -11,6 +13,23 @@
         android:id="@+id/widget_art"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="@string/widget_description"
+        android:importantForAccessibility="no"
         android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/widget_open"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/widget_log"
+            android:layout_width="match_parent"
+            android:layout_height="40dp" />
+    </LinearLayout>
 </FrameLayout>
