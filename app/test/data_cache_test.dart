@@ -143,6 +143,24 @@ void main() {
     expect(server.asked, 1);
   });
 
+  test(
+    'a failure after a write waits for the next write, not every frame',
+    () async {
+      final q = server.query('runs:2026-12-14');
+      server.answers.addAll([
+        {'n': 1},
+        Exception('no signal'),
+      ]);
+      await cache.load(q);
+      cache.invalidateAll();
+      expect(cache.needsLoad(q), isTrue);
+      await expectLater(cache.load(q), throwsException);
+      expect(cache.needsLoad(q), isFalse);
+      cache.invalidateAll();
+      expect(cache.needsLoad(q), isTrue);
+    },
+  );
+
   test('a write during a request leaves its answer stale', () async {
     server.hold = Completer();
     final q = server.query('day:2026-12-18');

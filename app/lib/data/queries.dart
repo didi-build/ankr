@@ -50,3 +50,13 @@ Query<Routines> routinesQuery(AnkrApi api) => Query(
   fetch: () => api.getJson('/api/routines'),
   decode: routinesFrom,
 );
+
+/// One day's alarm runs (ADR 0031): Today's wake and commitment rows.
+Query<List<DayRun>> runsQuery(AnkrApi api, String day) => Query(
+  key: 'runs:$day',
+  fetch: () => api.getJson('/api/runs?from=$day&to=$day'),
+  decode: (json) => [
+    for (final r in ((json! as Json)['runs'] as List<dynamic>? ?? const []))
+      ?DayRun.fromJson(r),
+  ],
+);

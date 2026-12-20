@@ -79,6 +79,7 @@ void main() {
     PhoneAlarms phone = const NoPhoneAlarms(),
     String? link,
     PhoneReady? ready,
+    String now = '2026-12-14T14:22',
   }) async {
     tester.view
       ..physicalSize = const Size(400, 860)
@@ -95,7 +96,7 @@ void main() {
       tokens: MemoryTokenStore()..token = token,
       answers: MemoryAnswerStore(),
       zone: zone,
-      clock: MovingClock(at('2026-12-14T14:22')),
+      clock: MovingClock(at(now)),
       takeLink: () async {
         final l = link;
         link = null;
@@ -130,6 +131,67 @@ void main() {
   testWidgets('Today with two logs', (tester) async {
     await open(tester);
     await expectScreen(tester, 'today');
+  });
+
+  testWidgets('Today while getting ready for the gym', (tester) async {
+    // 8:08: up at 7:52, the gym checklist started at 8:01 with two tasks done, nothing eaten.
+    server
+      ..routes['/api/days/$monday'] = {
+        'day': monday,
+        'closed': null,
+        'entries': <Object>[],
+      }
+      ..routes['/api/runs'] = {
+        'from': monday,
+        'to': monday,
+        'runs': [
+          {
+            'id': 'w1',
+            'day': monday,
+            'updatedAt': at('2026-12-14T07:58'),
+            'body': {
+              'kind': 'wake',
+              'rangAt': at('2026-12-14T07:45'),
+              'snoozes': 1,
+              'upAt': at('2026-12-14T07:52'),
+              'stillUpAt': at('2026-12-14T07:57'),
+              'rangAgain': false,
+            },
+          },
+          {
+            'id': 'r1',
+            'day': monday,
+            'updatedAt': at('2026-12-14T08:07'),
+            'body': {
+              'kind': 'commitment',
+              'commitmentId': 'gym',
+              'rangAt': at('2026-12-14T08:00'),
+              'snoozedMinutes': 0,
+              'startedAt': at('2026-12-14T08:01'),
+              'arrivedAt': null,
+              'skipped': false,
+              'tasks': [
+                for (final (id, name, minutes, done) in [
+                  ('teeth', 'Brush my teeth', 3, '08:03'),
+                  ('clothes', 'Put on gym clothes', 5, '08:07'),
+                ])
+                  {
+                    'taskId': id,
+                    'name': name,
+                    'plannedMinutes': minutes,
+                    'status': 'done',
+                    'startedAt': null,
+                    'at': at('2026-12-14T$done'),
+                  },
+              ],
+            },
+          },
+        ],
+      };
+    await open(tester, now: '2026-12-14T08:08');
+    await tester.tap(find.text('Get ready for gym'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'today-getting-ready');
   });
 
   testWidgets('Today with no signal and nothing kept', (tester) async {

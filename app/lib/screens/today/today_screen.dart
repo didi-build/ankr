@@ -13,7 +13,9 @@ import '../../ui/entry_pager.dart';
 import '../../ui/press.dart';
 import '../../ui/rhythm_button.dart';
 import '../../ui/skeleton.dart';
+import '../../ui/routine_timeline.dart';
 import '../../ui/timeline.dart';
+import '../../view/routine_day.dart';
 import '../../view/today.dart';
 
 class TodayScreen extends StatefulWidget {
@@ -25,8 +27,11 @@ class TodayScreen extends StatefulWidget {
     this.sub,
     this.showBed = false,
     this.rows = const [],
+    this.routine = const [],
     this.pages = const [],
     this.loading = false,
+    this.onHeadline,
+    this.onOpenReady,
     this.onOverlay,
     this.onLogFood,
     this.onGoingToBed,
@@ -49,6 +54,15 @@ class TodayScreen extends StatefulWidget {
   /// Offers Going to bed (from 9 PM).
   final bool showBed;
   final List<TimelineRow> rows;
+
+  /// The wake alarm and commitments, above the food (ADR 0031).
+  final List<RoutineRow> routine;
+
+  /// A tap on the headline (the get-ready countdown opens its checklist).
+  final VoidCallback? onHeadline;
+
+  /// "Open checklist" on a running get-ready block.
+  final void Function(String runId)? onOpenReady;
 
   /// The entries the pager pages through, in order.
   final List<PagerEntry> pages;
@@ -132,8 +146,10 @@ class TodayScreenState extends State<TodayScreen> {
       :sub,
       :showBed,
       :rows,
+      :routine,
       :pages,
       :loading,
+      :onHeadline,
       :onLogFood,
       :onGoingToBed,
       :onSettings,
@@ -162,7 +178,13 @@ class TodayScreenState extends State<TodayScreen> {
                     else
                       RhythmEnter.rise(
                         key: ValueKey(headline),
-                        child: Text(headline, style: _headline),
+                        child: onHeadline == null
+                            ? Text(headline, style: _headline)
+                            : Press(
+                                onTap: onHeadline,
+                                label: '$headline. Open the checklist',
+                                child: Text(headline, style: _headline),
+                              ),
                       ),
                     if (countdown case final countdown?) ...[
                       const SizedBox(height: 8),
@@ -223,12 +245,24 @@ class TodayScreenState extends State<TodayScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
                 child: loading
                     ? const _TimelinePlaceholder()
-                    : Timeline(
-                        rows: rows,
-                        onOpenEntry: _open,
-                        onLogFood: onLogFood,
-                        hiddenEntryId: shownId,
-                        cardKey: _cardKey,
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (routine.isNotEmpty) ...[
+                            RoutineTimeline(
+                              rows: routine,
+                              onOpenReady: widget.onOpenReady,
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Timeline(
+                            rows: rows,
+                            onOpenEntry: _open,
+                            onLogFood: onLogFood,
+                            hiddenEntryId: shownId,
+                            cardKey: _cardKey,
+                          ),
+                        ],
                       ),
               ),
             ),

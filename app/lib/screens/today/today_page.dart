@@ -2,6 +2,10 @@
 // the phone, so even a cold open with no signal shows the last known day) and refreshed behind
 // it, re-shaped each minute so the countdown moves (the web's src/app/pages/TodayPage.tsx).
 //
+// The wake alarm and commitments show above the food (ADR 0031): planned from the routines on the
+// phone, filled in from the day's runs, the phone's first and the server's after. While a
+// get-ready checklist runs, its countdown is the headline.
+//
 // Going to bed goes through the outbox, so the day closes on screen at once, with or without
 // signal; the close is remembered here until the server's answer has it too, so the screen never
 // steps back to "Winding down" in between.
@@ -13,16 +17,19 @@ import '../../app_services.dart';
 import '../../core/alerts.dart';
 import '../../core/entry_rules.dart';
 import '../../core/day_rules.dart';
+import '../../core/routines.dart';
 import '../../core/types.dart';
 import '../../data/load.dart';
 import '../../data/models.dart';
 import '../../data/outbox.dart';
 import '../../data/queries.dart';
+import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/minute_tick.dart';
 import '../../view/format.dart';
 import '../../view/local_logs.dart';
+import '../../view/routine_day.dart';
 import '../../view/today.dart';
 import 'today_screen.dart';
 
@@ -55,44 +62,51 @@ class _TodayPageState extends State<TodayPage> {
             builder: (context, now) {
               final zone = services.zone.value;
               final day = dayFor(now, zone, cutoff);
-              return QueryBuilder<DayView>(
-                cache: services.cache,
-                query: dayQuery(services.api, day),
-                builder: (context, loaded) => switch (loaded) {
-                  Loading() => TodayScreen(
-                    dateLabel: dayLabel(day),
-                    loading: true,
-                    onSettings: () => shell.go(AppPage.settings),
-                    onRefresh: services.refresh,
-                  ),
-                  // Nothing from the server yet, but logs saved here: the day from those.
-                  Failed() when _savedHere(services, day, zone, cutoff) =>
-                    _ready(
-                      DayView(day: day, closed: null, entries: const []),
+              return _Routine(
+                services: services,
+                day: day,
+                now: now,
+                builder: (routine) => QueryBuilder<DayView>(
+                  cache: services.cache,
+                  query: dayQuery(services.api, day),
+                  builder: (context, loaded) => switch (loaded) {
+                    Loading() => TodayScreen(
+                      dateLabel: dayLabel(day),
+                      loading: true,
+                      onSettings: () => shell.go(AppPage.settings),
+                      onRefresh: services.refresh,
+                    ),
+                    // Nothing from the server yet, but logs saved here: the day from those.
+                    Failed() when _savedHere(services, day, zone, cutoff) =>
+                      _ready(
+                        DayView(day: day, closed: null, entries: const []),
+                        zone: zone,
+                        cutoff: cutoff,
+                        timing: timing,
+                        now: now,
+                        services: services,
+                        shell: shell,
+                        routine: routine,
+                      ),
+                    Failed() => TodayScreen(
+                      dateLabel: dayLabel(day),
+                      headline: 'Can’t reach Ankr',
+                      sub: 'Check your connection. Ankr tries again when you come back to it.',
+                      onSettings: () => shell.go(AppPage.settings),
+                      onRefresh: services.refresh,
+                    ),
+                    Ready(:final data) => _ready(
+                      data,
                       zone: zone,
                       cutoff: cutoff,
                       timing: timing,
                       now: now,
                       services: services,
                       shell: shell,
+                      routine: routine,
                     ),
-                  Failed() => TodayScreen(
-                    dateLabel: dayLabel(day),
-                    headline: 'Can’t reach Ankr',
-                    sub: 'Check your connection. Ankr tries again when you come back to it.',
-                    onSettings: () => shell.go(AppPage.settings),
-                    onRefresh: services.refresh,
-                  ),
-                  Ready(:final data) => _ready(
-                    data,
-                    zone: zone,
-                    cutoff: cutoff,
-                    timing: timing,
-                    now: now,
-                    services: services,
-                    shell: shell,
-                  ),
-                },
+                  },
+                ),
               );
             },
           );
@@ -118,6 +132,7 @@ class _TodayPageState extends State<TodayPage> {
     required int now,
     required AppServices services,
     required ShellScope shell,
+    required RoutineDay routine,
   }) {
     if (data.closed != null) _bedAt.remove(data.day);
     final outbox = services.outbox;
@@ -147,11 +162,16 @@ class _TodayPageState extends State<TodayPage> {
         for (final photo in entry.photos)
           if (photo.url case final url?) (photo.id, url),
     ]);
+    final head = data.closed == null ? routine.head : null;
+    void openReady(String runId) => services.readyRun.value = runId;
     return TodayScreen(
       dateLabel: view.dateLabel,
-      headline: view.headline,
-      countdown: view.countdown,
-      sub: view.sub,
+      headline: head?.headline ?? view.headline,
+      countdown: head == null ? view.countdown : null,
+      sub: head?.sub ?? view.sub,
+      onHeadline: head == null ? null : () => openReady(head.runId),
+      routine: routine.rows,
+      onOpenReady: openReady,
       showBed: view.showBed,
       rows: view.rows,
       pages: view.pages,
@@ -164,6 +184,63 @@ class _TodayPageState extends State<TodayPage> {
         setState(() => _bedAt[data.day] = at);
         outbox.closeDay(data.day).ignore();
       },
+    );
+  }
+}
+
+/// The day's routine rows: the routines on the phone, and the day's runs from the phone's outbox
+/// and the server (a failed or missing answer is just no runs from there).
+class _Routine extends StatelessWidget {
+  const _Routine({
+    required this.services,
+    required this.day,
+    required this.now,
+    required this.builder,
+  });
+
+  final AppServices services;
+  final String day;
+  final int now;
+  final Widget Function(RoutineDay routine) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return QueryBuilder<Routines>(
+      cache: services.cache,
+      query: routinesQuery(services.api),
+      builder: (context, _) => QueryBuilder<List<DayRun>>(
+        cache: services.cache,
+        query: runsQuery(services.api, day),
+        builder: (context, loaded) {
+          final outbox = services.outbox;
+          final server = loaded is Ready<List<DayRun>>
+              ? loaded.data
+              : const <DayRun>[];
+          final local = [
+            for (final item in [...outbox.delivered, ...outbox.items])
+              if (item is RunItem)
+                DayRun(
+                  id: item.runId,
+                  day: item.day,
+                  updatedAt: item.updatedAt,
+                  body: item.body,
+                ),
+          ];
+          return builder(
+            buildRoutineDay(
+              routines: routinesOnPhone(
+                cache: services.cache,
+                api: services.api,
+                outbox: outbox,
+              ),
+              day: day,
+              runs: runsOfDay(day, [...local, ...server]),
+              zone: services.zone.value,
+              now: now,
+            ),
+          );
+        },
+      ),
     );
   }
 }
