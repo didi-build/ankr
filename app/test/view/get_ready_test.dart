@@ -1,0 +1,67 @@
+// Seam: the get-ready checklist's numbers (lib/view/get_ready.dart), pure: minutes until the
+// start, each open task's risk, ahead or behind, and the finish line.
+
+import 'package:ankr/alarms/phone_ready.dart';
+import 'package:ankr/core/routines.dart';
+import 'package:ankr/view/get_ready.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  const start = 1000 * 60000;
+  int minutesBefore(int m) => start - m * 60000;
+
+  test('minutes until the start round up, and count late below zero', () {
+    expect(minutesUntil(start, minutesBefore(30)), 30);
+    expect(minutesUntil(start, minutesBefore(30) + 1000), 30);
+    expect(minutesUntil(start, start), 0);
+    expect(minutesUntil(start, start + 4 * 60000 + 5000), -4);
+  });
+
+  test('ahead and behind come from the open tasks only', () {
+    final run = gymRun(
+      startAt: start,
+      statuses: {'teeth': ReadyStatus.done, 'water': ReadyStatus.skipped},
+    );
+    // Open: 5 + 5 + 10 = 20.
+    expect(GetReadyView(run, minutesBefore(28)).paceLabel, '8 min ahead');
+    final behind = GetReadyView(run, minutesBefore(14));
+    expect(behind.behind, isTrue);
+    expect(behind.paceLabel, '6 min behind');
+  });
+
+  test('each open task is fits, would not finish, or would not be reached', () {
+    final run = gymRun(
+      startAt: start,
+      statuses: {'teeth': ReadyStatus.done, 'water': ReadyStatus.skipped},
+    );
+    final view = GetReadyView(run, minutesBefore(9));
+    final byId = {for (final t in run.tasks) t.id: view.riskOf(t)};
+    expect(byId['clothes'], TaskRisk.fits);
+    expect(byId['bag'], TaskRisk.wontFinish);
+    expect(byId['out'], TaskRisk.wontReach);
+    expect(byId['teeth'], TaskRisk.fits, reason: 'done tasks have no colour');
+  });
+
+  test('the arrival band counts down, then counts late', () {
+    final run = gymRun(startAt: start);
+    expect(GetReadyView(run, minutesBefore(12)).arrivalLeft(), '12 MIN LEFT');
+    expect(GetReadyView(run, start + 4 * 60000).arrivalLeft(), '4 MIN LATE');
+  });
+
+  test('the finish line says how early or late', () {
+    expect(
+      GetReadyView.arrivedLine('8:14', start, minutesBefore(16)),
+      'Arrived 8:14, 16 min early.',
+    );
+    expect(
+      GetReadyView.arrivedLine('8:30', start, start),
+      'Arrived 8:30, right on time.',
+    );
+    expect(
+      GetReadyView.arrivedLine('8:33', start, start + 3 * 60000),
+      'Arrived 8:33, 3 min late.',
+    );
+  });
+}

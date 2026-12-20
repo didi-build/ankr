@@ -4,26 +4,60 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * One day's commitment alarm on the phone, until the checklist starts (ADR 0031): where it is,
- * and what the server keeps of it (a {@code CommitmentRun} body, src/core/routines.ts). Once
- * started, the app's checklist carries the run on under the same id. Kept as JSON by
- * {@link CommitmentAlarms}.
+ * One day's commitment alarm on the phone (ADR 0031): the alarm, then the get-ready checklist
+ * that Start opens, kept here so the app's screen and the floating card over other apps read and
+ * change the same thing. What the server keeps of it is a {@code CommitmentRun} body
+ * (src/core/routines.ts). Kept as JSON by {@link CommitmentAlarms}.
  *
  * <pre>
  *   RINGING ──In 5 min──▶ SNOOZED ──(5 min)──▶ RINGING
  *   RINGING ──10 min, no answer──▶ QUIET (the notification stays)
- *   RINGING, SNOOZED or QUIET ──Start──▶ STARTED (the app's checklist)
+ *   RINGING, SNOOZED or QUIET ──Start──▶ STARTED ──I'm at the gym / no gym──▶ DONE
  * </pre>
+ *
+ * The checklist (locked board screen, "Get ready checklist"): the current task is the first open
+ * one, unless one was tapped. Done (swipe right) and skip (swipe left) end the current task; a
+ * tapped task moves up to just before the current one and becomes current (a skipped one comes
+ * back). After the tasks, or tapped early, "I'm at the gym" is current: swipe right to arrive,
+ * left for no gym today. Each task records when it became current and when it ended.
  */
 final class CommitmentRun {
-    enum Phase { RINGING, SNOOZED, QUIET, STARTED }
+    enum Phase { RINGING, SNOOZED, QUIET, STARTED, DONE }
 
-    /** Phone-made UUID, the run's id on the server and in the app's checklist. */
+    /** The current item when it is the arrival ("I'm at the gym"), not a task. */
+    static final String ARRIVAL = "arrival";
+
+    static final class Task {
+        final String id;
+        final String name;
+        final int minutes;
+        /** "open", "done" or "skipped". */
+        String status = "open";
+        long startedAt;
+        long at;
+
+        Task(String id, String name, int minutes) {
+            this.id = id;
+            this.name = name;
+            this.minutes = minutes;
+        }
+
+        boolean open() {
+            return "open".equals(status);
+        }
+    }
+
+    /** Phone-made UUID, the run's id on the server. */
     final String id;
     final String day;
     /** The plan's commitment alarm: id, name, at, startAt, endAt, tasks [{id, name, minutes}]. */
     final JSONObject alarm;
+    /** The tasks in their order now (a tapped one moves up). */
+    final List<Task> tasks = new ArrayList<>();
 
     Phase phase = Phase.RINGING;
     long rangAt;
@@ -31,11 +65,29 @@ final class CommitmentRun {
     long startedAt;
     long nextAt;
     long updatedAt;
+    /** The tapped task, while open; else the first open task is current. */
+    String currentId;
+    /** "I'm at the gym" was tapped before the tasks were through. */
+    boolean arrivalFirst;
+    long arrivedAt;
+    boolean noGym;
 
     CommitmentRun(String id, String day, JSONObject alarm) {
         this.id = id;
         this.day = day;
         this.alarm = alarm;
+    }
+
+    /** A new run for the plan's alarm, with its tasks as planned. */
+    static CommitmentRun fresh(String id, String day, JSONObject alarm) {
+        CommitmentRun run = new CommitmentRun(id, day, alarm);
+        JSONArray planned = alarm.optJSONArray("tasks");
+        for (int i = 0; planned != null && i < planned.length(); i++) {
+            JSONObject t = planned.optJSONObject(i);
+            if (t != null) run.tasks.add(new Task(t.optString("id"), t.optString("name"),
+                    t.optInt("minutes")));
+        }
+        return run;
     }
 
     String commitmentId() {
@@ -50,32 +102,175 @@ final class CommitmentRun {
         return alarm.optLong("startAt");
     }
 
-    /** The get-ready tasks' minutes, in order. */
+    /** The open tasks' minutes, in order (all of them until the checklist starts). */
     int[] taskMinutes() {
-        JSONArray tasks = alarm.optJSONArray("tasks");
-        int[] minutes = new int[tasks == null ? 0 : tasks.length()];
-        for (int i = 0; i < minutes.length; i++) {
-            JSONObject t = tasks.optJSONObject(i);
-            minutes[i] = t == null ? 0 : t.optInt("minutes");
-        }
+        List<Integer> open = new ArrayList<>();
+        for (Task t : tasks) if (t.open()) open.add(t.minutes);
+        int[] minutes = new int[open.size()];
+        for (int i = 0; i < minutes.length; i++) minutes[i] = open.get(i);
         return minutes;
     }
 
-    /** What the server keeps: a CommitmentRun body with no task events yet. */
+    // --- The checklist ---------------------------------------------------------------------
+
+    private Task task(String taskId) {
+        for (Task t : tasks) if (t.id.equals(taskId)) return t;
+        return null;
+    }
+
+    private Task firstOpen() {
+        for (Task t : tasks) if (t.open()) return t;
+        return null;
+    }
+
+    /** The current task's id, {@link #ARRIVAL}, or null once done. */
+    String current() {
+        if (phase == Phase.DONE) return null;
+        Task tapped = currentId == null ? null : task(currentId);
+        if (!arrivalFirst && tapped != null && tapped.open()) return tapped.id;
+        Task first = firstOpen();
+        return arrivalFirst || first == null ? ARRIVAL : first.id;
+    }
+
+    int doneCount() {
+        int done = 0;
+        for (Task t : tasks) if ("done".equals(t.status)) done++;
+        return done;
+    }
+
+    /** Start: the checklist begins with its first task. */
+    void start(long now) {
+        startedAt = now;
+        phase = Phase.STARTED;
+        nextAt = 0;
+        markStarted(now);
+    }
+
+    /** Swipe right on the current item: the task is done, or arrived. */
+    void done(long now) {
+        String current = current();
+        if (current == null) return;
+        if (ARRIVAL.equals(current)) {
+            arrivedAt = now;
+            phase = Phase.DONE;
+            return;
+        }
+        end(task(current), "done", now);
+    }
+
+    /** Swipe left on the current item: the task is skipped, or no gym today. */
+    void skip(long now) {
+        String current = current();
+        if (current == null) return;
+        if (ARRIVAL.equals(current)) {
+            noGym = true;
+            phase = Phase.DONE;
+            return;
+        }
+        end(task(current), "skipped", now);
+    }
+
+    private void end(Task t, String status, long now) {
+        t.status = status;
+        t.at = now;
+        currentId = null;
+        markStarted(now);
+    }
+
+    /** A tap on a task that isn't done: it moves up to just before the current one. */
+    void pick(String taskId, long now) {
+        if (phase == Phase.DONE) return;
+        Task t = task(taskId);
+        if (t == null || "done".equals(t.status)) return;
+        String current = current();
+        t.status = "open";
+        t.at = 0;
+        tasks.remove(t);
+        Task before = current == null || ARRIVAL.equals(current) ? null : task(current);
+        int at = before == null ? indexAfterLastClosed() : tasks.indexOf(before);
+        tasks.add(at, t);
+        currentId = t.id;
+        arrivalFirst = false;
+        markStarted(now);
+    }
+
+    /** Where a tapped task goes when the arrival is current: after the done and skipped ones. */
+    private int indexAfterLastClosed() {
+        int at = 0;
+        for (int i = 0; i < tasks.size(); i++) if (!tasks.get(i).open()) at = i + 1;
+        return at;
+    }
+
+    /** A tap on "I'm at the gym" before the tasks are through: it becomes current. */
+    void pickArrival() {
+        if (phase != Phase.DONE) arrivalFirst = true;
+    }
+
+    private void markStarted(long now) {
+        String current = current();
+        Task t = current == null || ARRIVAL.equals(current) ? null : task(current);
+        if (t != null && t.startedAt == 0) t.startedAt = now;
+    }
+
+    // --- JSON ----------------------------------------------------------------------------------
+
+    /** What the server keeps: a CommitmentRun body, with an event for each task done or skipped. */
     JSONObject body() throws JSONException {
+        JSONArray events = new JSONArray();
+        for (Task t : tasks) {
+            if (t.open()) continue;
+            events.put(new JSONObject()
+                    .put("taskId", t.id)
+                    .put("name", t.name)
+                    .put("plannedMinutes", t.minutes)
+                    .put("status", t.status)
+                    .put("startedAt", t.startedAt > 0 ? (Object) t.startedAt : JSONObject.NULL)
+                    .put("at", t.at));
+        }
         return new JSONObject()
                 .put("kind", "commitment")
                 .put("commitmentId", commitmentId())
                 .put("rangAt", rangAt)
                 .put("snoozedMinutes", snoozedMinutes)
                 .put("startedAt", startedAt > 0 ? (Object) startedAt : JSONObject.NULL)
-                .put("arrivedAt", JSONObject.NULL)
-                .put("skipped", false)
-                .put("tasks", new JSONArray());
+                .put("arrivedAt", arrivedAt > 0 ? (Object) arrivedAt : JSONObject.NULL)
+                .put("skipped", noGym)
+                .put("tasks", events);
+    }
+
+    /** What the app's checklist screen draws (lib/alarms/phone_ready.dart). */
+    JSONObject snapshot() throws JSONException {
+        JSONArray list = new JSONArray();
+        for (Task t : tasks) list.put(taskJson(t));
+        String current = current();
+        return new JSONObject()
+                .put("id", id)
+                .put("day", day)
+                .put("name", name())
+                .put("startAt", startAt())
+                .put("endAt", alarm.optLong("endAt"))
+                .put("phase", phase.name())
+                .put("startedAt", startedAt)
+                .put("arrivedAt", arrivedAt)
+                .put("noGym", noGym)
+                .put("current", current == null ? JSONObject.NULL : current)
+                .put("tasks", list);
+    }
+
+    private static JSONObject taskJson(Task t) throws JSONException {
+        return new JSONObject()
+                .put("id", t.id)
+                .put("name", t.name)
+                .put("minutes", t.minutes)
+                .put("status", t.status)
+                .put("startedAt", t.startedAt)
+                .put("at", t.at);
     }
 
     String toJsonString() {
         try {
+            JSONArray list = new JSONArray();
+            for (Task t : tasks) list.put(taskJson(t));
             return new JSONObject()
                     .put("id", id)
                     .put("day", day)
@@ -86,6 +281,11 @@ final class CommitmentRun {
                     .put("startedAt", startedAt)
                     .put("nextAt", nextAt)
                     .put("updatedAt", updatedAt)
+                    .put("currentId", currentId == null ? JSONObject.NULL : currentId)
+                    .put("arrivalFirst", arrivalFirst)
+                    .put("arrivedAt", arrivedAt)
+                    .put("noGym", noGym)
+                    .put("tasks", list)
                     .toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -104,6 +304,19 @@ final class CommitmentRun {
             run.startedAt = o.getLong("startedAt");
             run.nextAt = o.getLong("nextAt");
             run.updatedAt = o.getLong("updatedAt");
+            run.currentId = o.isNull("currentId") ? null : o.optString("currentId", null);
+            run.arrivalFirst = o.optBoolean("arrivalFirst");
+            run.arrivedAt = o.optLong("arrivedAt");
+            run.noGym = o.optBoolean("noGym");
+            JSONArray list = o.optJSONArray("tasks");
+            for (int i = 0; list != null && i < list.length(); i++) {
+                JSONObject t = list.getJSONObject(i);
+                Task task = new Task(t.getString("id"), t.getString("name"), t.getInt("minutes"));
+                task.status = t.optString("status", "open");
+                task.startedAt = t.optLong("startedAt");
+                task.at = t.optLong("at");
+                run.tasks.add(task);
+            }
             return run;
         } catch (JSONException | IllegalArgumentException e) {
             return null;

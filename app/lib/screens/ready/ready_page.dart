@@ -1,0 +1,85 @@
+// The get-ready checklist, wired (ADR 0031): loads the checklist the phone keeps for a
+// commitment alarm's run (lib/alarms/phone_ready.dart), sends each swipe and tap to it, and draws
+// what it answers (ready_screen.dart), with the minutes moving on the clock. Each step is also
+// taken into the outbox, so it reaches the server like a log. Back closes it; the run stays on
+// the phone.
+
+import 'package:flutter/widgets.dart';
+
+import '../../alarms/phone_ready.dart';
+import '../../app_scope.dart';
+import '../../theme/rhythm.dart';
+import '../../ui/minute_tick.dart';
+import 'ready_screen.dart';
+
+class ReadyPage extends StatefulWidget {
+  const ReadyPage({super.key, required this.runId, required this.onClose});
+
+  final String runId;
+  final VoidCallback onClose;
+
+  @override
+  State<ReadyPage> createState() => _ReadyPageState();
+}
+
+class _ReadyPageState extends State<ReadyPage> {
+  ReadyRun? _run;
+  bool _loaded = false;
+  bool _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) _load();
+  }
+
+  Future<void> _load() async {
+    _loaded = true;
+    final run = await AppScope.of(context).phoneReady.load(widget.runId);
+    if (!mounted) return;
+    if (run == null) {
+      // The phone has no such run (a newer one rang, or it was cleared): nothing to show.
+      widget.onClose();
+      return;
+    }
+    setState(() => _run = run);
+  }
+
+  Future<void> _act(ReadyAction action, {String? taskId}) async {
+    if (_busy) return;
+    _busy = true;
+    final services = AppScope.of(context);
+    try {
+      final run = await services.phoneReady.act(
+        widget.runId,
+        action,
+        taskId: taskId,
+      );
+      if (!mounted) return;
+      if (run != null) setState(() => _run = run);
+      services.runInbox.pull().ignore();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final run = _run;
+    if (run == null) return const ColoredBox(color: RhythmColors.surface);
+    final services = AppScope.of(context);
+    return MinuteTick(
+      clock: services.clock,
+      builder: (context, now) => ReadyScreen(
+        run: run,
+        now: now,
+        zone: services.zone.value,
+        onDone: () => _act(ReadyAction.done),
+        onSkip: () => _act(ReadyAction.skip),
+        onPick: (id) => _act(ReadyAction.pick, taskId: id),
+        onArrival: () => _act(ReadyAction.arrival),
+        onClose: widget.onClose,
+      ),
+    );
+  }
+}

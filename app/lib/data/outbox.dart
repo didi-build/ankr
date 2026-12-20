@@ -299,18 +299,24 @@ class Outbox extends ChangeNotifier {
     await _add([RoutinesItem(routines: routines, createdAt: _clock.now())]);
   }
 
-  /// Saves one alarm's morning as it stands now; [updatedAt] is this phone's clock.
+  /// Saves one alarm's morning as it stands now. [updatedAt] is this phone's clock when it
+  /// changed (now, unless the phone's alarm code says when). An older version of the same run
+  /// still waiting is replaced, so a morning of taps sends its latest state, not every step.
   Future<void> saveRun({
     required String runId,
     required String day,
     required Map<String, Object?> body,
-  }) {
+    int? updatedAt,
+  }) async {
+    for (final old in _items.whereType<RunItem>()) {
+      if (old.runId == runId && !old.stuck) await _store.remove(old.seq);
+    }
     final now = _clock.now();
-    return _add([
+    await _add([
       RunItem(
         runId: runId,
         day: day,
-        updatedAt: now,
+        updatedAt: updatedAt ?? now,
         body: body,
         createdAt: now,
       ),

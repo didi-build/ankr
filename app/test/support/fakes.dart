@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/alarms/speed_meter.dart';
 import 'package:ankr/auth/auth_client.dart';
 import 'package:ankr/auth/credentials.dart';
@@ -119,4 +120,102 @@ class FakePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> frames(FrameStats stats) async => reported.add(stats);
+}
+
+/// The phone's get-ready checklist (CommitmentRun.java), played in Dart: the same steps, in
+/// memory. [steps] records what the app sent.
+class FakePhoneReady implements PhoneReady {
+  FakePhoneReady(this.run);
+
+  ReadyRun? run;
+  final steps = <String>[];
+
+  @override
+  Future<ReadyRun?> load(String runId) async => run?.id == runId ? run : null;
+
+  @override
+  Future<ReadyRun?> act(
+    String runId,
+    ReadyAction action, {
+    String? taskId,
+  }) async {
+    final r = run;
+    if (r == null || r.id != runId) return null;
+    steps.add(taskId == null ? action.name : '${action.name} $taskId');
+    final tasks = [...r.tasks];
+    var current = r.current;
+    var done = r.done;
+    int? arrivedAt = r.arrivedAt;
+    var noGym = r.noGym;
+    ReadyTask with_(ReadyTask t, ReadyStatus s) =>
+        ReadyTask(id: t.id, name: t.name, minutes: t.minutes, status: s);
+    String? firstOpen() => tasks.where((t) => t.open).firstOrNull?.id;
+    switch (action) {
+      case ReadyAction.done || ReadyAction.skip:
+        if (current == arrival) {
+          done = true;
+          if (action == ReadyAction.done) arrivedAt = r.startAt - 16 * 60000;
+          noGym = action == ReadyAction.skip;
+          current = null;
+        } else {
+          final i = tasks.indexWhere((t) => t.id == current);
+          tasks[i] = with_(
+            tasks[i],
+            action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
+          );
+          current = firstOpen() ?? arrival;
+        }
+      case ReadyAction.pick:
+        final i = tasks.indexWhere((t) => t.id == taskId);
+        final picked = with_(tasks.removeAt(i), ReadyStatus.open);
+        final before = tasks.indexWhere((t) => t.id == current);
+        tasks.insert(before < 0 ? tasks.length : before, picked);
+        current = picked.id;
+      case ReadyAction.arrival:
+        current = arrival;
+    }
+    return run = ReadyRun(
+      id: r.id,
+      name: r.name,
+      startAt: r.startAt,
+      tasks: tasks,
+      current: current,
+      done: done,
+      arrivedAt: arrivedAt,
+      noGym: noGym,
+    );
+  }
+}
+
+/// A gym checklist as the phone hands it over: [statuses] per task (open by default), the
+/// current one the first open.
+ReadyRun gymRun({
+  required int startAt,
+  Map<String, ReadyStatus> statuses = const {},
+  String? current,
+}) {
+  const plan = [
+    ('teeth', 'Brush my teeth', 3),
+    ('clothes', 'Put on gym clothes', 5),
+    ('water', 'Fill my water bottle', 2),
+    ('bag', 'Pack my gym bag', 5),
+    ('out', 'Head out to the gym', 10),
+  ];
+  final tasks = [
+    for (final (id, name, minutes) in plan)
+      ReadyTask(
+        id: id,
+        name: name,
+        minutes: minutes,
+        status: statuses[id] ?? ReadyStatus.open,
+      ),
+  ];
+  return ReadyRun(
+    id: 'r1',
+    name: 'Gym',
+    startAt: startAt,
+    tasks: tasks,
+    current: current ?? tasks.where((t) => t.open).firstOrNull?.id ?? arrival,
+    done: false,
+  );
 }

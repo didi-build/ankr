@@ -10,7 +10,7 @@ void main() {
     expect(parseAppLink('ankr://app/add'), const AppLink(AppPage.add));
     expect(
       parseAppLink('ankr://app/ready?run=r1'),
-      const AppLink(AppPage.today),
+      const AppLink(AppPage.today, readyRun: 'r1'),
     );
     expect(parseAppLink('ankr://app/'), const AppLink(AppPage.today));
     expect(parseAppLink('ankr://app'), const AppLink(AppPage.today));
