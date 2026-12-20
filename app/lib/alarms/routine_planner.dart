@@ -7,6 +7,7 @@
 
 import 'package:flutter/services.dart';
 
+import '../data/data_cache.dart' show freshMs;
 import '../data/queries.dart';
 import '../data/routines_on_phone.dart';
 import '../data/today_planner.dart';
@@ -40,12 +41,22 @@ class RoutinePlanner extends PhonePlanner {
     required super.sink,
   });
 
+  /// When the routines were last asked for: a failed ask leaves the entry stale, and every
+  /// change would ask again, so asks are at most one per [freshMs].
+  int? _askedAt;
+
   @override
   Object? buildSignedIn() {
-    // Asks only when nothing is known or a write made it out of date, not on every change.
+    // Asks when nothing is known or a write made it out of date, not on every change.
     final query = routinesQuery(api);
     final known = cache.peek(query);
-    if (!known.hasData || known.stale) cache.prefetch(query);
+    final now = clock.now();
+    final asked = _askedAt;
+    if ((!known.hasData || known.stale) &&
+        (asked == null || now - asked >= freshMs)) {
+      _askedAt = now;
+      cache.prefetch(query);
+    }
     final routines = routinesOnPhone(cache: cache, api: api, outbox: outbox);
     if (routines == null) return null;
     return routinePlanFor(routines, zone: zone.value, now: clock.now());

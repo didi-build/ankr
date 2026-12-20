@@ -85,4 +85,18 @@ void main() {
     await settle();
     expect(sent.last, isNull);
   });
+
+  test('a failed ask is not repeated on every change', () async {
+    server.routes['/api/routines'] = (503, {'error': 'down'});
+    services.cache.invalidateAll();
+    await settle();
+    for (var i = 0; i < 5; i++) {
+      services.cache.invalidateAll();
+      await settle();
+    }
+    expect(
+      server.requests.where((r) => r.url.path == '/api/routines').length,
+      lessThanOrEqualTo(2),
+    );
+  });
 }
