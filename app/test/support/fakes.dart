@@ -130,6 +130,15 @@ class FakePhoneReady implements PhoneReady {
   ReadyRun? run;
   final steps = <String>[];
 
+  /// The run floating over other apps, or null.
+  String? floating;
+
+  @override
+  Future<void> float(String runId) async => floating = runId;
+
+  @override
+  Future<void> unfloat() async => floating = null;
+
   @override
   Future<ReadyRun?> load(String runId) async => run?.id == runId ? run : null;
 

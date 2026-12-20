@@ -1,7 +1,8 @@
 // Seam: the get-ready checklist (lib/screens/ready/) in the whole app, opened by a commitment
 // alarm's Start link (ankr://app/ready?run=…), against a fake of the phone's checklist
 // (CommitmentRun.java's steps, played in Dart). Proves the link opens it over Today, swipes and
-// taps reach the phone and redraw from its answer, the arrival ends it, and Done closes it.
+// taps reach the phone and redraw from its answer, the arrival ends it, Done closes it, and
+// leaving the app floats it over other apps until the app is back.
 
 import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/app_services.dart';
@@ -71,6 +72,25 @@ void main() {
     expect(find.text('5 min ahead'), findsOneWidget);
     expect(find.text("I'm at the gym"), findsOneWidget);
   });
+
+  testWidgets(
+    'leaving the app floats the checklist; coming back reads it again',
+    (tester) async {
+      await open(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(phone.floating, 'r1');
+
+      // Done on the floating card while away: the phone's checklist moved on.
+      await phone.act('r1', ReadyAction.done);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(phone.floating, isNull);
+      expect(find.text('8 min ahead'), findsOneWidget);
+      expect(find.text('5 min ahead'), findsNothing);
+    },
+  );
 
   testWidgets('swipe right is done, left is skip, a tap brings a task back', (
     tester,

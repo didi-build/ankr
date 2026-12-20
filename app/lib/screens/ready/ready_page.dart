@@ -2,7 +2,8 @@
 // commitment alarm's run (lib/alarms/phone_ready.dart), sends each swipe and tap to it, and draws
 // what it answers (ready_screen.dart), with the minutes moving on the clock. Each step is also
 // taken into the outbox, so it reaches the server like a log. Back closes it; the run stays on
-// the phone.
+// the phone. Leaving the app with it open floats it over other apps (ReadyFloat.java); coming
+// back takes that away and reads the checklist again, since it may have moved on out there.
 
 import 'package:flutter/widgets.dart';
 
@@ -26,6 +27,32 @@ class _ReadyPageState extends State<ReadyPage> {
   ReadyRun? _run;
   bool _loaded = false;
   bool _busy = false;
+  late final AppLifecycleListener _lifecycle;
+  PhoneReady? _phone;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onHide: _float, onShow: _back);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _phone?.unfloat().ignore();
+    super.dispose();
+  }
+
+  void _float() {
+    final run = _run;
+    if (run == null || run.done) return;
+    _phone?.float(widget.runId).ignore();
+  }
+
+  void _back() {
+    _phone?.unfloat().ignore();
+    if (_run != null) _load();
+  }
 
   @override
   void didChangeDependencies() {
@@ -35,7 +62,8 @@ class _ReadyPageState extends State<ReadyPage> {
 
   Future<void> _load() async {
     _loaded = true;
-    final run = await AppScope.of(context).phoneReady.load(widget.runId);
+    final phone = _phone = AppScope.of(context).phoneReady;
+    final run = await phone.load(widget.runId);
     if (!mounted) return;
     if (run == null) {
       // The phone has no such run (a newer one rang, or it was cleared): nothing to show.

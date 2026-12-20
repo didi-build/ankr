@@ -94,6 +94,7 @@ final class CommitmentAlarms {
         }
         RingService.stop(context, RingService.Kind.COMMITMENT);
         CommitmentBanner.hide(context);
+        ReadyFloat.hide(context);
         clearNotes(context);
         prefs(context).edit().remove(RUN).apply();
     }
@@ -179,7 +180,7 @@ final class CommitmentAlarms {
         }
     }
 
-    // --- The checklist (the app's screen and, later, the floating card) -------------------------
+    // --- The checklist (the app's screen and the floating card, ReadyFloat) -------------------------
 
     /** The checklist of run {@code runId} as the app draws it, or null if it isn't the current one. */
     static String readyRun(Context context, String runId) {
