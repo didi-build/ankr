@@ -95,6 +95,7 @@ class FakePhoneAlarms implements PhoneAlarms {
   String? appVersion;
   final asked = <PhonePermission>[];
   int testNudges = 0;
+  final testCommitments = <Map<String, Object?>>[];
   int devLogs = 0;
 
   @override
@@ -105,6 +106,10 @@ class FakePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> testNudge() async => testNudges++;
+
+  @override
+  Future<void> testCommitment(Map<String, Object?> alarm) async =>
+      testCommitments.add(alarm);
 
   @override
   Future<void> openDevLog() async => devLogs++;

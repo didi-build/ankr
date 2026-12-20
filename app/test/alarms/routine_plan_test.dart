@@ -89,6 +89,22 @@ void main() {
   );
 
   test(
+    'a test alarm rings in 10 s, with the start its tasks and buffer after',
+    () {
+      final gym = routines.commitments.single;
+      final now = at('2026-12-20T04:21');
+      final alarm = testAlarmFor(gym, zone: zone, now: now);
+      expect(alarm['day'], '2026-12-20');
+      expect(alarm['at'], now + 10000);
+      // Gym 8:30-9:30, rings 8:00: the start is 30 min after the ring, the end an hour later.
+      expect(alarm['startAt'], now + 10000 + 30 * 60000);
+      expect(alarm['endAt'], now + 10000 + 90 * 60000);
+      expect(alarm['test'], true);
+      expect((alarm['tasks']! as List).length, gym.tasks.length);
+    },
+  );
+
+  test(
     'the wake alarm shows what is coming up that day and breakfast at 9:30',
     () {
       final plan = routinePlanFor(

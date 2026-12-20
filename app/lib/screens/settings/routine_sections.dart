@@ -33,6 +33,7 @@ class RoutineActions {
     required this.taskRemove,
     required this.taskAdd,
     required this.taskMove,
+    required this.test,
     required this.undo,
     required this.addCommitment,
   });
@@ -56,6 +57,9 @@ class RoutineActions {
 
   /// A task dragged by its handle from one place to another (positions before the move).
   final void Function(String id, int from, int to) taskMove;
+
+  /// Rings this commitment's alarm in a few seconds, to try it out.
+  final ValueChanged<String> test;
 
   /// Puts the last removed task back.
   final VoidCallback undo;
@@ -226,6 +230,17 @@ class CommitmentSection extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+        Press(
+          onTap: a == null ? null : () => a.test(c.id),
+          label: 'Test the ${c.name} alarm',
+          child: const SizedBox(
+            height: 44,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Test alarm', style: _link),
             ),
           ),
         ),

@@ -94,6 +94,11 @@ final class CommitmentRun {
         return alarm.optString("id");
     }
 
+    /** A test from Settings: never kept as a run, never counted as the day's ring. */
+    boolean isTest() {
+        return alarm.optBoolean("test");
+    }
+
     String name() {
         return alarm.optString("name");
     }
