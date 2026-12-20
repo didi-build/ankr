@@ -143,10 +143,13 @@ class AlarmsChannel(
             }
             "version" -> result.success(version())
             "opened" -> {
-                // Once per process: a cold open, from the process starting to the first screen.
+                // Once per process: from the app being opened to the first screen. An alarm or a
+                // re-arm can start the process long before anyone opens the app, so the clock
+                // starts at the later of the process start and the screen's creation.
                 if (!openMeasured) {
                     openMeasured = true
-                    val ms = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+                    val from = maxOf(Process.getStartUptimeMillis(), MainActivity.createdAt)
+                    val ms = SystemClock.uptimeMillis() - from
                     NudgeStore(context).saveOpen("${clock()} opened in $ms ms")
                 }
                 result.success(null)

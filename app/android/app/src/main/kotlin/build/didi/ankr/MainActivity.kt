@@ -2,6 +2,7 @@ package build.didi.ankr
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -13,6 +14,7 @@ class MainActivity : FlutterActivity() {
     private var widget: WidgetChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        createdAt = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         nudgeSeen(intent)
         // A relaunch after Android closed the app keeps its old intent: open its page only once.
@@ -59,5 +61,11 @@ class MainActivity : FlutterActivity() {
         val logging = intent?.getBooleanExtra(AppLinks.EXTRA_FROM_NUDGE, false) == true &&
             target != null && AppLinks.isPage(target) && target.path == "/add"
         NudgeAlarms.seen(this, logging)
+    }
+
+    companion object {
+        /** When the app's screen was last created (uptime ms), for the open time in the log. */
+        @Volatile
+        var createdAt = 0L
     }
 }
