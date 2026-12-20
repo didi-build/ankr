@@ -1,0 +1,665 @@
+package build.didi.ankr;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.LinearGradient;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.DecelerateInterpolator;
+import android.window.OnBackInvokedDispatcher;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.util.Date;
+
+/**
+ * The wake alarm's screen, "First light" (board screen 1, locked by Didi 2026-12-20). Light sky,
+ * the time, and cards for what's coming up today (min until the gym, time until breakfast), each
+ * with a bar that drains from the planned ring. Slide the sun up over the horizon to stop it; a
+ * full-width Snooze while the ladder lasts. After the slide, "Good morning"; five minutes later,
+ * "Still up?". Over the lock screen through the full-screen intent, and over other apps.
+ *
+ * Shows whatever the morning's run is at ({@link WakeRun.Phase}), and follows it: Snooze from the
+ * notification closes it, "Still up?" brings it back.
+ */
+public class WakeActivity extends Activity {
+    private static final int ON = Color.parseColor("#042F2B");
+    private static final int SEA = Color.parseColor("#14B8A6");
+    private static final int SEA_TEXT = Color.parseColor("#0F766E");
+    private static final int MUTED = Color.parseColor("#5F5F59");
+    private static final int DAY_TEXT = Color.parseColor("#2F4F4B");
+    private static final int EDGE = Color.parseColor("#9FDCD3");
+    private static final long TICK_MS = 1_000;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private WakeRun.Phase showing;
+    private FrameLayout root;
+    private int insetTop;
+    private int insetBottom;
+    /** Live parts of the ringing screen, brought up to date each tick. */
+    private TextView time;
+    private LinearLayout cards;
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            follow();
+            handler.postDelayed(this, TICK_MS);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        try {
+            showOverLockScreen();
+        } catch (RuntimeException e) {
+            CrashLog.save(this, e);
+            WakeAlarms.log(this, "screen: lock screen setup failed: " + e);
+        }
+        root = new FrameLayout(this);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = topInset(insets);
+            int bottom = bottomInset(insets);
+            if (top != insetTop || bottom != insetBottom) {
+                insetTop = top;
+                insetBottom = bottom;
+                if (showing != null) render(showing);
+            }
+            return insets;
+        });
+        setContentView(root);
+        try {
+            drawUnderSystemBars();
+        } catch (RuntimeException e) {
+            CrashLog.save(this, e);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
+        follow();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        follow();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(tick);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    /** Back never stops a ringing alarm; otherwise it closes the screen. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        back();
+    }
+
+    private void back() {
+        if (showing != WakeRun.Phase.RINGING) finish();
+    }
+
+    /** Shows the run's phase; brings the ringing screen's time and cards up to date. */
+    private void follow() {
+        WakeRun run = WakeAlarms.run(this);
+        WakeRun.Phase phase = run == null ? WakeRun.Phase.DONE : run.phase;
+        if (phase == WakeRun.Phase.SNOOZED || phase == WakeRun.Phase.DONE) {
+            finish();
+            return;
+        }
+        if (phase != showing) {
+            showing = phase;
+            render(phase);
+        } else if (phase == WakeRun.Phase.RINGING) {
+            update(run);
+        }
+    }
+
+    private void render(WakeRun.Phase phase) {
+        WakeRun run = WakeAlarms.run(this);
+        if (run == null) return;
+        root.removeAllViews();
+        time = null;
+        cards = null;
+        try {
+            if (phase == WakeRun.Phase.RINGING) {
+                root.addView(ringing(run), match());
+                update(run);
+            } else if (phase == WakeRun.Phase.UP) {
+                root.addView(morning(run), match());
+            } else if (phase == WakeRun.Phase.ASKING) {
+                root.addView(check(), match());
+            }
+        } catch (RuntimeException e) {
+            // Never lose the alarm to a drawing bug: log it and show plain buttons.
+            CrashLog.save(this, e);
+            WakeAlarms.log(this, "screen: drawing failed, plain one shown: " + e);
+            root.removeAllViews();
+            root.addView(plain(run), match());
+        }
+    }
+
+    // --- Ringing ---------------------------------------------------------------------------
+
+    private View ringing(WakeRun run) {
+        FrameLayout screen = new FrameLayout(this);
+        SunSky sky = new SunSky(this, () -> {
+            WakeAlarms.up(this);
+            follow();
+        });
+        screen.addView(sky, match());
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(28), insetTop + dp(44), dp(28), 0);
+        top.addView(text(run.ring == 0 ? "WAKE UP" : "WAKE UP · RING " + (run.ring + 1), 12,
+                700, SEA_TEXT, 0.12f));
+        time = text("", 84, 800, ON, -0.03f);
+        time.setIncludeFontPadding(false);
+        top.addView(time);
+        top.addView(text(WakeText.dayLine(run, System.currentTimeMillis()), 15, 400, DAY_TEXT, 0));
+        cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cardsLp = wrap();
+        cardsLp.topMargin = dp(12);
+        top.addView(cards, cardsLp);
+        screen.addView(top, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        int snooze = run.snoozeMinutes();
+        if (snooze > 0) {
+            Button b = pill("Snooze · " + snooze + " min");
+            b.setOnClickListener(v -> {
+                WakeAlarms.snooze(this);
+                finish();
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
+            lp.leftMargin = dp(20);
+            lp.rightMargin = dp(20);
+            lp.bottomMargin = insetBottom + dp(28);
+            screen.addView(b, lp);
+        }
+        return screen;
+    }
+
+    /** The time now and the cards, each tick. */
+    private void update(WakeRun run) {
+        if (time == null || cards == null) return;
+        long now = System.currentTimeMillis();
+        boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
+        time.setText(android.text.format.DateFormat.format(h24 ? "H:mm" : "h:mm", new Date(now)));
+        cards.removeAllViews();
+        JSONObject next = WakeText.nextCommitment(run, now);
+        if (next != null) {
+            long at = next.optLong("at");
+            cards.addView(card(WakeText.duration(at - now) + " until "
+                    + WakeText.inLine(next.optString("name")), 24, at,
+                    WakeText.left(run.plannedAt, at, now)));
+        }
+        long breakfast = WakeText.breakfastAt(run, now);
+        if (breakfast > 0) {
+            View card = card(WakeText.duration(breakfast - now) + " until breakfast", 20,
+                    breakfast, WakeText.left(run.plannedAt, breakfast, now));
+            if (cards.getChildCount() > 0) {
+                ((LinearLayout.LayoutParams) card.getLayoutParams()).topMargin = dp(10);
+            }
+            cards.addView(card);
+        }
+    }
+
+    /** "45 min until gym · 8:30" over a bar. */
+    private View card(String title, int size, long at, float left) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(rounded(Color.argb(191, 255, 255, 255), dp(16), 0));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.BOTTOM);
+        TextView name = text(title, size, 800, ON, 0);
+        row.addView(name, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(text(WakeAlarms.clock(this, at), 13, 400, ON, 0));
+        card.addView(row);
+        Bar bar = new Bar(this, left);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+        barLp.topMargin = dp(8);
+        card.addView(bar, barLp);
+        card.setLayoutParams(wrap());
+        return card;
+    }
+
+    // --- After the slide ---------------------------------------------------------------------
+
+    private View morning(WakeRun run) {
+        LinearLayout page = page(Color.WHITE, Color.parseColor("#E9FAF7"));
+        page.addView(text("GOOD MORNING", 12, 700, SEA_TEXT, 0.12f));
+        page.addView(title("You're up at " + WakeAlarms.clock(this, run.upAt) + "."));
+        JSONObject commitment = WakeAlarms.commitmentOn(this, run.day);
+        String body = "In " + run.stillUpAfterMinutes + " min Ankr checks you're still up.";
+        if (commitment != null && commitment.optLong("at") > System.currentTimeMillis()) {
+            body = commitment.optString("name") + " alarm rings at "
+                    + WakeAlarms.clock(this, commitment.optLong("at")) + ". " + body;
+        }
+        page.addView(text(body, 16, 400, MUTED, 0));
+        addBottom(page, cta("Done", v -> finish()));
+        return page;
+    }
+
+    private View check() {
+        LinearLayout page = page(Color.WHITE, Color.WHITE);
+        page.addView(text("STILL UP?", 12, 700, SEA_TEXT, 0.12f));
+        page.addView(title("Just checking you didn't drift off."));
+        WakeRun run = WakeAlarms.run(this);
+        int wait = run == null ? 2 : run.stillUpWaitMinutes;
+        page.addView(text("No answer in " + wait + " min and the alarm comes back.", 16, 400,
+                MUTED, 0));
+        addBottom(page, cta("I'm up", v -> {
+            WakeAlarms.stillUp(this);
+            WakeRun done = WakeAlarms.run(this);
+            if (done != null && done.upAt > 0) {
+                Toast.makeText(this, "Day started. Up at " + WakeAlarms.clock(this, done.upAt)
+                        + ".", Toast.LENGTH_LONG).show();
+            }
+            finish();
+        }));
+        return page;
+    }
+
+    /** If the drawn screen fails: the same choices as plain buttons. */
+    private View plain(WakeRun run) {
+        LinearLayout page = page(Color.WHITE, Color.WHITE);
+        if (run.phase == WakeRun.Phase.ASKING) {
+            page.addView(title("Still up?"));
+            addBottom(page, cta("I'm up", v -> {
+                WakeAlarms.stillUp(this);
+                finish();
+            }));
+            return page;
+        }
+        page.addView(title("Wake up"));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.addView(cta("I'm up", v -> {
+            WakeAlarms.up(this);
+            follow();
+        }));
+        if (run.snoozeMinutes() > 0) {
+            Button snooze = pill("Snooze · " + run.snoozeMinutes() + " min");
+            snooze.setOnClickListener(v -> {
+                WakeAlarms.snooze(this);
+                finish();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+            lp.topMargin = dp(10);
+            buttons.addView(snooze, lp);
+        }
+        addBottom(page, buttons);
+        return page;
+    }
+
+    // --- Pieces --------------------------------------------------------------------------------
+
+    private LinearLayout page(int top, int bottom) {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(28), insetTop + dp(60), dp(28), insetBottom + dp(28));
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {top, bottom}));
+        return page;
+    }
+
+    private void addBottom(LinearLayout page, View view) {
+        View space = new View(this);
+        page.addView(space, new LinearLayout.LayoutParams(1, 0, 1));
+        page.addView(view, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private TextView title(String s) {
+        TextView t = text(s, 36, 800, Color.parseColor("#0D0D0D"), -0.01f);
+        t.setLineSpacing(0, 1.05f);
+        t.setPadding(0, dp(12), 0, dp(12));
+        return t;
+    }
+
+    private Button cta(String label, View.OnClickListener click) {
+        Button b = button(label, 17, ON);
+        b.setBackground(rounded(SEA, dp(14), 0));
+        b.setMinHeight(dp(52));
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    /** The light pill button on the sky (Snooze). */
+    private Button pill(String label) {
+        Button b = button(label, 16, ON);
+        b.setBackground(rounded(Color.argb(191, 255, 255, 255), dp(999), EDGE));
+        return b;
+    }
+
+    private Button button(String label, int sp, int color) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(color);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        b.setTypeface(AlarmActivity.weight(800));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private TextView text(String s, float sp, int weight, int color, float spacing) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTypeface(AlarmActivity.weight(weight));
+        t.setTextColor(color);
+        if (spacing != 0) t.setLetterSpacing(spacing);
+        t.setFontFeatureSettings("tnum");
+        return t;
+    }
+
+    private GradientDrawable rounded(int fill, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radius);
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    private static FrameLayout.LayoutParams match() {
+        return new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+    }
+
+    private static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static int topInset(WindowInsets insets) {
+        return insets.getSystemWindowInsetTop();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static int bottomInset(WindowInsets insets) {
+        return insets.getSystemWindowInsetBottom();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void showOverLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /** After setContentView, as AlarmActivity learned: before it there is no decor view. */
+    @SuppressWarnings("deprecation")
+    private void drawUnderSystemBars() {
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                bars.setSystemBarsAppearance(light, light);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+    }
+
+    /** A card's time bar: dark ink on pale sea, full at the planned ring. */
+    static final class Bar extends View {
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float left;
+
+        Bar(Context context, float left) {
+            super(context);
+            this.left = left;
+            track.setColor(Color.parseColor("#C9ECE7"));
+            fill.setColor(ON);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float r = getHeight() / 2f;
+            canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, track);
+            if (left > 0) {
+                canvas.drawRoundRect(new RectF(0, 0, getWidth() * left, getHeight()), r, r, fill);
+            }
+        }
+    }
+
+    /**
+     * The sky, the sea and the sun. Drag the sun up over the horizon; most of the way, and it
+     * rises the rest and the alarm stops. The sky lightens as it rises. TalkBack: a double tap
+     * ("I'm up") does the same.
+     */
+    static final class SunSky extends View {
+        private final Runnable onUp;
+        private final Paint sky = new Paint();
+        private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sun = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sea = new Paint();
+        private final Paint edge = new Paint();
+        private final Paint chevron = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        private float lift;
+        private float downY = -1;
+        private float downLift;
+        private boolean done;
+        private ValueAnimator animator;
+
+        SunSky(Context context, Runnable onUp) {
+            super(context);
+            this.onUp = onUp;
+            density = context.getResources().getDisplayMetrics().density;
+            sun.setColor(SEA);
+            sea.setColor(Color.parseColor("#F3FBFA"));
+            edge.setColor(EDGE);
+            chevron.setColor(ON);
+            chevron.setStyle(Paint.Style.STROKE);
+            chevron.setStrokeWidth(2.6f * density);
+            chevron.setStrokeCap(Paint.Cap.ROUND);
+            chevron.setStrokeJoin(Paint.Join.ROUND);
+            label.setColor(ON);
+            label.setTextAlign(Paint.Align.CENTER);
+            label.setTypeface(AlarmActivity.weight(700));
+            label.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16,
+                    context.getResources().getDisplayMetrics()));
+            setFocusable(true);
+            setClickable(true);
+            setContentDescription("Sun on the horizon. Slide it up to stop the alarm.");
+        }
+
+        private float horizon() {
+            return getHeight() * 0.70f;
+        }
+
+        private float path() {
+            return getHeight() * 0.39f;
+        }
+
+        private float radius() {
+            return 85 * density;
+        }
+
+        private float centerY() {
+            return horizon() + 15 * density - lift;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float hz = horizon();
+            float k = path() > 0 ? lift / path() : 0;
+            sky.setShader(new LinearGradient(0, 0, 0, hz,
+                    Color.rgb(Math.round(200 + k * 55), Math.round(232 + k * 23),
+                            Math.round(228 + k * 27)),
+                    Color.rgb(Math.round(150 + k * 90), Math.round(222 + k * 28),
+                            Math.round(212 + k * 33)),
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, hz, sky);
+            float cx = w / 2f;
+            float cy = centerY();
+            float r = radius();
+            float halo = r + 80 * density;
+            glow.setShader(new RadialGradient(cx, cy, halo,
+                    new int[] {Color.argb(64, 20, 184, 166), Color.argb(0, 20, 184, 166)},
+                    new float[] {r / halo, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, halo, glow);
+            canvas.drawCircle(cx, cy, r, sun);
+            // Two chevrons at the top of the sun: up.
+            float top = cy - r + 22 * density;
+            float s = density;
+            Path p = new Path();
+            p.moveTo(cx - 9 * s, top + 18 * s);
+            p.lineTo(cx, top + 9 * s);
+            p.lineTo(cx + 9 * s, top + 18 * s);
+            p.moveTo(cx - 9 * s, top + 32 * s);
+            p.lineTo(cx, top + 23 * s);
+            p.lineTo(cx + 9 * s, top + 32 * s);
+            canvas.drawPath(p, chevron);
+            canvas.drawRect(0, hz, w, getHeight(), sea);
+            canvas.drawRect(0, hz, w, hz + 2 * density, edge);
+            canvas.drawText("Slide the sun up · I'm up", cx, hz + 66 * density, label);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (done) return true;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    float dx = e.getX() - getWidth() / 2f;
+                    float dy = e.getY() - centerY();
+                    float reach = radius() + 16 * density;
+                    if (dx * dx + dy * dy > reach * reach) return false;
+                    if (animator != null) animator.cancel();
+                    downY = e.getY();
+                    downLift = lift;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE:
+                    if (downY < 0) return false;
+                    lift = Math.max(0, Math.min(path(), downLift + downY - e.getY()));
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (downY < 0) return false;
+                    downY = -1;
+                    if (lift >= path() * 0.9f) {
+                        rise();
+                    } else {
+                        animateTo(0, 350, null);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            if (!done) rise();
+            return true;
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_CLICK, "I'm up"));
+        }
+
+        private void rise() {
+            done = true;
+            animateTo(path(), 250, onUp);
+        }
+
+        private void animateTo(float target, long ms, Runnable then) {
+            if (animator != null) animator.cancel();
+            animator = ValueAnimator.ofFloat(lift, target);
+            animator.setDuration(ms);
+            animator.setInterpolator(new DecelerateInterpolator(2f));
+            animator.addUpdateListener(a -> {
+                lift = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            if (then != null) {
+                animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(android.animation.Animator a) {
+                        then.run();
+                    }
+                });
+            }
+            animator.start();
+        }
+    }
+}

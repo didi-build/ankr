@@ -14,6 +14,7 @@ import 'package:sqflite/sqflite.dart';
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
 import 'alarms/phone_alarms.dart';
+import 'alarms/phone_runs.dart';
 import 'alarms/routine_planner.dart';
 import 'alarms/speed_meter.dart';
 import 'links/app_links.dart';
@@ -57,6 +58,7 @@ class AppServices {
     this.takeLink = phoneTakeLink,
     this.listenLinks = listenForPhoneLinks,
     this.phoneAlarms = const DevicePhoneAlarms(),
+    PhoneRuns phoneRuns = const DevicePhoneRuns(),
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -110,15 +112,16 @@ class AppServices {
       clock: clock,
       sink: routineSink,
     );
+    runInbox = PhoneRunInbox(phone: phoneRuns, outbox: outbox);
   }
 
   SignInStep? _lastStep;
 
-  /// Signing in (again) sends what waited in the outbox.
+  /// Signing in (again) sends what waited in the outbox, with the mornings the phone kept.
   void _signInChanged() {
     final step = signIn.step;
     if (step == SignInStep.signedIn && _lastStep != SignInStep.signedIn) {
-      outbox.flush().ignore();
+      _sendRuns().ignore();
     }
     _lastStep = step;
   }
@@ -166,6 +169,15 @@ class AppServices {
 
   /// Keeps the wake alarm and commitment alarms in step with Settings (ADR 0031).
   late final RoutinePlanner routineAlarms;
+
+  /// The mornings the phone's wake alarm kept, taken into the outbox (ADR 0031).
+  late final PhoneRunInbox runInbox;
+
+  /// Sends the outbox, and takes in the phone's kept mornings (each one saved sends again).
+  Future<void> _sendRuns() async {
+    outbox.flush().ignore();
+    await runInbox.pull();
+  }
 
   /// Add's live camera, made each time the viewfinder opens (a fake in tests).
   final AddCamera Function() newCamera;
@@ -229,7 +241,7 @@ class AppServices {
   void resumed() {
     _refreshZone().ignore();
     if (signIn.step != SignInStep.signedIn) return;
-    outbox.flush().ignore();
+    _sendRuns().ignore();
     cache.invalidateAll();
   }
 

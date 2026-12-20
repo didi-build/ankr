@@ -1,7 +1,7 @@
 // The routine alarm plan the app last handed over (lib/alarms/routine_plan.dart, ADR 0031): the
 // wake alarm and commitment alarms for the next week, as JSON. Kept in its own preferences so the
-// alarm code can arm from it with the app closed and after a reboot. The plan's alarms are armed
-// by the wake and commitment alarm code (later steps of the build); until then it is only kept.
+// alarm code can arm from it with the app closed and after a reboot: WakeAlarms arms the wake
+// alarm; commitment alarms come in a later step of the build.
 
 package build.didi.ankr
 

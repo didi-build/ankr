@@ -63,10 +63,20 @@ class AlarmsChannel(
                     result.error("bad_plan", "not a routine plan this app reads", null)
                     return
                 }
+                WakeAlarms.arm(context)
                 result.success(null)
             }
             "clearRoutines" -> {
                 RoutinePlanStore(context).clear()
+                WakeAlarms.forget(context)
+                result.success(null)
+            }
+            // Mornings the wake alarm kept for the app to send: a JSON array of
+            // {id, day, updatedAt, body}, then the ones it has taken ({id, updatedAt}).
+            "takeRuns" -> result.success(WakeAlarms.pendingRuns(context))
+            "doneRuns" -> {
+                val taken = call.argument<String>("runs")
+                if (taken != null) WakeAlarms.dropRuns(context, taken)
                 result.success(null)
             }
             "perms" -> result.success(AppLinks.perms(context))
