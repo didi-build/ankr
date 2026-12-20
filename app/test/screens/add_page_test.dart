@@ -162,7 +162,7 @@ void main() {
           server.routes['/api/entries/$entryId'] = {'ok': true};
         case PhotoItem(:final entryId, :final photoId):
           server.routes['/api/entries/$entryId/photos/$photoId'] = {'ok': true};
-        case CloseDayItem():
+        case CloseDayItem() || RoutinesItem() || RunItem():
           break;
       }
     }
