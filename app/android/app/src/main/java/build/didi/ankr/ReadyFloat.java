@@ -108,7 +108,7 @@ final class ReadyFloat {
         }
     }
 
-    /** The card along the bottom, or the pill at the right; only it takes touches. */
+    /** The card along the top (Didi, 2026-12-20), or the pill at the right; only it takes touches. */
     @SuppressWarnings("deprecation")
     private static WindowManager.LayoutParams params(Context c, boolean pill) {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -128,7 +128,7 @@ final class ReadyFloat {
             lp.x = pillX;
             lp.y = pillY;
         } else {
-            lp.gravity = Gravity.BOTTOM;
+            lp.gravity = Gravity.TOP;
         }
         lp.windowAnimations = android.R.style.Animation_Toast;
         lp.setTitle("Ankr get ready checklist");
@@ -153,7 +153,7 @@ final class ReadyFloat {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
             int margin = AlarmViews.dp(c, 12);
-            lp.setMargins(margin, margin, margin, AlarmViews.dp(c, 20));
+            lp.setMargins(margin, AlarmViews.dp(c, 8), margin, margin);
             frame.addView(card(c, run, left), lp);
         }
     }
@@ -349,7 +349,7 @@ final class ReadyFloat {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         int margin = AlarmViews.dp(c, 12);
-        lp.setMargins(margin, margin, margin, AlarmViews.dp(c, 20));
+        lp.setMargins(margin, AlarmViews.dp(c, 8), margin, margin);
         frame.addView(card, lp);
         card.announceForAccessibility(((TextView) card.getChildAt(0)).getText());
         MAIN.postDelayed(() -> {
