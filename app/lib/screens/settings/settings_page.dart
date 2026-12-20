@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart' show TimeOfDay, showTimePicker;
 import 'package:uuid/uuid.dart';
 
 import '../../alarms/phone_alarms.dart';
+import '../../alarms/routine_plan.dart' show testAlarmFor;
 import '../../app_scope.dart';
 import '../../app_services.dart';
 import '../../core/alerts.dart';
@@ -46,6 +47,8 @@ const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
 const notExported = 'Couldn’t export just now. Please try again.';
 const testNudgeSet =
     'Test nudge in 10 seconds. Lock the phone to see it full screen.';
+String testCommitmentSet(String name) =>
+    'Test $name alarm in 10 seconds. It won’t show in your history.';
 const cannotReach =
     'Can’t reach Ankr. Your settings show once you’re back online.';
 
@@ -113,6 +116,17 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     _pendingTap = (which, permission);
     AppScope.of(context).phoneAlarms.ask(permission).ignore();
+  }
+
+  void _testCommitment(Commitment c) {
+    final services = AppScope.of(context);
+    final alarm = testAlarmFor(
+      c,
+      zone: services.zone.value,
+      now: services.clock.now(),
+    );
+    services.phoneAlarms.testCommitment(alarm).ignore();
+    setState(() => _toast = testCommitmentSet(c.name));
   }
 
   void _testNudge() {
@@ -219,6 +233,8 @@ class _SettingsPageState extends State<SettingsPage> {
     },
     taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
     taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
+    test: (id) =>
+        _testCommitment(current().commitments.firstWhere((c) => c.id == id)),
     undo: () {
       final removed = _removed;
       if (removed != null) _change(restoreTask(current(), removed));

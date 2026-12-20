@@ -3,6 +3,8 @@
 // the app's version. Off a phone (tests, desktop) there is nothing to ask: `perms` answers null,
 // and the screens then show no permission step and no Developer section.
 
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 import 'speed_meter.dart';
@@ -50,6 +52,9 @@ abstract class PhoneAlarms {
   /// Rings a sample nudge in 10 seconds, with the person's alarm settings.
   Future<void> testNudge();
 
+  /// Rings a commitment alarm in a few seconds ([testAlarmFor]), kept out of history.
+  Future<void> testCommitment(Map<String, Object?> alarm);
+
   /// Opens the Developer log.
   Future<void> openDevLog();
 
@@ -81,6 +86,10 @@ class DevicePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> testNudge() => _call<void>('testNudge');
+
+  @override
+  Future<void> testCommitment(Map<String, Object?> alarm) =>
+      _call<void>('testCommitment', {'alarm': jsonEncode(alarm)});
 
   @override
   Future<void> openDevLog() => _call<void>('openDevLog');
@@ -121,6 +130,9 @@ class NoPhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> testNudge() async {}
+
+  @override
+  Future<void> testCommitment(Map<String, Object?> alarm) async {}
 
   @override
   Future<void> openDevLog() async {}

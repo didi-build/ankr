@@ -93,3 +93,31 @@ Map<String, Object?> routinePlanFor(
     'alarms': alarms,
   };
 }
+
+/// How soon a test alarm rings after the tap.
+const testAlarmDelayMs = 10000;
+
+/// A test of commitment [c] (Settings › My rhythm › Test alarm): the alarm the plan would hand
+/// over, moved so it rings [testAlarmDelayMs] from [now] with the start as far after as its tasks
+/// and buffer. `test` keeps the phone from saving it as a run (history stays real) and from
+/// counting it as today's ring.
+Map<String, Object?> testAlarmFor(
+  Commitment c, {
+  required String zone,
+  required int now,
+}) {
+  final here = localParts(now, zone);
+  final at = now + testAlarmDelayMs;
+  final startAt = at + (c.startMinutes - ringMinutes(c)) * 60000;
+  return {
+    'kind': 'commitment',
+    'id': c.id,
+    'name': c.name,
+    'day': toDayKey(here.year, here.month, here.day),
+    'at': at,
+    'startAt': startAt,
+    'endAt': startAt + (c.endMinutes - c.startMinutes) * 60000,
+    'tasks': [for (final t in c.tasks) t.toJson()],
+    'test': true,
+  };
+}

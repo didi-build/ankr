@@ -448,6 +448,21 @@ void main() {
 
     Routines? saved() => services.outbox.latestRoutines;
 
+    testWidgets('Test alarm rings the commitment in 10 seconds, as a test', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await show(tester, 'Test alarm');
+      await tester.tap(pressLabelled('Test the Gym alarm'));
+      await tester.pumpAndSettle();
+      final alarm = phone.testCommitments.single;
+      expect(alarm['id'], 'gym');
+      expect(alarm['test'], true);
+      expect(find.text(testCommitmentSet('Gym')), findsOneWidget);
+      // Nothing saved: a test doesn't change the routines.
+      expect(saved(), isNull);
+    });
+
     testWidgets('a day chip saves on the phone at once', (tester) async {
       await openSettings(tester);
       await show(tester, 'GET READY');

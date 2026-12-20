@@ -108,7 +108,8 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         if (alarm == null) {
             log(context, "skipped " + id + " on " + day + " (no longer planned)");
-        } else if (run != null && run.day.equals(day) && run.commitmentId().equals(id)) {
+        } else if (run != null && !run.isTest() && run.day.equals(day)
+                && run.commitmentId().equals(id)) {
             log(context, "skipped " + alarm.optString("name") + " (already rang)");
         } else {
             CommitmentRun fresh = CommitmentRun.fresh(UUID.randomUUID().toString(), day, alarm);
@@ -116,6 +117,26 @@ final class CommitmentAlarms {
             startRinging(context, fresh);
         }
         arm(context);
+    }
+
+    /**
+     * Settings' Test alarm: rings {@code alarm} (the app's testAlarmFor, marked test) in
+     * {@code delayMs}, through the snooze timer, so the alarm, the checklist and the float all run
+     * as they would. Replaces any run in progress.
+     */
+    static void test(Context context, JSONObject alarm, long delayMs) {
+        CommitmentRun run = CommitmentRun.fresh(UUID.randomUUID().toString(),
+                alarm.optString("day"), alarm);
+        long at = System.currentTimeMillis() + delayMs;
+        run.phase = CommitmentRun.Phase.SNOOZED;
+        run.nextAt = at;
+        RingService.stop(context, RingService.Kind.COMMITMENT);
+        CommitmentBanner.hide(context);
+        ReadyFloat.hide(context);
+        clearNotes(context);
+        save(context, run);
+        setRunTimer(context, at);
+        log(context, "test: " + run.name() + " rings in " + (delayMs / 1000) + " s");
     }
 
     /** The snooze ran out, or a ring was cut off by a reboot: rings again. */
@@ -380,7 +401,7 @@ final class CommitmentAlarms {
             if (a == null || !"commitment".equals(a.optString("kind"))) continue;
             // Still to start: a ring time already past (set close to the start) rings at once.
             if (a.optLong("startAt", a.optLong("at")) <= now) continue;
-            if (run != null && run.day.equals(a.optString("day"))
+            if (run != null && !run.isTest() && run.day.equals(a.optString("day"))
                     && run.commitmentId().equals(a.optString("id"))) {
                 continue;
             }
@@ -413,7 +434,10 @@ final class CommitmentAlarms {
 
     private static void save(Context context, CommitmentRun run) {
         try {
-            run.updatedAt = RunOutbox.keep(context, run.id, run.day, run.updatedAt, run.body());
+            // A test stays on the phone: the app's history only has real mornings.
+            if (!run.isTest()) {
+                run.updatedAt = RunOutbox.keep(context, run.id, run.day, run.updatedAt, run.body());
+            }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

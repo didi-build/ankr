@@ -120,6 +120,15 @@ class AlarmsChannel(
                 )
                 result.success(null)
             }
+            "testCommitment" -> {
+                val alarm = call.argument<String>("alarm")
+                if (alarm == null) {
+                    result.error("bad_alarm", "no alarm to test", null)
+                } else {
+                    CommitmentAlarms.test(context, org.json.JSONObject(alarm), TEST_DELAY_MS)
+                    result.success(null)
+                }
+            }
             "testNudge" -> {
                 NudgeAlarms.ringTest(context, TEST_DELAY_MS)
                 NudgeStore(context).saveLink("test nudge set from the Account sheet")
