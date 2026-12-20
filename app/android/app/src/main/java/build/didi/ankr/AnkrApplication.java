@@ -44,7 +44,15 @@ public class AnkrApplication extends android.app.Application {
                             .setClass(this, ShortcutActivity.class))
                     .setRank(1)
                     .build();
-            shortcuts.setDynamicShortcuts(Arrays.asList(logFood, test));
+            ShortcutInfo log = new ShortcutInfo.Builder(this, "dev-log")
+                    .setShortLabel("Developer log")
+                    .setLongLabel("Developer log")
+                    .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(new Intent(ShortcutActivity.ACTION_DEV_LOG)
+                            .setClass(this, ShortcutActivity.class))
+                    .setRank(2)
+                    .build();
+            shortcuts.setDynamicShortcuts(Arrays.asList(logFood, test, log));
         } catch (RuntimeException e) {
             // Some launchers refuse shortcuts (rate limits); the app works without them.
             new NudgeStore(this).saveLink("shortcuts not added: " + e);
