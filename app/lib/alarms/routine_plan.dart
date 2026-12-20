@@ -64,7 +64,9 @@ Map<String, Object?> routinePlanFor(
       }
     }
     for (final x in commitments) {
-      if (x.ringAt <= now) continue;
+      // Still to start: kept even when the ring time has passed (set close to the start, or the
+      // plan arrived late), so the phone rings straight away instead of skipping it.
+      if (x.startAt <= now) continue;
       alarms.add({
         'kind': 'commitment',
         'id': x.c.id,

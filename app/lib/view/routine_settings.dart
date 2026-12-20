@@ -152,6 +152,18 @@ Routines? restoreTask(Routines r, RemovedTask removed) => _checked(
   }),
 );
 
+/// A task dragged from [from] to [to] (both positions in the list before the move); the order
+/// is the order they're done in, so the checklist follows it.
+Routines? moveTask(Routines r, String id, int from, int to) => _checked(
+  _withCommitment(r, id, (c) {
+    if (from < 0 || from >= c.tasks.length) return c;
+    final tasks = [...c.tasks];
+    final task = tasks.removeAt(from);
+    tasks.insert(to.clamp(0, tasks.length), task);
+    return c.copyWith(tasks: tasks);
+  }),
+);
+
 /// "+ Add a task": a 5-minute "New task" at the end, named by the caller's [newId].
 Routines? addTask(Routines r, String id, String newId) => _checked(
   _withCommitment(

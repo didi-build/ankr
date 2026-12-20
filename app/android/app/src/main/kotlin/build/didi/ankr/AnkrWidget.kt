@@ -1,9 +1,10 @@
 // The home screen widget (ADR 0030): one widget, three sizes (1×1, 2×1, 2×2), drawn as one picture
-// (WidgetArt) from the plan the app last handed over (WidgetChannel, WidgetPlan). A tap anywhere
-// opens Log food through ShortcutActivity, which hands /add to the running app without restarting it.
+// (WidgetArt) from the plan the app last handed over (WidgetChannel, WidgetPlan). A tap on the
+// water opens Log food through ShortcutActivity, which hands /add to the running app without
+// restarting it; a tap on the white part opens the app on Today.
 //
 // While a get-ready checklist runs (ADR 0031), it shows that instead (WidgetReady), ticks every
-// minute, and a tap opens the checklist. The alarm code redraws it at each step.
+// minute, and a tap anywhere opens the checklist. The alarm code redraws it at each step.
 //
 // It redraws when a plan arrives, when it's resized, after a reboot or an app update
 // (RearmReceiver), and on an alarm that doesn't wake the phone, every 5 minutes or at the next
@@ -19,8 +20,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.widget.RemoteViews
 
 class AnkrWidget : AppWidgetProvider() {
@@ -101,28 +104,44 @@ class AnkrWidget : AppWidgetProvider() {
                     width = 170
                     height = 170
                 }
-                val views = RemoteViews(context.packageName, R.layout.ankr_widget)
+                val water = WidgetArt.waterArea(width, height)
+                val views = RemoteViews(
+                    context.packageName,
+                    if (water.onRight) R.layout.ankr_widget_side else R.layout.ankr_widget,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // Older phones keep the layout's own size, close to the usual drawing.
+                    val depth = water.depthDp.toFloat()
+                    if (water.onRight) {
+                        views.setViewLayoutWidth(R.id.widget_log, depth, TypedValue.COMPLEX_UNIT_DIP)
+                    } else {
+                        views.setViewLayoutHeight(R.id.widget_log, depth, TypedValue.COMPLEX_UNIT_DIP)
+                    }
+                }
                 if (ready != null) {
                     views.setImageViewBitmap(
                         R.id.widget_art,
                         WidgetArt.drawReady(context, ready, width, height, density),
                     )
-                    views.setContentDescription(
-                        R.id.widget_art,
-                        "Ankr: getting ready, ${ready.number} ${ready.unit}, ${ready.pace}. " +
-                            "Now: ${ready.now}. Tap to open the checklist.",
-                    )
-                    views.setOnClickPendingIntent(R.id.widget_art, openReady(context, ready.runId))
+                    val said = "Ankr: getting ready, ${ready.number} ${ready.unit}, ${ready.pace}. " +
+                        "Now: ${ready.now}. Tap to open the checklist."
+                    val checklist = openReady(context, ready.runId)
+                    views.setContentDescription(R.id.widget_open, said)
+                    views.setContentDescription(R.id.widget_log, "Open the checklist")
+                    views.setOnClickPendingIntent(R.id.widget_open, checklist)
+                    views.setOnClickPendingIntent(R.id.widget_log, checklist)
                 } else {
                     views.setImageViewBitmap(
                         R.id.widget_art,
                         WidgetArt.draw(context, look, width, height, density),
                     )
                     views.setContentDescription(
-                        R.id.widget_art,
-                        "Ankr: ${look.big.replace('\n', ' ')}, ${look.sub}. Tap to log.",
+                        R.id.widget_open,
+                        "Ankr: ${look.big.replace('\n', ' ')}, ${look.sub}. Tap to open Ankr.",
                     )
-                    views.setOnClickPendingIntent(R.id.widget_art, logFood(context))
+                    views.setContentDescription(R.id.widget_log, "Log food")
+                    views.setOnClickPendingIntent(R.id.widget_open, openApp(context))
+                    views.setOnClickPendingIntent(R.id.widget_log, logFood(context))
                 }
                 manager.updateAppWidget(id, views)
             }
@@ -134,6 +153,16 @@ class AnkrWidget : AppWidgetProvider() {
             Intent(context, ShortcutActivity::class.java)
                 .setAction(ShortcutActivity.ACTION_LOG_FOOD)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        /** The app on Today (ankr://app/), as the launcher icon would. */
+        private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            2,
+            Intent(Intent.ACTION_VIEW, AppLinks.page(context, "/"))
+                .setClass(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

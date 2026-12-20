@@ -67,6 +67,28 @@ void main() {
   });
 
   test(
+    'a commitment whose ring time has passed stays planned until it starts',
+    () {
+      // Monday 8:10: the gym alarm (8:00) is past but the gym (8:30) isn't, so the phone still gets
+      // it and rings straight away. From 8:30 it is gone.
+      final before = routinePlanFor(
+        routines,
+        zone: zone,
+        now: at('2026-12-14T08:10'),
+      );
+      expect(alarms(before).first['day'], '2026-12-14');
+      expect(alarms(before).first['kind'], 'commitment');
+      expect(alarms(before).first['at'], at('2026-12-14T08:00'));
+      final started = routinePlanFor(
+        routines,
+        zone: zone,
+        now: at('2026-12-14T08:30'),
+      );
+      expect(alarms(started).first['day'], '2026-12-15');
+    },
+  );
+
+  test(
     'the wake alarm shows what is coming up that day and breakfast at 9:30',
     () {
       final plan = routinePlanFor(

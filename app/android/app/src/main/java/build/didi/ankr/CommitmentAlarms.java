@@ -79,7 +79,7 @@ final class CommitmentAlarms {
             am.cancel(planned);
             return;
         }
-        long at = next.optLong("at");
+        long at = Math.max(next.optLong("at"), now + 1_000);
         WakeAlarms.setClock(am, at, planned, screenIntent(context));
         log(context, "armed " + next.optString("name") + " for " + next.optString("day")
                 + " at " + WakeAlarms.clock(context, at));
@@ -378,7 +378,8 @@ final class CommitmentAlarms {
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
             if (a == null || !"commitment".equals(a.optString("kind"))) continue;
-            if (a.optLong("at") <= now) continue;
+            // Still to start: a ring time already past (set close to the start) rings at once.
+            if (a.optLong("startAt", a.optLong("at")) <= now) continue;
             if (run != null && run.day.equals(a.optString("day"))
                     && run.commitmentId().equals(a.optString("id"))) {
                 continue;

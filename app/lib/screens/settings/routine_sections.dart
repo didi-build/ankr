@@ -3,6 +3,7 @@
 // ready tasks; its ring time works itself out and shows live. Draws what it is given; SettingsPage
 // makes each change (lib/view/routine_settings.dart) and saves it.
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show TextCapitalization, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart'
@@ -31,6 +32,7 @@ class RoutineActions {
     required this.taskRename,
     required this.taskRemove,
     required this.taskAdd,
+    required this.taskMove,
     required this.undo,
     required this.addCommitment,
   });
@@ -51,6 +53,9 @@ class RoutineActions {
   final void Function(String id, String taskId, String name) taskRename;
   final void Function(String id, String taskId) taskRemove;
   final ValueChanged<String> taskAdd;
+
+  /// A task dragged by its handle from one place to another (positions before the move).
+  final void Function(String id, int from, int to) taskMove;
 
   /// Puts the last removed task back.
   final VoidCallback undo;
@@ -169,13 +174,8 @@ class CommitmentSection extends StatelessWidget {
           padding: const EdgeInsets.only(top: 10, bottom: 2),
           child: Text('GET READY', style: RhythmType.kick),
         ),
-        for (final (i, t) in c.tasks.indexed) ...[
-          if (removed case final r? when r.index == i)
-            _UndoLine(removed: r, actions: a),
-          _TaskRow(commitmentId: c.id, task: t, actions: a),
-        ],
-        if (removed case final r? when r.index >= c.tasks.length)
-          _UndoLine(removed: r, actions: a),
+        if (c.tasks.isNotEmpty) _TaskList(commitment: c, actions: a),
+        if (removed case final r?) _UndoLine(removed: r, actions: a),
         Press(
           onTap: a == null ? null : () => a.taskAdd(c.id),
           label: 'Add a task to ${c.name}',
@@ -321,15 +321,71 @@ class DayChips extends StatelessWidget {
   );
 }
 
+/// The get-ready tasks in the order they're done; each drags by its handle to a new place.
+class _TaskList extends StatelessWidget {
+  const _TaskList({required this.commitment, this.actions});
+
+  final Commitment commitment;
+  final RoutineActions? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = commitment;
+    final a = actions;
+    return ReorderableList(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: c.tasks.length,
+      onReorderItem: (from, to) => a?.taskMove(c.id, from, to),
+      proxyDecorator: (child, index, animation) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: RhythmColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x26000000),
+              offset: Offset(0, 4),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+        child: child,
+      ),
+      itemBuilder: (context, i) {
+        final t = c.tasks[i];
+        return DecoratedBox(
+          key: ValueKey('task-row:${c.id}:${t.id}'),
+          decoration: BoxDecoration(
+            border: i == 0
+                ? null
+                : const Border(top: BorderSide(color: RhythmColors.lineSoft)),
+          ),
+          child: _TaskRow(
+            commitmentId: c.id,
+            task: t,
+            index: i,
+            count: c.tasks.length,
+            actions: a,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.commitmentId,
     required this.task,
+    required this.index,
+    required this.count,
     this.actions,
   });
 
   final String commitmentId;
   final RoutineTask task;
+  final int index;
+  final int count;
   final RoutineActions? actions;
 
   @override
@@ -386,10 +442,78 @@ class _TaskRow extends StatelessWidget {
             onLess: a == null ? null : () => a.taskStep(commitmentId, t.id, -1),
             onMore: a == null ? null : () => a.taskStep(commitmentId, t.id, 1),
           ),
+          _Handle(
+            index: index,
+            what: t.name,
+            onUp: a == null || index == 0
+                ? null
+                : () => a.taskMove(commitmentId, index, index - 1),
+            onDown: a == null || index == count - 1
+                ? null
+                : () => a.taskMove(commitmentId, index, index + 1),
+          ),
         ],
       ),
     );
   }
+}
+
+/// Three lines to drag a task by; with TalkBack, "Move up" and "Move down".
+class _Handle extends StatelessWidget {
+  const _Handle({
+    required this.index,
+    required this.what,
+    this.onUp,
+    this.onDown,
+  });
+
+  final int index;
+  final String what;
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Reorder $what',
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Move up'): ?onUp,
+        const CustomSemanticsAction(label: 'Move down'): ?onDown,
+      },
+      child: ReorderableDragStartListener(
+        index: index,
+        child: const SizedBox(
+          width: 36,
+          height: 44,
+          child: Center(
+            child: SizedBox(
+              width: 16,
+              height: 12,
+              child: CustomPaint(painter: _HandlePainter()),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HandlePainter extends CustomPainter {
+  const _HandlePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = RhythmColors.inkMuted
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (final y in [1.0, size.height / 2, size.height - 1]) {
+      canvas.drawLine(Offset(1, y), Offset(size.width - 1, y), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HandlePainter oldDelegate) => false;
 }
 
 class _UndoLine extends StatelessWidget {

@@ -218,6 +218,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (done != null) _change(done.routines, removed: done.removed);
     },
     taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
+    taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
     undo: () {
       final removed = _removed;
       if (removed != null) _change(restoreTask(current(), removed));
