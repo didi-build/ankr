@@ -97,6 +97,7 @@ final class CommitmentAlarms {
         ReadyFloat.hide(context);
         clearNotes(context);
         prefs(context).edit().remove(RUN).apply();
+        AnkrWidget.refreshAll(context);
     }
 
     // --- The alarm, step by step -------------------------------------------------------------
@@ -416,6 +417,8 @@ final class CommitmentAlarms {
             throw new IllegalStateException(e);
         }
         prefs(context).edit().putString(RUN, run.toJsonString()).apply();
+        // The widget shows the checklist while it runs (WidgetReady.kt), and the rope after.
+        AnkrWidget.refreshAll(context);
     }
 
     private static SharedPreferences prefs(Context context) {

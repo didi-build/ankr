@@ -2,6 +2,9 @@
 // (WidgetArt) from the plan the app last handed over (WidgetChannel, WidgetPlan). A tap anywhere
 // opens Log food through ShortcutActivity, which hands /add to the running app without restarting it.
 //
+// While a get-ready checklist runs (ADR 0031), it shows that instead (WidgetReady), ticks every
+// minute, and a tap opens the checklist. The alarm code redraws it at each step.
+//
 // It redraws when a plan arrives, when it's resized, after a reboot or an app update
 // (RearmReceiver), and on an alarm that doesn't wake the phone, every 5 minutes or at the next
 // phase if that's sooner, while a widget is on the home screen. A sleeping phone isn't woken for
@@ -53,6 +56,7 @@ class AnkrWidget : AppWidgetProvider() {
         private const val PREFS = "ankr_widget"
         private const val KEY_PLAN = "plan"
         private const val TICK_MS = 5 * 60_000L
+        private const val READY_TICK_MS = 60_000L
         private const val MIN_WAIT_MS = 30_000L
 
         /** Keeps the app's plan (null: forget it, as on sign-out) and redraws. */
@@ -84,7 +88,9 @@ class AnkrWidget : AppWidgetProvider() {
                 ?: WidgetPlan.EMPTY
 
         private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            val look = plan(context).lookAt(System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            val look = plan(context).lookAt(now)
+            val ready = ReadyLook.at(context, now)
             val density = context.resources.displayMetrics.density
             for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
@@ -96,15 +102,28 @@ class AnkrWidget : AppWidgetProvider() {
                     height = 170
                 }
                 val views = RemoteViews(context.packageName, R.layout.ankr_widget)
-                views.setImageViewBitmap(
-                    R.id.widget_art,
-                    WidgetArt.draw(context, look, width, height, density),
-                )
-                views.setContentDescription(
-                    R.id.widget_art,
-                    "Ankr: ${look.big.replace('\n', ' ')}, ${look.sub}. Tap to log.",
-                )
-                views.setOnClickPendingIntent(R.id.widget_art, logFood(context))
+                if (ready != null) {
+                    views.setImageViewBitmap(
+                        R.id.widget_art,
+                        WidgetArt.drawReady(context, ready, width, height, density),
+                    )
+                    views.setContentDescription(
+                        R.id.widget_art,
+                        "Ankr: getting ready, ${ready.number} ${ready.unit}, ${ready.pace}. " +
+                            "Now: ${ready.now}. Tap to open the checklist.",
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_art, openReady(context, ready.runId))
+                } else {
+                    views.setImageViewBitmap(
+                        R.id.widget_art,
+                        WidgetArt.draw(context, look, width, height, density),
+                    )
+                    views.setContentDescription(
+                        R.id.widget_art,
+                        "Ankr: ${look.big.replace('\n', ' ')}, ${look.sub}. Tap to log.",
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_art, logFood(context))
+                }
                 manager.updateAppWidget(id, views)
             }
         }
@@ -118,6 +137,15 @@ class AnkrWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        /** The checklist in the app (ankr://app/ready?run=…). */
+        private fun openReady(context: Context, runId: String): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                1,
+                AppLinks.open(context, AppLinks.page(context, "/ready", "run", runId)),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
         private fun tickIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
@@ -129,7 +157,8 @@ class AnkrWidget : AppWidgetProvider() {
         private fun scheduleTick(context: Context) {
             val now = System.currentTimeMillis()
             val toPhase = plan(context).nextPhaseAfter(now)?.let { it - now + 1_000 }
-            val wait = minOf(TICK_MS, toPhase ?: TICK_MS).coerceAtLeast(MIN_WAIT_MS)
+            val every = if (ReadyLook.at(context, now) != null) READY_TICK_MS else TICK_MS
+            val wait = minOf(every, toPhase ?: every).coerceAtLeast(MIN_WAIT_MS)
             val alarms = context.getSystemService(AlarmManager::class.java) ?: return
             alarms.setWindow(
                 AlarmManager.ELAPSED_REALTIME,
