@@ -216,16 +216,6 @@ class _Routine extends StatelessWidget {
           final server = loaded is Ready<List<DayRun>>
               ? loaded.data
               : const <DayRun>[];
-          final local = [
-            for (final item in [...outbox.delivered, ...outbox.items])
-              if (item is RunItem)
-                DayRun(
-                  id: item.runId,
-                  day: item.day,
-                  updatedAt: item.updatedAt,
-                  body: item.body,
-                ),
-          ];
           return builder(
             buildRoutineDay(
               routines: routinesOnPhone(
@@ -234,7 +224,7 @@ class _Routine extends StatelessWidget {
                 outbox: outbox,
               ),
               day: day,
-              runs: runsOfDay(day, [...local, ...server]),
+              runs: runsOfDay(day, [...runsOnPhone(outbox), ...server]),
               zone: services.zone.value,
               now: now,
             ),
