@@ -1,0 +1,110 @@
+// Unit seam: the routine alarm plan (lib/alarms/routine_plan.dart), the JSON the phone arms the
+// wake and commitment alarms from. The ring-time and day rules themselves are checked against the
+// TypeScript in test/core_cases_test.dart; this proves they become the right instants, only in
+// the future, soonest first, with what each alarm screen shows.
+
+import 'package:ankr/alarms/routine_plan.dart';
+import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const zone = 'America/Toronto';
+
+/// A Toronto local time in December (UTC-5).
+int at(String local) =>
+    DateTime.parse('${local}Z').millisecondsSinceEpoch + 5 * 3600000;
+
+void main() {
+  initTimeZones();
+
+  // Wake at 7:45 every day; the gym (8:30, rings 8:00) on Monday, Wednesday and Friday.
+  final routines = defaultRoutines.copyWith(
+    wake: defaultRoutines.wake.copyWith(on: true),
+    commitments: [defaultRoutines.commitments.single.copyWith(days: 0x15)],
+  );
+
+  List<Map<String, Object?>> alarms(Map<String, Object?> plan) =>
+      (plan['alarms']! as List).cast<Map<String, Object?>>();
+
+  test('plans the week from now, soonest first, only alarms still to come', () {
+    // Monday 2026-12-14, 7:50: the wake alarm has rung, the gym alarm hasn't.
+    final plan = routinePlanFor(
+      routines,
+      zone: zone,
+      now: at('2026-12-14T07:50'),
+    );
+    expect(plan['type'], 'ankr.routines');
+    expect(plan['snoozes'], [9, 7, 5, 3]);
+    final list = alarms(plan);
+    expect(list.first, {
+      'kind': 'commitment',
+      'id': 'gym',
+      'name': 'Gym',
+      'day': '2026-12-14',
+      'at': at('2026-12-14T08:00'),
+      'startAt': at('2026-12-14T08:30'),
+      'endAt': at('2026-12-14T09:30'),
+      'tasks': [
+        for (final t in defaultRoutines.commitments.single.tasks) t.toJson(),
+      ],
+    });
+    expect(list[1]['kind'], 'wake');
+    expect(list[1]['day'], '2026-12-15');
+    expect(
+      [for (final a in list) '${a['day']} ${a['kind']}'],
+      [
+        '2026-12-14 commitment',
+        '2026-12-15 wake',
+        '2026-12-16 wake',
+        '2026-12-16 commitment',
+        '2026-12-17 wake',
+        '2026-12-18 wake',
+        '2026-12-18 commitment',
+        '2026-12-19 wake',
+        '2026-12-20 wake',
+      ],
+    );
+  });
+
+  test(
+    'the wake alarm shows what is coming up that day and breakfast at 9:30',
+    () {
+      final plan = routinePlanFor(
+        routines,
+        zone: zone,
+        now: at('2026-12-15T22:00'),
+      );
+      final wednesday = alarms(plan).first;
+      expect(wednesday, {
+        'kind': 'wake',
+        'day': '2026-12-16',
+        'at': at('2026-12-16T07:45'),
+        'coming': [
+          {'name': 'Gym', 'at': at('2026-12-16T08:30')},
+        ],
+        'breakfastAt': at('2026-12-16T09:30'),
+      });
+    },
+  );
+
+  test('defaults ring nothing, and a commitment that is off never rings', () {
+    expect(
+      alarms(
+        routinePlanFor(
+          defaultRoutines,
+          zone: zone,
+          now: at('2026-12-14T00:00'),
+        ),
+      ),
+      isEmpty,
+    );
+    final off = routines.copyWith(
+      wake: routines.wake.copyWith(on: false),
+      commitments: [routines.commitments.single.copyWith(on: false)],
+    );
+    expect(
+      alarms(routinePlanFor(off, zone: zone, now: at('2026-12-14T00:00'))),
+      isEmpty,
+    );
+  });
+}

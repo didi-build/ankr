@@ -1,0 +1,93 @@
+// The routine alarm plan the phone arms from (ADR 0031): every wake alarm and commitment alarm in
+// the next week, as instants, with what each alarm screen shows. The phone's alarm code keeps the
+// last plan it was given, so the alarms ring with the app closed and come back after a reboot; the
+// app hands over a new plan whenever the routines, the zone or the sign-in change.
+//
+// Pure: no I/O. The rules (ring time, which days) are lib/core/routines.dart.
+
+import '../core/local_time.dart';
+import '../core/nudges.dart' show morningNudgeMinutes;
+import '../core/routines.dart';
+
+/// How many days ahead the plan reaches. The app replans whenever it opens, so a week covers a
+/// phone left alone for days.
+const planDays = 7;
+
+/// The JSON plan for [routines] from [now] in [zone]: alarms still to come, soonest first.
+Map<String, Object?> routinePlanFor(
+  Routines routines, {
+  required String zone,
+  required int now,
+}) {
+  final here = localParts(now, zone);
+  final today = toDayKey(here.year, here.month, here.day);
+  int instant(String day, int minutes) {
+    final d = parseDayKey(day);
+    return zonedTimeToUtc(
+      LocalParts(
+        year: d.year,
+        month: d.month,
+        day: d.day,
+        hour: minutes ~/ 60,
+        minute: minutes % 60,
+      ),
+      zone,
+    );
+  }
+
+  final alarms = <Map<String, Object?>>[];
+  for (var i = 0; i < planDays; i++) {
+    final day = addDays(today, i);
+    final commitments = [
+      for (final c in commitmentsOn(routines, day))
+        (
+          c: c,
+          ringAt: instant(day, ringMinutes(c)),
+          startAt: instant(day, c.startMinutes),
+          endAt: instant(day, c.endMinutes),
+        ),
+    ];
+    if (wakesOn(routines, day)) {
+      final at = instant(day, routines.wake.minutes);
+      if (at > now) {
+        alarms.add({
+          'kind': 'wake',
+          'day': day,
+          'at': at,
+          // The cards under the sun: what's coming up today, from the wake time on.
+          'coming': [
+            for (final x in commitments)
+              if (x.startAt > at) {'name': x.c.name, 'at': x.startAt},
+          ],
+          'breakfastAt': instant(day, morningNudgeMinutes),
+        });
+      }
+    }
+    for (final x in commitments) {
+      if (x.ringAt <= now) continue;
+      alarms.add({
+        'kind': 'commitment',
+        'id': x.c.id,
+        'name': x.c.name,
+        'day': day,
+        'at': x.ringAt,
+        'startAt': x.startAt,
+        'endAt': x.endAt,
+        'tasks': [for (final t in x.c.tasks) t.toJson()],
+      });
+    }
+  }
+  // Soonest first; at the same minute the wake alarm goes first.
+  alarms.sort((a, b) {
+    final byTime = (a['at']! as int).compareTo(b['at']! as int);
+    return byTime != 0 ? byTime : (a['kind'] == 'wake' ? -1 : 1);
+  });
+  return {
+    'type': 'ankr.routines',
+    'zone': zone,
+    'snoozes': snoozeLadder,
+    'stillUpAfterMinutes': stillUpAfterMinutes,
+    'stillUpWaitMinutes': stillUpWaitMinutes,
+    'alarms': alarms,
+  };
+}

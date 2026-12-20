@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/database.dart';
 import 'package:ankr/data/outbox.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,8 +106,35 @@ void main() {
 
     final db = await openAnkrDatabase(factory: databaseFactoryFfi, path: path);
     addTearDown(db.close);
-    expect(await db.getVersion(), 2);
+    expect(await db.getVersion(), 3);
     expect((await SqliteAnswerStore(db).readAll()).keys, ['settings']);
     expect(await SqliteOutboxStore(db).list(), isEmpty);
+  });
+
+  test('the outbox keeps routines and alarm runs as JSON', () async {
+    final db = await openAnkrDatabase(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(db.close);
+    final store = SqliteOutboxStore(db);
+    final routines = defaultRoutines.copyWith(
+      wake: defaultRoutines.wake.copyWith(on: true, minutes: 420),
+    );
+    await store.addAll([
+      RoutinesItem(routines: routines, createdAt: 1),
+      const RunItem(
+        runId: 'r1',
+        day: '2026-12-21',
+        updatedAt: 7,
+        body: {'kind': 'wake', 'snoozes': 2},
+        createdAt: 7,
+      ),
+    ]);
+    final items = await store.list();
+    expect((items[0] as RoutinesItem).routines.toJson(), routines.toJson());
+    final run = items[1] as RunItem;
+    expect((run.runId, run.day, run.updatedAt), ('r1', '2026-12-21', 7));
+    expect(run.body, {'kind': 'wake', 'snoozes': 2});
   });
 }

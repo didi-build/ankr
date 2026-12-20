@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../core/alerts.dart';
+import '../core/routines.dart';
 import 'outbox.dart';
 
 /// The session ended or never started: sign in again.
@@ -135,6 +136,24 @@ class AnkrApi implements OutboxTransport {
   /// Saves the nudge settings (ADR 0027).
   Future<void> putAlerts(AlertSettings alerts) =>
       _send('PUT', '/api/alerts', json: alerts.toJson());
+
+  /// Saves the wake alarm and commitments (ADR 0031).
+  @override
+  Future<void> putRoutines(Routines routines) =>
+      _send('PUT', '/api/routines', json: routines.toJson());
+
+  /// Saves one alarm's morning; an older copy than the server's changes nothing.
+  @override
+  Future<void> putRun(
+    String id, {
+    required String day,
+    required int updatedAt,
+    required Map<String, Object?> body,
+  }) => _send(
+    'PUT',
+    '/api/runs/$id',
+    json: {'day': day, 'updatedAt': updatedAt, 'body': body},
+  );
 
   /// Export my data (ADR 0020): the zip and the name the server gives it.
   Future<({String name, Uint8List bytes})> exportData() async {

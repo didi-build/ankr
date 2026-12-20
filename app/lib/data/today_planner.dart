@@ -1,7 +1,8 @@
-// The shared engine of the planners that keep something on the phone in step with today (the
-// nudge alarms, ADR 0029; the home screen widget, ADR 0030): whenever the kept answers, the
-// outbox, the zone or the sign-in change, it builds its JSON from today on the phone and hands it
-// to the phone once per burst of changes, skipping an unchanged one. Signing out clears it.
+// The shared engine of the planners that keep something on the phone in step with what the app
+// knows (the nudge alarms, ADR 0029; the home screen widget, ADR 0030; the routine alarms,
+// ADR 0031): whenever the kept answers, the outbox, the zone or the sign-in change, it builds its
+// JSON and hands it to the phone once per burst of changes, skipping an unchanged one. Signing out
+// clears it. [TodayPlanner] builds from today on the phone.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,8 +19,8 @@ import 'today_on_phone.dart';
 /// Hands a planner's JSON to the phone; null clears what it holds.
 typedef PhoneSink = Future<void> Function(String? json);
 
-abstract class TodayPlanner {
-  TodayPlanner({
+abstract class PhonePlanner {
+  PhonePlanner({
     required this.cache,
     required this.api,
     required this.outbox,
@@ -37,9 +38,9 @@ abstract class TodayPlanner {
   final Clock clock;
   final PhoneSink sink;
 
-  /// This planner's JSON for [today].
+  /// This planner's JSON while signed in; null when not enough is known yet.
   @protected
-  Object? build(PhoneToday today);
+  Object? buildSignedIn();
 
   /// The last JSON handed over ('' once cleared), so an unchanged plan isn't sent again.
   String? _sent;
@@ -77,6 +78,29 @@ abstract class TodayPlanner {
   @visibleForTesting
   String? plan() {
     if (signIn.step != SignInStep.signedIn) return _sent == null ? null : '';
+    final built = buildSignedIn();
+    return built == null ? null : jsonEncode(built);
+  }
+}
+
+/// A planner that builds from today on the phone (settings and today's day known).
+abstract class TodayPlanner extends PhonePlanner {
+  TodayPlanner({
+    required super.cache,
+    required super.api,
+    required super.outbox,
+    required super.zone,
+    required super.signIn,
+    required super.clock,
+    required super.sink,
+  });
+
+  /// This planner's JSON for [today].
+  @protected
+  Object? build(PhoneToday today);
+
+  @override
+  Object? buildSignedIn() {
     final today = todayOnPhone(
       cache: cache,
       api: api,
@@ -84,7 +108,6 @@ abstract class TodayPlanner {
       zone: zone.value,
       clock: clock,
     );
-    if (today == null) return null;
-    return jsonEncode(build(today));
+    return today == null ? null : build(today);
   }
 }

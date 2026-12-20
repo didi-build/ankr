@@ -1,5 +1,6 @@
 // The app's SQLite database on the phone (ADR 0029, decision 5). Version 1 keeps the server's last
-// answers (the data cache); version 2 adds the outbox of logs not yet on the server (ADR 0010).
+// answers (the data cache); version 2 adds the outbox of logs not yet on the server (ADR 0010);
+// version 3 lets the outbox carry JSON (routines and alarm runs, ADR 0031).
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -7,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import 'data_cache.dart';
 import 'outbox.dart';
 
-const _version = 2;
+const _version = 3;
 
 /// Opens (and creates or upgrades) the database. [factory] and [path] are for tests.
 Future<Database> openAnkrDatabase({
@@ -56,6 +57,10 @@ Future<void> _upgrade(Database db, int from, int to) async {
         last_error TEXT,
         stuck INTEGER NOT NULL DEFAULT 0
       )''');
+  }
+  if (from < 3) {
+    // The body of a `routines` or `run` request.
+    await db.execute('ALTER TABLE outbox ADD COLUMN json TEXT');
   }
 }
 
