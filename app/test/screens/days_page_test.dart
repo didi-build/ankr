@@ -1,12 +1,14 @@
 // Seam: Looking back wired to data (widget: the whole app, signed in, with fakes for the Worker
 // and a fixed clock). Proves Days switches between
-// Photos and Trends, shows the week from the server's answer, and counts a log saved on this
+// Week and Trends, shows the week from the server's answer, and counts a log saved on this
 // phone before the server has it. The numbers come from lib/view/days.dart, unit-tested in
-// test/view/days_test.dart.
+// test/view/days_test.dart. The gym (ADR 0031): a run shows as a tile on Week, opens its tasks,
+// and Trends' suggested ~time goes into the routines on the phone.
 
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/data/outbox.dart';
@@ -69,6 +71,73 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'the gym: a tile on Week with its tasks, and a ~time to change on Trends',
+    (tester) async {
+      server
+        ..routes['/api/routines'] = defaultRoutines
+            .copyWith(
+              commitments: [
+                defaultRoutines.commitments.single.copyWith(days: everyDay),
+              ],
+            )
+            .toJson()
+        ..routes['/api/runs'] = {
+          'runs': [
+            {
+              'id': 'r1',
+              'day': monday,
+              'updatedAt': 1,
+              'body': {
+                'kind': 'commitment',
+                'commitmentId': 'gym',
+                'rangAt': at('2026-12-14T08:00'),
+                'snoozedMinutes': 0,
+                'startedAt': at('2026-12-14T08:01'),
+                'arrivedAt': at('2026-12-14T08:33'),
+                'skipped': false,
+                'tasks': [
+                  {
+                    'taskId': 'bag',
+                    'name': 'Pack my gym bag',
+                    'plannedMinutes': 5,
+                    'status': 'done',
+                    'startedAt': at('2026-12-14T08:01'),
+                    'at': at('2026-12-14T08:09'),
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      await openDays(tester);
+      expect(
+        find.text('Gym at 8:33 · 3 min late · 1 of 5 tasks'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('1/5'));
+      await tester.pumpAndSettle();
+      expect(find.text('At the gym 8:33'), findsOneWidget);
+      expect(find.text('8:09'), findsOneWidget);
+
+      await tester.tap(find.text('Trends'));
+      await tester.pumpAndSettle();
+      expect(find.text('On time 0 of 1'), findsOneWidget);
+      expect(
+        find.text('Pack my gym bag usually takes 8 min, not ~5.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Change to ~8 min'));
+      await tester.pumpAndSettle();
+      final saved = services.outbox.latestRoutines!;
+      expect(
+        saved.commitments.single.tasks.firstWhere((t) => t.id == 'bag').minutes,
+        8,
+      );
+      expect(find.text('Change to ~8 min'), findsNothing);
+    },
+  );
+
   testWidgets('Trends shows the week and its numbers', (tester) async {
     await openDays(tester);
     expect(find.text('Looking back'), findsOneWidget);
@@ -95,7 +164,7 @@ void main() {
     // Today is still going: no last log and no logs a day yet.
     expect(find.text('–'), findsWidgets);
 
-    await tester.tap(find.text('Photos'));
+    await tester.tap(find.text('Week'));
     await tester.pumpAndSettle();
     expect(find.byType(WeekDots), findsNothing);
   });

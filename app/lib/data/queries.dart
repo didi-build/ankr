@@ -52,11 +52,21 @@ Query<Routines> routinesQuery(AnkrApi api) => Query(
 );
 
 /// One day's alarm runs (ADR 0031): Today's wake and commitment rows.
-Query<List<DayRun>> runsQuery(AnkrApi api, String day) => Query(
-  key: 'runs:$day',
-  fetch: () => api.getJson('/api/runs?from=$day&to=$day'),
-  decode: (json) => [
-    for (final r in ((json! as Json)['runs'] as List<dynamic>? ?? const []))
-      ?DayRun.fromJson(r),
-  ],
-);
+Query<List<DayRun>> runsQuery(AnkrApi api, String day) =>
+    _runs(api, 'runs:$day', day, day);
+
+/// The last [daysBack] days' alarm runs up to [today] (Looking back).
+Query<List<DayRun>> recentRunsQuery(AnkrApi api, String today) {
+  final from = addDays(today, -(daysBack - 1));
+  return _runs(api, 'runs:$from:$today', from, today);
+}
+
+Query<List<DayRun>> _runs(AnkrApi api, String key, String from, String to) =>
+    Query(
+      key: key,
+      fetch: () => api.getJson('/api/runs?from=$from&to=$to'),
+      decode: (json) => [
+        for (final r in ((json! as Json)['runs'] as List<dynamic>? ?? const []))
+          ?DayRun.fromJson(r),
+      ],
+    );

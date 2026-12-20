@@ -217,6 +217,81 @@ void main() {
     await expectScreen(tester, 'days-trends');
   });
 
+  testWidgets('Looking back: the gym on Week and Trends', (tester) async {
+    // Monday on time with every task (opened), Friday late with one skipped.
+    Map<String, Object?> gymRun(
+      String id,
+      String day,
+      String arrived,
+      List<(String, String, String, String)> tasks,
+    ) => {
+      'id': id,
+      'day': day,
+      'updatedAt': at('${day}T09:00'),
+      'body': {
+        'kind': 'commitment',
+        'commitmentId': 'gym',
+        'rangAt': at('${day}T08:00'),
+        'snoozedMinutes': 0,
+        'startedAt': at('${day}T08:01'),
+        'arrivedAt': at('${day}T$arrived'),
+        'skipped': false,
+        'tasks': [
+          for (final (taskId, status, from, to) in tasks)
+            {
+              'taskId': taskId,
+              'name': taskId,
+              'plannedMinutes': 1,
+              'status': status,
+              'startedAt': at('${day}T$from'),
+              'at': at('${day}T$to'),
+            },
+        ],
+      },
+    };
+    server.routes['/api/runs'] = {
+      'from': '2026-11-17',
+      'to': monday,
+      'runs': [
+        {
+          'id': 'w1',
+          'day': monday,
+          'updatedAt': at('2026-12-14T07:58'),
+          'body': {
+            'kind': 'wake',
+            'rangAt': at('2026-12-14T07:45'),
+            'snoozes': 1,
+            'upAt': at('2026-12-14T07:52'),
+            'stillUpAt': null,
+            'rangAgain': false,
+          },
+        },
+        gymRun('r1', monday, '08:28', [
+          ('teeth', 'done', '08:01', '08:04'),
+          ('clothes', 'done', '08:04', '08:10'),
+          ('water', 'done', '08:10', '08:12'),
+          ('bag', 'done', '08:12', '08:20'),
+          ('out', 'done', '08:20', '08:28'),
+        ]),
+        gymRun('r0', '2026-12-11', '08:36', [
+          ('teeth', 'done', '08:01', '08:04'),
+          ('clothes', 'done', '08:04', '08:11'),
+          ('water', 'skipped', '08:11', '08:11'),
+          ('bag', 'done', '08:11', '08:19'),
+          ('out', 'done', '08:19', '08:36'),
+        ]),
+      ],
+    };
+    await open(tester);
+    await go(tester, 'Days');
+    await tester.tap(find.text('5/5'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'days-week-gym');
+    await tester.tap(find.text('Trends'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'days-trends-gym');
+  });
+
   testWidgets('Looking back: a log opens the day sheet', (tester) async {
     await open(tester);
     await go(tester, 'Days');

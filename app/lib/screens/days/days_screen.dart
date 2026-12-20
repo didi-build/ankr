@@ -1,5 +1,6 @@
-// Looking back (screens/days/DaysScreen.tsx): each day's logs as photos, or the week's rhythm as
-// trends, under one headline and a Photos / Trends switch. While the days are on their way, the
+// Looking back (screens/days/DaysScreen.tsx): each day's logs and routine (Week), or the week's
+// rhythm as trends, under one headline and a Week / Trends switch ("Photos" became "Week" with
+// the commitments, ADR 0031). While the days are on their way, the
 // list shows placeholder day cards that the data replaces in place (ADR 0023).
 
 import 'package:flutter/widgets.dart';
@@ -14,7 +15,7 @@ import '../../ui/week_dots.dart';
 import '../../view/days.dart';
 
 enum DaysTab {
-  photos('Photos'),
+  photos('Week'),
   trends('Trends');
 
   const DaysTab(this.label);
@@ -28,6 +29,7 @@ class DaysScreen extends StatelessWidget {
     this.week = const [],
     this.summary,
     this.photos,
+    this.routineTrend,
     this.loading = false,
     this.onTab,
     this.onRefresh,
@@ -37,8 +39,11 @@ class DaysScreen extends StatelessWidget {
   final List<WeekDay> week;
   final TrendSummary? summary;
 
-  /// What the Photos tab shows.
+  /// What the Week tab shows.
   final Widget? photos;
+
+  /// A commitment's trends, above the food's (Trends).
+  final Widget? routineTrend;
   final bool loading;
   final ValueChanged<DaysTab>? onTab;
 
@@ -90,6 +95,10 @@ class DaysScreen extends StatelessWidget {
                   else if (tab == DaysTab.photos)
                     ?photos
                   else ...[
+                    if (routineTrend case final trend?) ...[
+                      trend,
+                      const SizedBox(height: 10),
+                    ],
                     WeekDots(days: week),
                     const SizedBox(height: 10),
                     if (summary != null) TrendSummaryView(summary: summary),

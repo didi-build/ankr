@@ -10,6 +10,7 @@ import '../core/local_time.dart';
 import '../data/models.dart';
 import 'format.dart';
 import 'photos.dart';
+import 'routine_history.dart';
 
 /// Where a time sits on a Days track, which runs from 6 am to 2 am the next day, as a share of
 /// the track (0 to 1). [hour] is hours since the day's midnight, so 1:30 am the next day is 25.5.
@@ -139,6 +140,9 @@ typedef DayStripData = ({
   /// "Gaps: 3h 45m · 10h 35m", or "One log".
   String gaps,
   List<DayLog> logs,
+
+  /// Its commitments (the gym), as tiles among the logs (ADR 0031).
+  List<CommitmentDay> commitments,
 });
 
 String _stripLabel(DayKey day, DayKey today) {
@@ -148,36 +152,48 @@ String _stripLabel(DayKey day, DayKey today) {
   return shortDayLabel(day);
 }
 
-/// One strip per day with logs, newest first.
+/// One strip per day with logs or a routine (the wake alarm, a commitment), newest first.
 List<DayStripData> buildStrips(
   List<DayView> days,
   DayKey today,
   String zone,
-  int cutoffMinutes,
-) {
+  int cutoffMinutes, {
+  Map<DayKey, RoutineHistoryDay> routine = const {},
+}) {
+  final known = {for (final d in days) d.day};
   final withLogs = [
     for (final d in days)
-      if (d.entries.isNotEmpty) d,
+      if (d.entries.isNotEmpty || routine.containsKey(d.day)) d,
+    for (final day in routine.keys)
+      if (!known.contains(day))
+        DayView(day: day, closed: null, entries: const []),
   ]..sort((a, b) => b.day.compareTo(a.day));
   String tzOf(DayEntryView e) => e.tz.isEmpty ? zone : e.tz;
   return [
     for (final d in withLogs)
       () {
-        final first = d.entries.first;
-        final last = d.entries.last;
+        final first = d.entries.firstOrNull;
+        final last = d.entries.lastOrNull;
         final gaps = [
           for (final e in d.entries)
             if (e.gapMs != null) duration(e.gapMs!),
         ];
+        final up = routine[d.day]?.up;
+        final logs = first == null || last == null
+            ? null
+            : d.day == today
+            ? '${clockWithPeriod(first.startedAt, tzOf(first))} · so far'
+            : '${clockWithPeriod(first.startedAt, tzOf(first))} to '
+                  '${clockWithPeriod(last.startedAt, tzOf(last))}';
         return (
           label: _stripLabel(d.day, today),
-          meta: d.day == today
-              ? '${clockWithPeriod(first.startedAt, tzOf(first))} · so far'
-              : '${clockWithPeriod(first.startedAt, tzOf(first))} to '
-                    '${clockWithPeriod(last.startedAt, tzOf(last))}',
-          gaps: gaps.isEmpty
+          meta: [?up, ?logs].join(' · '),
+          gaps: d.entries.isEmpty
+              ? 'No logs'
+              : gaps.isEmpty
               ? 'One log'
               : '${gaps.length == 1 ? 'Gap' : 'Gaps'}: ${gaps.join(' · ')}',
+          commitments: routine[d.day]?.commitments ?? const [],
           logs: [
             for (final e in d.entries)
               (

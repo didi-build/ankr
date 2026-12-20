@@ -280,11 +280,15 @@ class _ReadyCard extends StatelessWidget {
               children: [
                 Expanded(child: Text(block.title, style: _title)),
                 const SizedBox(width: 8),
-                Text(
-                  open ? 'Hide' : block.status,
-                  style: _line.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: RhythmColors.accentText,
+                // Shares the line with the title: a long "5 of 5 · 2 min early" wraps.
+                Flexible(
+                  child: Text(
+                    open ? 'Hide' : block.status,
+                    textAlign: TextAlign.end,
+                    style: _line.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: RhythmColors.accentText,
+                    ),
                   ),
                 ),
               ],

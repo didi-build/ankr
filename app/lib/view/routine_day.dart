@@ -18,17 +18,19 @@ import '../data/models.dart' show DayRun;
 import 'format.dart';
 import 'get_ready.dart' show minutesUntil;
 
-/// The runs of [day], one per id with the newest `updatedAt` (the phone's first, then the
-/// server's: a newer copy on either side wins).
-List<DayRun> runsOfDay(String day, Iterable<DayRun> runs) {
+/// One copy of each run, the newest `updatedAt` (the phone's or the server's).
+List<DayRun> newestRuns(Iterable<DayRun> runs) {
   final byId = <String, DayRun>{};
   for (final r in runs) {
-    if (r.day != day) continue;
     final had = byId[r.id];
     if (had == null || r.updatedAt > had.updatedAt) byId[r.id] = r;
   }
   return byId.values.toList();
 }
+
+/// The runs of [day], newest copy of each.
+List<DayRun> runsOfDay(String day, Iterable<DayRun> runs) =>
+    newestRuns(runs.where((r) => r.day == day));
 
 /// A row of the morning, above the food timeline.
 sealed class RoutineRow {
@@ -152,19 +154,7 @@ RoutineDay buildRoutineDay({
   required int now,
 }) {
   if (routines == null) return const RoutineDay();
-  int at(int minutes) {
-    final d = parseDayKey(day);
-    return zonedTimeToUtc(
-      LocalParts(
-        year: d.year,
-        month: d.month,
-        day: d.day,
-        hour: minutes ~/ 60,
-        minute: minutes % 60,
-      ),
-      zone,
-    );
-  }
+  int at(int minutes) => instantOf(day, minutes, zone);
 
   String clockOf(int minutes) => minuteAsClock(minutes).time;
   DayRun? newest(bool Function(DayRun) test) {
@@ -202,22 +192,7 @@ RoutineDay buildRoutineDay({
     final body = run?.body ?? const <String, Object?>{};
     final startAt = at(c.startMinutes);
     final place = inLine(c.name);
-    final events = <String, Map<String, Object?>>{
-      for (final e in (body['tasks'] as List?) ?? const [])
-        if (e is Map && e['taskId'] is String)
-          e['taskId'] as String: e.cast<String, Object?>(),
-    };
-    final lines = [
-      for (final t in c.tasks)
-        _line(t.name, t.minutes, events.remove(t.id), zone),
-      for (final e in events.values)
-        _line(
-          e['name'] as String? ?? '',
-          (e['plannedMinutes'] as int?) ?? 0,
-          e,
-          zone,
-        ),
-    ];
+    final lines = readyLines(c.tasks, body, zone);
     final total = lines.length;
     final done = lines.where((l) => l.done).length;
     final rangAt = body['rangAt'];
@@ -292,6 +267,48 @@ RoutineDay buildRoutineDay({
   return RoutineDay(rows: rows, head: head);
 }
 
+/// [day]'s [minutes] after local midnight in [zone], as an instant.
+int instantOf(String day, int minutes, String zone) {
+  final d = parseDayKey(day);
+  return zonedTimeToUtc(
+    LocalParts(
+      year: d.year,
+      month: d.month,
+      day: d.day,
+      hour: minutes ~/ 60,
+      minute: minutes % 60,
+    ),
+    zone,
+  );
+}
+
+/// A commitment run's task events (`body.tasks`) by task id.
+Map<String, Map<String, Object?>> taskEvents(Map<String, Object?> body) => {
+  for (final e in (body['tasks'] as List?) ?? const [])
+    if (e is Map && e['taskId'] is String)
+      e['taskId'] as String: e.cast<String, Object?>(),
+};
+
+/// The planned [tasks] in order with what the run did to each, then any task the run did that
+/// the plan no longer has (renamed or removed since).
+List<ReadyLine> readyLines(
+  List<RoutineTask> tasks,
+  Map<String, Object?> body,
+  String zone,
+) {
+  final events = taskEvents(body);
+  return [
+    for (final t in tasks) _line(t.name, t.minutes, events.remove(t.id), zone),
+    for (final e in events.values)
+      _line(
+        e['name'] as String? ?? '',
+        (e['plannedMinutes'] as int?) ?? 0,
+        e,
+        zone,
+      ),
+  ];
+}
+
 ReadyLine _line(
   String name,
   int minutes,
@@ -307,7 +324,11 @@ ReadyLine _line(
     return ReadyLine(name: name, trailing: 'skipped', skipped: true);
   }
   if (status == 'later') {
-    return ReadyLine(name: name, trailing: 'later', skipped: true);
+    return ReadyLine(
+      name: name,
+      trailing: at is int ? 'done later ${clockTime(at, zone)}' : 'later',
+      done: true,
+    );
   }
   return ReadyLine(name: name, trailing: '~$minutes min');
 }
