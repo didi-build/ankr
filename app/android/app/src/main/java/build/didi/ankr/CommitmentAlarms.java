@@ -1,0 +1,378 @@
+package build.didi.ankr;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
+import android.provider.Settings;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.UUID;
+
+/**
+ * Time commitment alarms (ADR 0031), the gym first: each rings at its start less its get-ready
+ * tasks less its buffer, from the routine plan the app hands over (RoutinePlanStore), with the
+ * app closed and after a reboot.
+ *
+ * - Ringing is {@link RingService} (sound, vibration, the notification). While the phone is in
+ *   use and Ankr may draw over other apps, the banner drops in over the app
+ *   ({@link CommitmentBanner}); otherwise the full screen shows ({@link CommitmentActivity}), over
+ *   the lock screen through the full-screen intent.
+ * - "In 5 min" rings again 5 minutes later, offered while it leaves enough time for every task.
+ * - Start opens the get-ready checklist in the app (ankr://app/ready?run=…), which carries the run
+ *   on. Unanswered for 10 minutes it snoozes itself if it can, else goes quiet, leaving the
+ *   notification to start from.
+ * - Each change is kept for the app to send ({@link RunOutbox}).
+ *
+ * Each step is written to the Developer log ("commitment: …").
+ */
+final class CommitmentAlarms {
+    static final String ACTION_RING = "build.didi.ankr.COMMITMENT_RING";
+    static final String ACTION_TIMER = "build.didi.ankr.COMMITMENT_TIMER";
+    static final String ACTION_SNOOZE = "build.didi.ankr.COMMITMENT_SNOOZE";
+    /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
+    static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
+    static final String EXTRA_ID = "build.didi.ankr.COMMITMENT_ID";
+    static final String EXTRA_DAY = "build.didi.ankr.COMMITMENT_DAY";
+    static final String EXTRA_AT = "build.didi.ankr.COMMITMENT_AT";
+
+    static final int NOTIFICATION_ID = 3;
+    /** Its quiet note: apart from the ringing one, which goes when the service stops. */
+    static final int NOTE_ID = 5;
+
+    // Request codes, apart from the nudges' (0 to 9003) and the wake alarm's (9100 to 9104).
+    private static final int PLANNED_ALARM = 9200;
+    private static final int RUN_ALARM = 9201;
+    private static final int OPEN_SCREEN = 9202;
+    private static final int SNOOZE_BUTTON = 9203;
+    private static final int START_BUTTON = 9204;
+
+    private static final String FILE = "ankr.commitments";
+    private static final String RUN = "run";
+
+    private CommitmentAlarms() {}
+
+    // --- What the app hands over ----------------------------------------------------------
+
+    /** A new plan (or a reboot): arms the next commitment alarm, and a snoozed one's timer. */
+    static void arm(Context context) {
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        long now = System.currentTimeMillis();
+        CommitmentRun run = run(context);
+        am.cancel(runIntent(context));
+        if (run != null && run.phase == CommitmentRun.Phase.SNOOZED) {
+            setRunTimer(context, Math.max(run.nextAt, now + 1_000));
+        } else if (run != null && run.phase == CommitmentRun.Phase.RINGING) {
+            // Rebooted mid-ring: ring again straight away.
+            setRunTimer(context, now + 1_000);
+        }
+        JSONObject next = nextPlanned(context, now, run);
+        PendingIntent planned = plannedIntent(context, next);
+        if (next == null) {
+            am.cancel(planned);
+            return;
+        }
+        long at = next.optLong("at");
+        WakeAlarms.setClock(am, at, planned, screenIntent(context));
+        log(context, "armed " + next.optString("name") + " for " + next.optString("day")
+                + " at " + WakeAlarms.clock(context, at));
+    }
+
+    /** Signed out, or alarms cleared: nothing rings, and a ringing alarm stops. */
+    static void forget(Context context) {
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am != null) {
+            am.cancel(plannedIntent(context, null));
+            am.cancel(runIntent(context));
+        }
+        RingService.stop(context, RingService.Kind.COMMITMENT);
+        CommitmentBanner.hide(context);
+        clearNotes(context);
+        prefs(context).edit().remove(RUN).apply();
+    }
+
+    // --- The alarm, step by step -------------------------------------------------------------
+
+    /** A planned commitment alarm went off: rings unless the plan has changed since. */
+    static void ringPlanned(Context context, String id, String day, long at) {
+        JSONObject alarm = plannedAlarm(context, id, day, at);
+        CommitmentRun run = run(context);
+        if (alarm == null) {
+            log(context, "skipped " + id + " on " + day + " (no longer planned)");
+        } else if (run != null && run.day.equals(day) && run.commitmentId().equals(id)) {
+            log(context, "skipped " + alarm.optString("name") + " (already rang)");
+        } else {
+            CommitmentRun fresh = new CommitmentRun(UUID.randomUUID().toString(), day, alarm);
+            fresh.rangAt = System.currentTimeMillis();
+            startRinging(context, fresh);
+        }
+        arm(context);
+    }
+
+    /** The snooze ran out, or a ring was cut off by a reboot: rings again. */
+    static void timer(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null) return;
+        if (run.phase == CommitmentRun.Phase.SNOOZED || run.phase == CommitmentRun.Phase.RINGING) {
+            startRinging(context, run);
+        }
+    }
+
+    private static void startRinging(Context context, CommitmentRun run) {
+        run.phase = CommitmentRun.Phase.RINGING;
+        run.nextAt = 0;
+        save(context, run);
+        notifications(context).cancel(NOTE_ID);
+        log(context, "ringing " + run.name() + " (" + run.snoozedMinutes + " min snoozed)");
+        RingService.start(context, RingService.Kind.COMMITMENT,
+                run.snoozedMinutes / CommitmentText.SNOOZE_MINUTES);
+    }
+
+    /** "In 5 min", while it still leaves time for every task. */
+    static void snooze(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null || run.phase != CommitmentRun.Phase.RINGING) return;
+        long now = System.currentTimeMillis();
+        if (!CommitmentText.canSnooze(CommitmentText.minutesLeft(run.startAt(), now),
+                run.taskMinutes())) {
+            return;
+        }
+        run.snoozedMinutes += CommitmentText.SNOOZE_MINUTES;
+        run.phase = CommitmentRun.Phase.SNOOZED;
+        run.nextAt = now + CommitmentText.SNOOZE_MINUTES * 60_000L;
+        save(context, run);
+        stopShowing(context);
+        setRunTimer(context, run.nextAt);
+        showNote(context, run, "Rings again at " + WakeAlarms.clock(context, run.nextAt) + " · "
+                + CommitmentText.spareText(CommitmentText.spare(
+                        CommitmentText.minutesLeft(run.startAt(), run.nextAt),
+                        run.taskMinutes())));
+        log(context, "snoozed 5 min");
+    }
+
+    /** Start: the checklist opens in the app, which carries the run on. */
+    static void start(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null || run.phase == CommitmentRun.Phase.STARTED) return;
+        run.startedAt = System.currentTimeMillis();
+        run.phase = CommitmentRun.Phase.STARTED;
+        run.nextAt = 0;
+        save(context, run);
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am != null) am.cancel(runIntent(context));
+        stopShowing(context);
+        clearNotes(context);
+        log(context, "started " + run.name());
+        try {
+            context.startActivity(AppLinks.open(context,
+                    AppLinks.page(context, "/ready", "run", run.id)));
+        } catch (RuntimeException e) {
+            log(context, "checklist not opened: " + e);
+        }
+    }
+
+    /** Rang 10 minutes with no answer: snoozes itself if it can, else goes quiet. */
+    static void timedOut(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null || run.phase != CommitmentRun.Phase.RINGING) return;
+        if (CommitmentText.canSnooze(CommitmentText.minutesLeft(run.startAt(),
+                System.currentTimeMillis()), run.taskMinutes())) {
+            log(context, "no answer while ringing: snoozing");
+            snooze(context);
+            return;
+        }
+        run.phase = CommitmentRun.Phase.QUIET;
+        save(context, run);
+        stopShowing(context);
+        showNote(context, run, "Rang at " + WakeAlarms.clock(context, run.rangAt)
+                + " · tap to start");
+        log(context, "no answer while ringing: quiet");
+    }
+
+    private static void stopShowing(Context context) {
+        RingService.stop(context, RingService.Kind.COMMITMENT);
+        CommitmentBanner.hide(context);
+    }
+
+    /** The current alarm's run, or null. */
+    static CommitmentRun run(Context context) {
+        return CommitmentRun.parse(prefs(context).getString(RUN, null));
+    }
+
+    // --- Showing -------------------------------------------------------------------------------
+
+    /** While ringing: the banner over the app in use, else the full screen. */
+    static void present(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null) return;
+        if (NudgeAlarms.canTakeOverScreen(context)) {
+            CommitmentBanner.show(context, run);
+        } else if (Settings.canDrawOverlays(context)) {
+            try {
+                context.startActivity(screen(context));
+            } catch (RuntimeException e) {
+                log(context, "screen not opened: " + e);
+            }
+        }
+    }
+
+    /** The ringing notification, held by the service; full screen unless the banner shows. */
+    static Notification ringing(Context context) {
+        WakeAlarms.createChannels(context);
+        CommitmentRun run = run(context);
+        String name = run == null ? "Get ready" : run.name();
+        long now = System.currentTimeMillis();
+        Notification.Builder b = WakeAlarms.builder(context, WakeAlarms.RING_CHANNEL)
+                .setContentTitle("Time to get ready")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setOngoing(true)
+                .setContentIntent(screenIntent(context));
+        if (run != null) {
+            int left = CommitmentText.minutesLeft(run.startAt(), now);
+            b.setContentText(left + " min until " + WakeText.inLine(name) + " · "
+                    + CommitmentText.spareText(CommitmentText.spare(left, run.taskMinutes())));
+            if (CommitmentText.canSnooze(left, run.taskMinutes())) {
+                b.addAction(action(context, "In 5 min", snoozeIntent(context)));
+            }
+        }
+        b.addAction(action(context, "Start", startIntent(context)));
+        if (!NudgeAlarms.canTakeOverScreen(context)) {
+            b.setFullScreenIntent(screenIntent(context), true);
+        }
+        return b.build();
+    }
+
+    private static void showNote(Context context, CommitmentRun run, String text) {
+        NudgeAlarms.createChannel(context);
+        Notification n = WakeAlarms.builder(context, NudgeAlarms.QUIET_CHANNEL)
+                .setContentTitle(run.name() + " at " + WakeAlarms.clock(context, run.startAt()))
+                .setContentText(text)
+                .setContentIntent(screenIntent(context))
+                .addAction(action(context, "Start", startIntent(context)))
+                .build();
+        notifications(context).notify(NOTE_ID, n);
+    }
+
+    private static Notification.Action action(Context context, String label, PendingIntent pi) {
+        return new Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_nudge), label, pi).build();
+    }
+
+    private static void clearNotes(Context context) {
+        notifications(context).cancel(NOTIFICATION_ID);
+        notifications(context).cancel(NOTE_ID);
+    }
+
+    static Intent screen(Context context) {
+        return new Intent(context, CommitmentActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+    }
+
+    static PendingIntent screenIntent(Context context) {
+        return PendingIntent.getActivity(context, OPEN_SCREEN, screen(context),
+                WakeAlarms.flags());
+    }
+
+    static PendingIntent snoozeIntent(Context context) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_SNOOZE);
+        return PendingIntent.getBroadcast(context, SNOOZE_BUTTON, intent, WakeAlarms.flags());
+    }
+
+    /**
+     * The notification's Start: through the screen, since Android lets a notification open an
+     * activity but not a receiver that opens one.
+     */
+    static PendingIntent startIntent(Context context) {
+        Intent intent = screen(context).putExtra(EXTRA_START, true);
+        return PendingIntent.getActivity(context, START_BUTTON, intent, WakeAlarms.flags());
+    }
+
+    // --- Alarms --------------------------------------------------------------------------------
+
+    private static void setRunTimer(Context context, long at) {
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        WakeAlarms.setClock(am, at, runIntent(context), screenIntent(context));
+    }
+
+    private static PendingIntent runIntent(Context context) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_TIMER);
+        return PendingIntent.getBroadcast(context, RUN_ALARM, intent, WakeAlarms.flags());
+    }
+
+    private static PendingIntent plannedIntent(Context context, JSONObject alarm) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_RING);
+        if (alarm != null) {
+            intent.putExtra(EXTRA_ID, alarm.optString("id"))
+                    .putExtra(EXTRA_DAY, alarm.optString("day"))
+                    .putExtra(EXTRA_AT, alarm.optLong("at"));
+        }
+        return PendingIntent.getBroadcast(context, PLANNED_ALARM, intent, WakeAlarms.flags());
+    }
+
+    /** The plan's next commitment alarm after now, other than the one already rung. */
+    private static JSONObject nextPlanned(Context context, long now, CommitmentRun run) {
+        JSONArray alarms = alarms(context);
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a == null || !"commitment".equals(a.optString("kind"))) continue;
+            if (a.optLong("at") <= now) continue;
+            if (run != null && run.day.equals(a.optString("day"))
+                    && run.commitmentId().equals(a.optString("id"))) {
+                continue;
+            }
+            return a;
+        }
+        return null;
+    }
+
+    private static JSONObject plannedAlarm(Context context, String id, String day, long at) {
+        if (id == null || day == null) return null;
+        JSONArray alarms = alarms(context);
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a != null && "commitment".equals(a.optString("kind"))
+                    && id.equals(a.optString("id")) && day.equals(a.optString("day"))
+                    && a.optLong("at") == at) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    private static JSONArray alarms(Context context) {
+        JSONObject plan = new RoutinePlanStore(context).plan();
+        JSONArray alarms = plan == null ? null : plan.optJSONArray("alarms");
+        return alarms != null ? alarms : new JSONArray();
+    }
+
+    // --- Keeping ------------------------------------------------------------------------------
+
+    private static void save(Context context, CommitmentRun run) {
+        try {
+            run.updatedAt = RunOutbox.keep(context, run.id, run.day, run.updatedAt, run.body());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        prefs(context).edit().putString(RUN, run.toJsonString()).apply();
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    private static android.app.NotificationManager notifications(Context context) {
+        return WakeAlarms.notifications(context);
+    }
+
+    static void log(Context context, String step) {
+        new NudgeStore(context).saveLink("commitment: " + step);
+    }
+}

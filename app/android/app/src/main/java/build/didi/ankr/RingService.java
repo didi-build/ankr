@@ -17,16 +17,57 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 
 /**
- * The wake alarm ringing (ADR 0031): a foreground service, so it keeps ringing with the screen
- * off, the app closed or the full-screen screen turned off in Android's settings. It shows the
- * ringing notification (full screen over the lock screen), opens {@link WakeActivity} over other
- * apps when allowed, plays the phone's alarm sound on the alarm volume, starting quiet and louder
- * each ring, and vibrates. Stops on Snooze, the sun slid up, or {@link WakeAlarms#RING_MS}.
+ * The wake alarm or a commitment alarm ringing (ADR 0031): a foreground service, so it keeps
+ * ringing with the screen off, the app closed or full-screen alerts turned off in Android's
+ * settings. It shows the alarm's ringing notification and its screen ({@link WakeAlarms},
+ * {@link CommitmentAlarms}), plays the phone's alarm sound on the alarm volume, starting quiet and
+ * louder each ring, and vibrates. Stops when the alarm is answered, or after
+ * {@link WakeAlarms#RING_MS} ({@link Kind#timedOut}). One alarm rings at a time; a new one takes
+ * over.
  */
-public class WakeRingService extends Service {
-    private static final String ACTION_START = "build.didi.ankr.WAKE_RING_START";
-    private static final String ACTION_STOP = "build.didi.ankr.WAKE_RING_STOP";
-    private static final String EXTRA_RING = "build.didi.ankr.WAKE_RING_NUMBER";
+public class RingService extends Service {
+    /** Which alarm rings: each brings its own notification, screen and what a timeout does. */
+    enum Kind {
+        WAKE, COMMITMENT;
+
+        /** The alarm's own notification, which the service holds while it rings. */
+        int notificationId() {
+            return this == WAKE ? WakeAlarms.NOTIFICATION_ID : CommitmentAlarms.NOTIFICATION_ID;
+        }
+
+        Notification notification(Context context) {
+            return this == WAKE ? WakeAlarms.ringing(context, WakeAlarms.run(context))
+                    : CommitmentAlarms.ringing(context);
+        }
+
+        void present(Context context) {
+            if (this == WAKE) {
+                if (WakeAlarms.canOpenScreen(context)) WakeAlarms.openScreen(context);
+            } else {
+                CommitmentAlarms.present(context);
+            }
+        }
+
+        void timedOut(Context context) {
+            if (this == WAKE) {
+                WakeAlarms.timedOut(context);
+            } else {
+                CommitmentAlarms.timedOut(context);
+            }
+        }
+
+        void log(Context context, String step) {
+            if (this == WAKE) {
+                WakeAlarms.log(context, step);
+            } else {
+                CommitmentAlarms.log(context, step);
+            }
+        }
+    }
+
+    private static final String ACTION_START = "build.didi.ankr.RING_START";
+    private static final String EXTRA_KIND = "build.didi.ankr.RING_KIND";
+    private static final String EXTRA_RING = "build.didi.ankr.RING_NUMBER";
     private static final long RAMP_MS = 30_000;
     private static final long STEP_MS = 250;
     private static final long[] VIBRATION = {0, 800, 600, 800, 1200};
@@ -37,10 +78,13 @@ public class WakeRingService extends Service {
     private long started;
     private float startVolume;
 
+    private Kind kind = Kind.WAKE;
+
     /** Rings; {@code ring} is how many times it has rung before (louder each time). */
-    static void start(Context context, int ring) {
-        Intent intent = new Intent(context, WakeRingService.class)
+    static void start(Context context, Kind kind, int ring) {
+        Intent intent = new Intent(context, RingService.class)
                 .setAction(ACTION_START)
+                .putExtra(EXTRA_KIND, kind.name())
                 .putExtra(EXTRA_RING, ring);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -50,16 +94,21 @@ public class WakeRingService extends Service {
             }
         } catch (RuntimeException e) {
             // Not allowed to start from here: the notification and screen still show.
-            WakeAlarms.log(context, "ringing service not started: " + e);
-            WakeAlarms.notifications(context).notify(WakeAlarms.NOTIFICATION_ID,
-                    WakeAlarms.ringing(context, WakeAlarms.run(context)));
-            if (WakeAlarms.canOpenScreen(context)) WakeAlarms.openScreen(context);
+            kind.log(context, "ringing service not started: " + e);
+            WakeAlarms.notifications(context).notify(kind.notificationId(),
+                    kind.notification(context));
+            kind.present(context);
         }
     }
 
-    static void stop(Context context) {
-        context.stopService(new Intent(context, WakeRingService.class));
+    /** Stops the ringing, if {@code kind} is what rings. */
+    static void stop(Context context, Kind kind) {
+        if (ringing != null && ringing != kind) return;
+        context.stopService(new Intent(context, RingService.class));
     }
+
+    /** What rings now, or null. */
+    private static Kind ringing;
 
     /** Where the sound starts, of the alarm volume: quiet first, louder each ring. */
     static float startVolume(int ring) {
@@ -78,28 +127,36 @@ public class WakeRingService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        Notification notification = WakeAlarms.ringing(this, WakeAlarms.run(this));
+        try {
+            kind = Kind.valueOf(intent.getStringExtra(EXTRA_KIND));
+        } catch (RuntimeException e) {
+            kind = Kind.WAKE;
+        }
+        ringing = kind;
+        Notification notification = kind.notification(this);
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(WakeAlarms.NOTIFICATION_ID, notification,
+                startForeground(kind.notificationId(), notification,
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
             } else {
-                startForeground(WakeAlarms.NOTIFICATION_ID, notification);
+                startForeground(kind.notificationId(), notification);
             }
         } catch (RuntimeException e) {
-            WakeAlarms.log(this, "ringing in the foreground refused: " + e);
-            WakeAlarms.notifications(this).notify(WakeAlarms.NOTIFICATION_ID, notification);
+            kind.log(this, "ringing in the foreground refused: " + e);
+            WakeAlarms.notifications(this).notify(kind.notificationId(), notification);
         }
-        if (WakeAlarms.canOpenScreen(this)) WakeAlarms.openScreen(this);
+        kind.present(this);
         main.removeCallbacksAndMessages(null);
         play(intent.getIntExtra(EXTRA_RING, 0));
         vibrate();
-        main.postDelayed(() -> WakeAlarms.timedOut(this), WakeAlarms.RING_MS);
+        Kind timing = kind;
+        main.postDelayed(() -> timing.timedOut(this), WakeAlarms.RING_MS);
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        ringing = null;
         main.removeCallbacksAndMessages(null);
         quiet();
         super.onDestroy();
@@ -126,7 +183,7 @@ public class WakeRingService extends Service {
             main.postDelayed(this::step, STEP_MS);
         } catch (Exception e) {
             // A missing or broken sound: log it; the alarm still vibrates and shows.
-            WakeAlarms.log(this, "alarm sound failed: " + e);
+            kind.log(this, "alarm sound failed: " + e);
             quiet();
         }
     }
