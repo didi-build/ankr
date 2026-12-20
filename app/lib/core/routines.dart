@@ -243,8 +243,9 @@ bool validRoutines(Routines r) {
   bool between(int n, (int, int) range) => n >= range.$1 && n <= range.$2;
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
   if (r.commitments.length > maxCommitments) return false;
-  if (r.commitments.map((c) => c.id).toSet().length != r.commitments.length)
+  if (r.commitments.map((c) => c.id).toSet().length != r.commitments.length) {
     return false;
+  }
   return r.commitments.every(
     (c) =>
         _id.hasMatch(c.id) &&
@@ -288,17 +289,15 @@ Routines routinesFrom(Object? value) {
       days: _int(w['days']) ?? d.wake.days,
     ),
     commitments: commitments is List
-        ? [
-            for (final c in commitments)
-              if (_commitmentFrom(c) case final parsed?) parsed,
-          ]
+        ? [for (final c in commitments) ?_commitmentFrom(c)]
         : d.commitments,
   );
 }
 
 Commitment? _commitmentFrom(Object? value) {
-  if (value is! Map || value['id'] is! String || value['name'] is! String)
+  if (value is! Map || value['id'] is! String || value['name'] is! String) {
     return null;
+  }
   final start = _int(value['startMinutes']);
   final end = _int(value['endMinutes']);
   if (start == null || end == null) return null;
