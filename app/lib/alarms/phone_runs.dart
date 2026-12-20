@@ -85,6 +85,7 @@ class PhoneRunInbox {
         runId: id,
         day: day,
         body: Map<String, Object?>.from(body),
+        updatedAt: updatedAt,
       );
       taken.add({'id': id, 'updatedAt': updatedAt});
     }

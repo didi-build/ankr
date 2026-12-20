@@ -10,6 +10,7 @@ import 'app_services.dart';
 import 'auth/sign_in.dart';
 import 'screens/add/add_page.dart';
 import 'screens/days/days_page.dart';
+import 'screens/ready/ready_page.dart';
 import 'screens/settings/settings_page.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/today/today_page.dart';
@@ -121,15 +122,18 @@ class _AnkrAppState extends State<AnkrApp> {
           home: ListenableBuilder(
             listenable: signIn,
             builder: (context, _) => signIn.step == SignInStep.signedIn
-                ? AppShell(
-                    links: widget.services.links,
-                    onLink: widget.services.linkOpened,
-                    pageBuilder: (context, page) => switch (page) {
-                      AppPage.today => const TodayPage(),
-                      AppPage.add => const AddPage(),
-                      AppPage.days => const DaysPage(),
-                      AppPage.settings => const SettingsPage(),
-                    },
+                ? _WithChecklist(
+                    services: widget.services,
+                    child: AppShell(
+                      links: widget.services.links,
+                      onLink: widget.services.linkOpened,
+                      pageBuilder: (context, page) => switch (page) {
+                        AppPage.today => const TodayPage(),
+                        AppPage.add => const AddPage(),
+                        AppPage.days => const DaysPage(),
+                        AppPage.settings => const SettingsPage(),
+                      },
+                    ),
                   )
                 : SignInScreen(
                     step: signIn.step,
@@ -146,4 +150,40 @@ class _AnkrAppState extends State<AnkrApp> {
       ),
     );
   }
+}
+
+/// The get-ready checklist over the app while a commitment alarm's run is open (ADR 0031). Back
+/// closes it.
+class _WithChecklist extends StatelessWidget {
+  const _WithChecklist({required this.services, required this.child});
+
+  final AppServices services;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: services.readyRun,
+    builder: (context, run, _) {
+      void close() => services.readyRun.value = null;
+      return Stack(
+        children: [
+          child,
+          if (run != null)
+            Positioned.fill(
+              child: PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) close();
+                },
+                child: ReadyPage(
+                  key: ValueKey(run),
+                  runId: run,
+                  onClose: close,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

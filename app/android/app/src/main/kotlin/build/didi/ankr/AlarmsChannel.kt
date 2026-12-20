@@ -77,6 +77,21 @@ class AlarmsChannel(
             // Mornings the alarm code kept for the app to send: a JSON array of
             // {id, day, updatedAt, body}, then the ones it has taken ({id, updatedAt}).
             "takeRuns" -> result.success(RunOutbox.pendingRuns(context))
+            // The get-ready checklist the app draws, and its steps (CommitmentAlarms).
+            "readyRun" -> result.success(
+                call.argument<String>("run")?.let { CommitmentAlarms.readyRun(context, it) }
+            )
+            "readyAct" -> {
+                val run = call.argument<String>("run")
+                val action = call.argument<String>("action")
+                if (run == null || action == null) {
+                    result.error("bad_args", "run and action are needed", null)
+                    return
+                }
+                result.success(
+                    CommitmentAlarms.readyAct(context, run, action, call.argument<String>("task"))
+                )
+            }
             "doneRuns" -> {
                 val taken = call.argument<String>("runs")
                 if (taken != null) RunOutbox.drop(context, taken)

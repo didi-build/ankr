@@ -1,0 +1,165 @@
+// The get-ready checklist as the phone's alarm code keeps it (CommitmentRun.java, ADR 0031). The
+// phone owns it, so the app's screen and the floating card over other apps (a later step) read
+// and change the same checklist, and it survives the app closing. The app draws a snapshot and
+// sends each step; the phone answers with the checklist after it.
+
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// One get-ready task on the checklist.
+@immutable
+class ReadyTask {
+  const ReadyTask({
+    required this.id,
+    required this.name,
+    required this.minutes,
+    required this.status,
+  });
+
+  final String id;
+  final String name;
+
+  /// Its rough minutes ("~5 min").
+  final int minutes;
+  final ReadyStatus status;
+
+  bool get open => status == ReadyStatus.open;
+}
+
+enum ReadyStatus { open, done, skipped }
+
+/// The current item when it is "I'm at the gym" rather than a task.
+const arrival = 'arrival';
+
+/// One commitment's checklist, as the phone has it now.
+@immutable
+class ReadyRun {
+  const ReadyRun({
+    required this.id,
+    required this.name,
+    required this.startAt,
+    required this.tasks,
+    required this.current,
+    required this.done,
+    this.arrivedAt,
+    this.noGym = false,
+  });
+
+  final String id;
+
+  /// The commitment's name ("Gym").
+  final String name;
+
+  /// When it starts (UTC ms).
+  final int startAt;
+
+  /// In their order now: a tapped task moves up.
+  final List<ReadyTask> tasks;
+
+  /// The current task's id, [arrival], or null once done.
+  final String? current;
+
+  /// Arrived, or no gym today.
+  final bool done;
+  final int? arrivedAt;
+  final bool noGym;
+
+  List<ReadyTask> get openTasks => [
+    for (final t in tasks)
+      if (t.open) t,
+  ];
+
+  int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
+
+  /// The snapshot CommitmentRun.snapshot() writes, or null if it can't be read.
+  static ReadyRun? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = value['id'];
+    final name = value['name'];
+    final startAt = value['startAt'];
+    final tasks = value['tasks'];
+    if (id is! String || name is! String || startAt is! int || tasks is! List) {
+      return null;
+    }
+    final arrived = value['arrivedAt'];
+    return ReadyRun(
+      id: id,
+      name: name,
+      startAt: startAt,
+      current: value['current'] is String ? value['current'] as String : null,
+      done: value['phase'] == 'DONE',
+      arrivedAt: arrived is int && arrived > 0 ? arrived : null,
+      noGym: value['noGym'] == true,
+      tasks: [
+        for (final t in tasks)
+          if (t is Map &&
+              t['id'] is String &&
+              t['name'] is String &&
+              t['minutes'] is int)
+            ReadyTask(
+              id: t['id'] as String,
+              name: t['name'] as String,
+              minutes: t['minutes'] as int,
+              status: switch (t['status']) {
+                'done' => ReadyStatus.done,
+                'skipped' => ReadyStatus.skipped,
+                _ => ReadyStatus.open,
+              },
+            ),
+      ],
+    );
+  }
+}
+
+/// A step on the checklist.
+enum ReadyAction {
+  /// Swipe right on the current item: done, or arrived.
+  done,
+
+  /// Swipe left: skipped, or no gym today.
+  skip,
+
+  /// Tap a task: it becomes current.
+  pick,
+
+  /// Tap "I'm at the gym" early: it becomes current.
+  arrival,
+}
+
+/// The phone's checklist (a fake in tests).
+abstract interface class PhoneReady {
+  /// Run [runId]'s checklist, or null when the phone has no such run.
+  Future<ReadyRun?> load(String runId);
+
+  /// Takes one step; answers the checklist after it, or null.
+  Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId});
+}
+
+/// AlarmsChannel.kt's readyRun and readyAct.
+class DevicePhoneReady implements PhoneReady {
+  const DevicePhoneReady();
+
+  static const _channel = MethodChannel('build.didi.ankr/alarms');
+
+  @override
+  Future<ReadyRun?> load(String runId) => _call('readyRun', {'run': runId});
+
+  @override
+  Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId}) =>
+      _call('readyAct', {'run': runId, 'action': action.name, 'task': taskId});
+
+  Future<ReadyRun?> _call(String method, Map<String, Object?> args) async {
+    try {
+      final json = await _channel.invokeMethod<String>(method, args);
+      return json == null ? null : ReadyRun.fromJson(jsonDecode(json));
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+}

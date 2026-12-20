@@ -16,22 +16,28 @@ import '../shell/routes.dart';
 /// A page a link asks for, and the day to close when it is Going to bed.
 @immutable
 class AppLink {
-  const AppLink(this.page, {this.bedDay});
+  const AppLink(this.page, {this.bedDay, this.readyRun});
 
   final AppPage page;
 
   /// The day to close (Going to bed), or null.
   final String? bedDay;
 
+  /// The commitment alarm run whose get-ready checklist to open over the page, or null.
+  final String? readyRun;
+
   @override
   bool operator ==(Object other) =>
-      other is AppLink && other.page == page && other.bedDay == bedDay;
+      other is AppLink &&
+      other.page == page &&
+      other.bedDay == bedDay &&
+      other.readyRun == readyRun;
 
   @override
-  int get hashCode => Object.hash(page, bedDay);
+  int get hashCode => Object.hash(page, bedDay, readyRun);
 
   @override
-  String toString() => 'AppLink($page, bedDay: $bedDay)';
+  String toString() => 'AppLink($page, bedDay: $bedDay, readyRun: $readyRun)';
 }
 
 /// The page [uri] asks for, or null when it isn't one of the app's own pages.
@@ -45,9 +51,15 @@ AppLink? parseAppLink(String uri) {
   if (parsed.scheme != 'ankr' || parsed.host != 'app') return null;
   return switch (parsed.path) {
     '/add' => const AppLink(AppPage.add),
-    // A commitment alarm's Start (CommitmentAlarms.java, ADR 0031): the get-ready checklist
-    // takes this link once it is built; until then the app opens on Today.
-    '/ready' => const AppLink(AppPage.today),
+    // A commitment alarm's Start (CommitmentAlarms.java, ADR 0031): the get-ready checklist,
+    // over Today.
+    '/ready' => switch (parsed.queryParameters['run']) {
+      final String run when run.isNotEmpty => AppLink(
+        AppPage.today,
+        readyRun: run,
+      ),
+      _ => const AppLink(AppPage.today),
+    },
     '' ||
     '/' => AppLink(AppPage.today, bedDay: _day(parsed.queryParameters['bed'])),
     _ => null,

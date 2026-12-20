@@ -109,7 +109,7 @@ final class CommitmentAlarms {
         } else if (run != null && run.day.equals(day) && run.commitmentId().equals(id)) {
             log(context, "skipped " + alarm.optString("name") + " (already rang)");
         } else {
-            CommitmentRun fresh = new CommitmentRun(UUID.randomUUID().toString(), day, alarm);
+            CommitmentRun fresh = CommitmentRun.fresh(UUID.randomUUID().toString(), day, alarm);
             fresh.rangAt = System.currentTimeMillis();
             startRinging(context, fresh);
         }
@@ -160,10 +160,11 @@ final class CommitmentAlarms {
     /** Start: the checklist opens in the app, which carries the run on. */
     static void start(Context context) {
         CommitmentRun run = run(context);
-        if (run == null || run.phase == CommitmentRun.Phase.STARTED) return;
-        run.startedAt = System.currentTimeMillis();
-        run.phase = CommitmentRun.Phase.STARTED;
-        run.nextAt = 0;
+        if (run == null || run.phase == CommitmentRun.Phase.STARTED
+                || run.phase == CommitmentRun.Phase.DONE) {
+            return;
+        }
+        run.start(System.currentTimeMillis());
         save(context, run);
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(runIntent(context));
@@ -176,6 +177,58 @@ final class CommitmentAlarms {
         } catch (RuntimeException e) {
             log(context, "checklist not opened: " + e);
         }
+    }
+
+    // --- The checklist (the app's screen and, later, the floating card) -------------------------
+
+    /** The checklist of run {@code runId} as the app draws it, or null if it isn't the current one. */
+    static String readyRun(Context context, String runId) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.id.equals(runId)) return null;
+        try {
+            return run.snapshot().toString();
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    /**
+     * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
+     * becomes current), "arrival" ("I'm at the gym" becomes current). Returns the checklist after
+     * it, or null if run {@code runId} isn't the current one.
+     */
+    static String readyAct(Context context, String runId, String action, String taskId) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.id.equals(runId)) return null;
+        long now = System.currentTimeMillis();
+        if (run.phase != CommitmentRun.Phase.STARTED && run.phase != CommitmentRun.Phase.DONE) {
+            // Opened from Today or a link before Start was pressed: that counts as Start.
+            run.start(now);
+            stopShowing(context);
+            clearNotes(context);
+        }
+        switch (action) {
+            case "done":
+                run.done(now);
+                break;
+            case "skip":
+                run.skip(now);
+                break;
+            case "pick":
+                if (taskId != null) run.pick(taskId, now);
+                break;
+            case "arrival":
+                run.pickArrival();
+                break;
+            default:
+                return readyRun(context, runId);
+        }
+        save(context, run);
+        if (run.phase == CommitmentRun.Phase.DONE) {
+            log(context, run.noGym ? "no " + run.name() + " today" : "arrived at " + run.name());
+            arm(context);
+        }
+        return readyRun(context, runId);
     }
 
     /** Rang 10 minutes with no answer: snoozes itself if it can, else goes quiet. */

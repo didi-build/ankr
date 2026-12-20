@@ -8,6 +8,7 @@
 // look at the new PNGs, and commit them with the change.
 
 import 'package:ankr/alarms/phone_alarms.dart';
+import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/view/rhythm.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/credentials.dart';
@@ -76,6 +77,8 @@ void main() {
     WidgetTester tester, {
     String? token = 'kept',
     PhoneAlarms phone = const NoPhoneAlarms(),
+    String? link,
+    PhoneReady? ready,
   }) async {
     tester.view
       ..physicalSize = const Size(400, 860)
@@ -93,9 +96,14 @@ void main() {
       answers: MemoryAnswerStore(),
       zone: zone,
       clock: MovingClock(at('2026-12-14T14:22')),
-      takeLink: () async => null,
+      takeLink: () async {
+        final l = link;
+        link = null;
+        return l;
+      },
       listenLinks: (_) {},
       phoneAlarms: phone,
+      phoneReady: ready ?? FakePhoneReady(null),
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -177,6 +185,31 @@ void main() {
     );
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-commitment');
+  });
+
+  // The get-ready checklist (ADR 0031): Brush my teeth done, Fill my water bottle skipped.
+  const progress = {'teeth': ReadyStatus.done, 'water': ReadyStatus.skipped};
+
+  testWidgets('Get ready checklist, on track', (tester) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:50'), statuses: progress),
+      ),
+    );
+    await expectScreen(tester, 'ready');
+  });
+
+  testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:31'), statuses: progress),
+      ),
+    );
+    await expectScreen(tester, 'ready-behind');
   });
 
   testWidgets('My rhythm with a line per missing permission', (tester) async {

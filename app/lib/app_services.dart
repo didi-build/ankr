@@ -5,6 +5,7 @@
 // sends them after the next sign-in, so nothing saved is lost. Deleting the account forgets the
 // outbox too.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'package:sqflite/sqflite.dart';
 import 'add/camera.dart';
 import 'alarms/alarm_planner.dart';
 import 'alarms/phone_alarms.dart';
+import 'alarms/phone_ready.dart';
 import 'alarms/phone_runs.dart';
 import 'alarms/routine_planner.dart';
 import 'alarms/speed_meter.dart';
@@ -59,6 +61,7 @@ class AppServices {
     this.listenLinks = listenForPhoneLinks,
     this.phoneAlarms = const DevicePhoneAlarms(),
     PhoneRuns phoneRuns = const DevicePhoneRuns(),
+    this.phoneReady = const DevicePhoneReady(),
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
@@ -170,8 +173,14 @@ class AppServices {
   /// Keeps the wake alarm and commitment alarms in step with Settings (ADR 0031).
   late final RoutinePlanner routineAlarms;
 
-  /// The mornings the phone's wake alarm kept, taken into the outbox (ADR 0031).
+  /// The mornings the phone's alarms kept, taken into the outbox (ADR 0031).
   late final PhoneRunInbox runInbox;
+
+  /// The get-ready checklists the phone keeps (ADR 0031; a fake in tests).
+  final PhoneReady phoneReady;
+
+  /// The run whose get-ready checklist shows over the app, or null (a commitment alarm's Start).
+  final readyRun = ValueNotifier<String?>(null);
 
   /// Sends the outbox, and takes in the phone's kept mornings (each one saved sends again).
   Future<void> _sendRuns() async {
@@ -226,6 +235,13 @@ class AppServices {
   void linkOpened(AppLink link) {
     final day = link.bedDay;
     if (day != null) outbox.closeDay(day).ignore();
+    final run = link.readyRun;
+    if (run != null) {
+      // The shell may take the link while it builds: show the checklist just after.
+      scheduleMicrotask(() => readyRun.value = run);
+      // Start was pressed on the phone: take that step into the outbox now.
+      runInbox.pull().ignore();
+    }
   }
 
   /// The app came back to the screen: send what waits, and refresh what screens show.
