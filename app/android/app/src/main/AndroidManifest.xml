@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The wake alarm rings in a foreground service (ADR 0031): the type for alarms that keep
+         ringing in the background, allowed to apps with exact alarms. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
     <application
         android:label="${appLabel}"
@@ -58,6 +62,18 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <!-- The wake alarm's First light screen (WakeAlarms, ADR 0031): over the lock screen
+             through the full-screen intent, and over other apps. -->
+        <activity android:name=".WakeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="build.didi.ankr.wake"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
         <!-- My rhythm's permission step: Android's pop-up or settings pages in turn, then back. -->
         <activity android:name=".PermissionActivity"
             android:exported="false"
@@ -82,7 +98,15 @@
         <!-- Nudge alarms ringing and In 30 min taps; only Ankr sends these. -->
         <receiver android:name=".NudgeReceiver" android:exported="false" />
 
-        <!-- Re-arms the nudges after a reboot or an app update. -->
+        <!-- The wake alarm's alarms and notification buttons; only Ankr sends these. -->
+        <receiver android:name=".WakeReceiver" android:exported="false" />
+
+        <!-- The wake alarm while it rings: sound, vibration and its notification. -->
+        <service android:name=".WakeRingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
+
+        <!-- Re-arms the nudges and the wake alarm after a reboot or an app update. -->
         <receiver android:name=".RearmReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -5,8 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 
 /**
- * Alarms are lost on a reboot and an app update: arm the stored list again, and redraw the home
- * screen widget (its tick is an alarm too).
+ * Alarms are lost on a reboot and an app update: arm the stored list and the wake alarm again,
+ * and redraw the home screen widget (its tick is an alarm too).
  */
 public class RearmReceiver extends BroadcastReceiver {
     @Override
@@ -16,6 +16,7 @@ public class RearmReceiver extends BroadcastReceiver {
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
             NudgeAlarms.arm(context);
+            WakeAlarms.arm(context);
             AnkrWidget.refreshAll(context);
         }
     }
