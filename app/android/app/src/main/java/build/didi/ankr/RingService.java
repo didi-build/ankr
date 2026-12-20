@@ -203,10 +203,16 @@ public class RingService extends Service {
     private void vibrate() {
         vibrator = getSystemService(Vibrator.class);
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(VIBRATION, 0), alarmAudio());
-        } else {
-            vibrator.vibrate(VIBRATION, 0, alarmAudio());
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(VIBRATION, 0), alarmAudio());
+            } else {
+                vibrator.vibrate(VIBRATION, 0, alarmAudio());
+            }
+        } catch (RuntimeException e) {
+            // Vibration refused: the alarm still rings and shows. Never crash the ringing.
+            kind.log(this, "vibration refused: " + e);
+            vibrator = null;
         }
     }
 
@@ -220,7 +226,13 @@ public class RingService extends Service {
             player.release();
             player = null;
         }
-        if (vibrator != null) vibrator.cancel();
+        if (vibrator != null) {
+            try {
+                vibrator.cancel();
+            } catch (RuntimeException ignored) {
+                // Refused: nothing was vibrating.
+            }
+        }
     }
 
     private static AudioAttributes alarmAudio() {
