@@ -177,3 +177,39 @@ class AccountView {
 /// The entry name the server sends, by its label ("Breakfast", "Morning snack").
 EntryName entryNameFromLabel(String label) =>
     EntryName.values.firstWhere((n) => n.label == label);
+
+/// One alarm's run as Today reads it (`PUT /api/runs/{id}` / `GET /api/runs`).
+class DayRun {
+  const DayRun({
+    required this.id,
+    required this.day,
+    required this.updatedAt,
+    required this.body,
+  });
+
+  final String id;
+  final String day;
+  final int updatedAt;
+
+  /// `RunBody` (src/core/routines.ts).
+  final Map<String, Object?> body;
+
+  static DayRun? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = value['id'];
+    final day = value['day'];
+    final updatedAt = value['updatedAt'];
+    final body = value['body'];
+    if (id is! String || day is! String || updatedAt is! int || body is! Map) {
+      return null;
+    }
+    return DayRun(
+      id: id,
+      day: day,
+      updatedAt: updatedAt,
+      body: body.cast<String, Object?>(),
+    );
+  }
+
+  String? get kind => body['kind'] as String?;
+}

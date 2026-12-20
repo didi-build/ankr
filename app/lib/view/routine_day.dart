@@ -1,0 +1,313 @@
+// The wake alarm and time commitments on Today (ADR 0031; board screen 5, locked by Didi
+// 2026-12-20): the morning's routine rows above the food timeline, and the headline while getting
+// ready.
+//
+//   7:45  Up           Wake alarm · up at 7:52
+//   8:00  Get ready for gym              2 of 5   (tap: each task with its done time)
+//   8:30  Gym          8:30 to 9:30 · commitment
+//
+// Once there: "Ready for gym · 5 of 5 · 2 min early" and "Gym · Arrived 8:28 · on time". While
+// the checklist runs, the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
+//
+// Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
+// runs (the phone's outbox, then the server's).
+
+import '../core/local_time.dart';
+import '../core/routines.dart';
+import '../data/models.dart' show DayRun;
+import 'format.dart';
+import 'get_ready.dart' show minutesUntil;
+
+/// The runs of [day], one per id with the newest `updatedAt` (the phone's first, then the
+/// server's: a newer copy on either side wins).
+List<DayRun> runsOfDay(String day, Iterable<DayRun> runs) {
+  final byId = <String, DayRun>{};
+  for (final r in runs) {
+    if (r.day != day) continue;
+    final had = byId[r.id];
+    if (had == null || r.updatedAt > had.updatedAt) byId[r.id] = r;
+  }
+  return byId.values.toList();
+}
+
+/// A row of the morning, above the food timeline.
+sealed class RoutineRow {
+  const RoutineRow({required this.time});
+
+  /// "7:45"
+  final String time;
+}
+
+/// The wake alarm: "Up", "Wake alarm · up at 7:52".
+final class WakeRow extends RoutineRow {
+  const WakeRow({required super.time, required this.line, required this.up});
+
+  final String line;
+
+  /// Up (filled dot) or still to come (ring).
+  final bool up;
+}
+
+/// One get-ready task inside the block.
+class ReadyLine {
+  const ReadyLine({
+    required this.name,
+    required this.trailing,
+    this.done = false,
+    this.skipped = false,
+  });
+
+  final String name;
+
+  /// Its done time ("8:05"), "skipped", or "~5 min".
+  final String trailing;
+  final bool done;
+  final bool skipped;
+}
+
+/// The get-ready block before a commitment; it opens to show each task.
+final class ReadyBlock extends RoutineRow {
+  const ReadyBlock({
+    required super.time,
+    required this.commitmentId,
+    required this.title,
+    required this.status,
+    required this.tasks,
+    this.progress,
+    this.active = false,
+    this.finished = false,
+    this.runId,
+  });
+
+  final String commitmentId;
+
+  /// "Get ready for gym", "Ready for gym".
+  final String title;
+
+  /// "~20 min", "Rang 8:00", "2 of 5", "5 of 5 · 2 min early".
+  final String status;
+
+  /// Done over all, while the checklist runs; null otherwise.
+  final double? progress;
+
+  /// The checklist is running: the block is outlined and opens the checklist.
+  final bool active;
+
+  /// Arrived, or not today.
+  final bool finished;
+  final List<ReadyLine> tasks;
+
+  /// The run to open the checklist on, while it runs.
+  final String? runId;
+}
+
+/// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28 · on time".
+final class CommitmentRow extends RoutineRow {
+  const CommitmentRow({
+    required super.time,
+    required this.name,
+    required this.line,
+    this.over = false,
+  });
+
+  final String name;
+  final String line;
+
+  /// Arrived or not today: drawn quieter.
+  final bool over;
+}
+
+/// Today's headline while a checklist runs.
+class ReadyHead {
+  const ReadyHead({
+    required this.runId,
+    required this.headline,
+    required this.sub,
+  });
+
+  final String runId;
+
+  /// "22 min until gym", "3 min late for gym".
+  final String headline;
+
+  /// "2 of 5 ready · 3 min ahead"
+  final String sub;
+}
+
+class RoutineDay {
+  const RoutineDay({this.rows = const [], this.head});
+
+  final List<RoutineRow> rows;
+  final ReadyHead? head;
+
+  bool get isEmpty => rows.isEmpty;
+}
+
+/// The morning of [day] from [routines] and the day's [runs], at [now] in [zone].
+RoutineDay buildRoutineDay({
+  required Routines? routines,
+  required String day,
+  required List<DayRun> runs,
+  required String zone,
+  required int now,
+}) {
+  if (routines == null) return const RoutineDay();
+  int at(int minutes) {
+    final d = parseDayKey(day);
+    return zonedTimeToUtc(
+      LocalParts(
+        year: d.year,
+        month: d.month,
+        day: d.day,
+        hour: minutes ~/ 60,
+        minute: minutes % 60,
+      ),
+      zone,
+    );
+  }
+
+  String clockOf(int minutes) => minuteAsClock(minutes).time;
+  DayRun? newest(bool Function(DayRun) test) {
+    DayRun? best;
+    for (final r in runs) {
+      if (test(r) && (best == null || r.updatedAt > best.updatedAt)) best = r;
+    }
+    return best;
+  }
+
+  final rows = <RoutineRow>[];
+  ReadyHead? head;
+
+  if (wakesOn(routines, day)) {
+    final run = newest((r) => r.kind == 'wake');
+    final upAt = run?.body['upAt'];
+    final rangAt = run?.body['rangAt'];
+    rows.add(
+      WakeRow(
+        time: clockOf(routines.wake.minutes),
+        up: upAt is int,
+        line: upAt is int
+            ? 'Wake alarm · up at ${clockTime(upAt, zone)}'
+            : rangAt is int
+            ? 'Wake alarm · rang ${clockTime(rangAt, zone)}'
+            : 'Wake alarm',
+      ),
+    );
+  }
+
+  for (final c in commitmentsOn(routines, day)) {
+    final run = newest(
+      (r) => r.kind == 'commitment' && r.body['commitmentId'] == c.id,
+    );
+    final body = run?.body ?? const <String, Object?>{};
+    final startAt = at(c.startMinutes);
+    final place = inLine(c.name);
+    final events = <String, Map<String, Object?>>{
+      for (final e in (body['tasks'] as List?) ?? const [])
+        if (e is Map && e['taskId'] is String)
+          e['taskId'] as String: e.cast<String, Object?>(),
+    };
+    final lines = [
+      for (final t in c.tasks)
+        _line(t.name, t.minutes, events.remove(t.id), zone),
+      for (final e in events.values)
+        _line(
+          e['name'] as String? ?? '',
+          (e['plannedMinutes'] as int?) ?? 0,
+          e,
+          zone,
+        ),
+    ];
+    final total = lines.length;
+    final done = lines.where((l) => l.done).length;
+    final rangAt = body['rangAt'];
+    final startedAt = body['startedAt'];
+    final arrivedAt = body['arrivedAt'];
+    final skipped = body['skipped'] == true;
+    final over = arrivedAt is int || skipped;
+    final running = startedAt is int && !over;
+
+    final String status;
+    if (arrivedAt is int) {
+      final early = minutesUntil(startAt, arrivedAt);
+      status =
+          '$done of $total · ${early > 0
+              ? '$early min early'
+              : early < 0
+              ? '${-early} min late'
+              : 'on time'}';
+    } else if (skipped) {
+      status = '$done of $total · not today';
+    } else if (running) {
+      status = '$done of $total';
+    } else if (rangAt is int) {
+      status = 'Rang ${clockTime(rangAt, zone)}';
+    } else {
+      status = '~${taskMinutes(c.tasks.map((t) => t.minutes))} min';
+    }
+
+    rows.add(
+      ReadyBlock(
+        time: clockOf(ringMinutes(c)),
+        commitmentId: c.id,
+        title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
+        status: status,
+        tasks: lines,
+        progress: running && total > 0 ? done / total : null,
+        active: running,
+        finished: over,
+        runId: running ? run!.id : null,
+      ),
+    );
+    rows.add(
+      CommitmentRow(
+        time: clockOf(c.startMinutes),
+        name: c.name,
+        over: over,
+        line: arrivedAt is int
+            ? 'Arrived ${clockTime(arrivedAt, zone)} · ${arrivedAt <= startAt ? 'on time' : '${-minutesUntil(startAt, arrivedAt)} min late'}'
+            : skipped
+            ? 'Not today'
+            : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
+      ),
+    );
+
+    if (running && head == null && now < at(c.endMinutes)) {
+      final left = minutesUntil(startAt, now);
+      final open = [
+        for (final (i, t) in c.tasks.indexed)
+          if (!lines[i].done && !lines[i].skipped) t.minutes,
+      ];
+      final pace = paceMinutes(left < 0 ? 0 : left, open);
+      head = ReadyHead(
+        runId: run!.id,
+        headline: left >= 0
+            ? '$left min until $place'
+            : '${-left} min late for $place',
+        sub:
+            '$done of $total ready · ${pace >= 0 ? '$pace min ahead' : '${-pace} min behind'}',
+      );
+    }
+  }
+  return RoutineDay(rows: rows, head: head);
+}
+
+ReadyLine _line(
+  String name,
+  int minutes,
+  Map<String, Object?>? event,
+  String zone,
+) {
+  final status = event?['status'];
+  final at = event?['at'];
+  if (status == 'done' && at is int) {
+    return ReadyLine(name: name, trailing: clockTime(at, zone), done: true);
+  }
+  if (status == 'skipped') {
+    return ReadyLine(name: name, trailing: 'skipped', skipped: true);
+  }
+  if (status == 'later') {
+    return ReadyLine(name: name, trailing: 'later', skipped: true);
+  }
+  return ReadyLine(name: name, trailing: '~$minutes min');
+}

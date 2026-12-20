@@ -220,16 +220,6 @@ class ReadyScreen extends StatelessWidget {
   }
 }
 
-/// "gym" for "Gym": the name as it reads in the middle of a line (WakeText.inLine).
-String inLine(String name) {
-  if (name.length > 1 &&
-      name[1].toUpperCase() == name[1] &&
-      name[1] != name[1].toLowerCase()) {
-    return name;
-  }
-  return name.isEmpty ? name : name[0].toLowerCase() + name.substring(1);
-}
-
 class _Head extends StatelessWidget {
   const _Head({required this.minutes, required this.name, required this.at});
 

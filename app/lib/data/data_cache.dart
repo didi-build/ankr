@@ -210,9 +210,12 @@ class DataCache extends ChangeNotifier {
       } catch (error) {
         done();
         if (generation == _generation) {
+          // Not stale any more, unless a write came in meanwhile: a failure waits for the next
+          // write or refresh, rather than asking again on every frame.
           slot
             ..error = error
             ..fetching = false
+            ..stale = writes != _writes
             ..snapshot = null;
           notifyListeners();
         }

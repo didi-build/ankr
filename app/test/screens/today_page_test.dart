@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/outbox.dart';
@@ -106,7 +107,7 @@ void main() {
     answers = MemoryAnswerStore();
   });
 
-  Future<void> open(WidgetTester tester, {OutboxStore? outbox}) async {
+  Future<AppServices> open(WidgetTester tester, {OutboxStore? outbox}) async {
     tester.view
       ..physicalSize = const Size(400, 860)
       ..devicePixelRatio = 1;
@@ -131,6 +132,7 @@ void main() {
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
     await tester.pumpAndSettle();
+    return services;
   }
 
   testWidgets('shows the day from the server: the next step and the timeline', (
@@ -171,6 +173,72 @@ void main() {
     expect(find.text('47 min'), findsOneWidget);
     expect(find.text('2h 13m so far'), findsOneWidget);
   });
+
+  testWidgets(
+    'the morning: a run saved on this phone shows at once, and its countdown opens the checklist',
+    (tester) async {
+      server
+        ..routes['/api/routines'] = defaultRoutines
+            .copyWith(
+              commitments: [
+                defaultRoutines.commitments.single.copyWith(days: everyDay),
+              ],
+            )
+            .toJson()
+        ..routes['/api/days/$monday'] = {
+          'day': monday,
+          'closed': null,
+          'entries': <Object>[],
+        };
+      clock.at = at('2026-12-14T08:08');
+      final services = await open(tester);
+      expect(find.text('Get ready for gym'), findsOneWidget);
+      expect(find.text('~25 min'), findsOneWidget);
+      expect(find.text('8:30 to 9:30 · commitment'), findsOneWidget);
+
+      // The phone's alarm code hands over the started checklist (no signal needed).
+      server.offline = true;
+      await services.outbox.saveRun(
+        runId: 'r1',
+        day: monday,
+        updatedAt: at('2026-12-14T08:07'),
+        body: {
+          'kind': 'commitment',
+          'commitmentId': 'gym',
+          'rangAt': at('2026-12-14T08:00'),
+          'snoozedMinutes': 0,
+          'startedAt': at('2026-12-14T08:01'),
+          'arrivedAt': null,
+          'skipped': false,
+          'tasks': [
+            {
+              'taskId': 'teeth',
+              'name': 'Brush my teeth',
+              'plannedMinutes': 3,
+              'status': 'done',
+              'startedAt': null,
+              'at': at('2026-12-14T08:03'),
+            },
+          ],
+        },
+      );
+      await tester.pump();
+      expect(find.text('22 min until gym'), findsOneWidget);
+      expect(find.text('1 of 5 ready · 0 min ahead'), findsOneWidget);
+      expect(find.text('1 of 5'), findsOneWidget);
+
+      await tester.tap(find.text('22 min until gym'));
+      expect(services.readyRun.value, 'r1');
+
+      // Signal back: the run is sent.
+      server
+        ..offline = false
+        ..routes['PUT /api/runs/r1'] = {'id': 'r1', 'stored': true};
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(services.outbox.items, isEmpty);
+    },
+  );
 
   testWidgets('Going to bed closes the day at once and sends it', (
     tester,
