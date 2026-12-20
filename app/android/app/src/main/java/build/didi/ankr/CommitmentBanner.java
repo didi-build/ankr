@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
@@ -45,6 +46,7 @@ final class CommitmentBanner {
                 fill(app, view, run);
                 app.getSystemService(WindowManager.class).addView(view, params());
                 showing = view;
+                lightScreen(app);
                 MAIN.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -64,6 +66,25 @@ final class CommitmentBanner {
                 CommitmentAlarms.log(app, "banner failed: " + e);
             }
         });
+    }
+
+    /**
+     * A dimmed screen (Didi, 2026-12-20: the alarm sounded but the banner only showed after a
+     * tap) counts as in use, so the banner is drawn but can't be seen: light the screen up for a
+     * moment, and the window's keep-screen-on flag holds it while the banner shows.
+     */
+    @SuppressWarnings("deprecation")
+    private static void lightScreen(Context app) {
+        try {
+            PowerManager power = app.getSystemService(PowerManager.class);
+            if (power == null) return;
+            PowerManager.WakeLock wake = power.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "ankr:commitment-banner");
+            wake.acquire(3_000);
+        } catch (RuntimeException e) {
+            CommitmentAlarms.log(app, "screen not lit: " + e);
+        }
     }
 
     /** Takes the banner away, if one shows. Safe from any thread. */
@@ -93,7 +114,8 @@ final class CommitmentBanner {
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP;
         lp.windowAnimations = android.R.style.Animation_Toast;
