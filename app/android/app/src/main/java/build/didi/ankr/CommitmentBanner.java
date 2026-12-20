@@ -45,6 +45,7 @@ final class CommitmentBanner {
                 fill(app, view, run);
                 app.getSystemService(WindowManager.class).addView(view, params());
                 showing = view;
+                AlarmViews.lightScreen(app, "ankr:commitment-banner");
                 MAIN.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -93,7 +94,8 @@ final class CommitmentBanner {
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP;
         lp.windowAnimations = android.R.style.Animation_Toast;

@@ -74,6 +74,7 @@ final class BannerOverlay {
                 BannerView view = new BannerView(app, nudge, snoozeMinutes, knots);
                 app.getSystemService(WindowManager.class).addView(view, params());
                 showing = view;
+                AlarmViews.lightScreen(app, "ankr:nudge-banner");
             } catch (RuntimeException e) {
                 // No permission any more, or the window was refused: the notification still rang.
                 CrashLog.save(app, e);
@@ -112,7 +113,8 @@ final class BannerOverlay {
                 // on the overlay is the banner's, so the app can't be used until Didi acts.
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.setTitle("Ankr nudge");

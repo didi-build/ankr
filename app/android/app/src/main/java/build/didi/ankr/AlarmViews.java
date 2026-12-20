@@ -1,6 +1,7 @@
 package build.didi.ankr;
 
 import android.content.Context;
+import android.os.PowerManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -9,6 +10,24 @@ import android.widget.TextView;
 
 /** Small view pieces the routine alarm screens share, in the Sea glass look. */
 final class AlarmViews {
+    /**
+     * Lights the screen for a moment as a banner shows. A dimmed screen still counts as in use,
+     * so alarms take the banner path, but the banner can't be seen until a tap (Didi,
+     * 2026-12-20). The banner's window keeps the screen on after that.
+     */
+    @SuppressWarnings("deprecation")
+    static void lightScreen(Context context, String tag) {
+        try {
+            PowerManager power = context.getSystemService(PowerManager.class);
+            if (power == null) return;
+            power.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    tag).acquire(3_000);
+        } catch (RuntimeException ignored) {
+            // Refused: the banner still shows, and the sound still plays.
+        }
+    }
+
     static final int ON = Color.parseColor("#042F2B");
     static final int SEA = Color.parseColor("#14B8A6");
     static final int SEA_TEXT = Color.parseColor("#0F766E");
