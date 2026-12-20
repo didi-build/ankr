@@ -28,13 +28,13 @@ import java.util.UUID;
  * (lib/alarms/routine_plan.dart, kept by RoutinePlanStore), with the app closed and after a
  * reboot.
  *
- * - Ringing is a foreground service ({@link WakeRingService}): the sound, louder each ring, and
+ * - Ringing is a foreground service ({@link RingService}): the sound, louder each ring, and
  *   the full-screen First light screen ({@link WakeActivity}) over the lock screen.
  * - Snooze follows the plan's ladder (9, 7, 5, 3 min), then there is no Snooze.
  * - Sliding the sun up stops it; "Still up?" asks 5 min later, and with no answer in 2 min the
  *   alarm rings again without Snooze.
- * - Each change to the morning's run is kept for the app to send ({@link #pendingRuns}): the app
- *   takes them into its outbox (lib/alarms/phone_runs.dart), so they reach the server like logs.
+ * - Each change to the morning's run is kept for the app to send ({@link RunOutbox}), so it
+ *   reaches the server like logs.
  *
  * Each step is written to the Developer log ("wake: …").
  */
@@ -51,6 +51,11 @@ final class WakeAlarms {
     static final long RING_MS = 10 * 60 * 1000L;
     /** The wake alarm's own notification, apart from the nudges' (NudgeAlarms uses 1). */
     static final int NOTIFICATION_ID = 2;
+    /**
+     * Its notes ("Snoozed · rings again at", "Still up?"): apart from the ringing one, which goes
+     * when the ringing service stops, a moment after a note may have been posted.
+     */
+    static final int NOTE_ID = 4;
     static final String RING_CHANNEL = "wake-ring";
     static final String CHECK_CHANNEL = "wake-check";
 
@@ -63,8 +68,6 @@ final class WakeAlarms {
 
     private static final String FILE = "ankr.wake";
     private static final String RUN = "run";
-    /** Runs waiting for the app: {runId: {id, day, updatedAt, body}}. */
-    private static final String PENDING = "pending";
 
     private WakeAlarms() {}
 
@@ -100,36 +103,9 @@ final class WakeAlarms {
             am.cancel(plannedIntent(context, null));
             am.cancel(runIntent(context));
         }
-        WakeRingService.stop(context);
-        notifications(context).cancel(NOTIFICATION_ID);
-        prefs(context).edit().remove(RUN).remove(PENDING).apply();
-    }
-
-    /** The runs waiting to be sent, as a JSON array of {id, day, updatedAt, body}. */
-    static String pendingRuns(Context context) {
-        JSONObject pending = pending(context);
-        JSONArray list = new JSONArray();
-        java.util.Iterator<String> ids = pending.keys();
-        while (ids.hasNext()) list.put(pending.optJSONObject(ids.next()));
-        return list.toString();
-    }
-
-    /** The app has the runs ({id, updatedAt} each): drops them unless they changed since. */
-    static void dropRuns(Context context, String taken) {
-        try {
-            JSONArray list = new JSONArray(taken);
-            JSONObject pending = pending(context);
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject t = list.getJSONObject(i);
-                JSONObject kept = pending.optJSONObject(t.getString("id"));
-                if (kept != null && kept.optLong("updatedAt") == t.getLong("updatedAt")) {
-                    pending.remove(t.getString("id"));
-                }
-            }
-            prefs(context).edit().putString(PENDING, pending.toString()).apply();
-        } catch (JSONException e) {
-            log(context, "taken runs not read: " + e);
-        }
+        RingService.stop(context, RingService.Kind.WAKE);
+        clearNotes(context);
+        prefs(context).edit().remove(RUN).apply();
     }
 
     // --- The morning, step by step ------------------------------------------------------------
@@ -180,7 +156,7 @@ final class WakeAlarms {
         log(context, "ringing " + run.day + " (ring " + (run.ring + 1)
                 + (run.snoozeMinutes() > 0 ? ", Snooze " + run.snoozeMinutes() + " min" : ", no Snooze")
                 + "; " + screenState(context) + ")");
-        WakeRingService.start(context, run.ring);
+        RingService.start(context, RingService.Kind.WAKE, run.ring);
     }
 
     /** Snooze, on the screen or the notification: rings again after this ring's snooze. */
@@ -193,7 +169,7 @@ final class WakeAlarms {
         run.phase = WakeRun.Phase.SNOOZED;
         run.nextAt = System.currentTimeMillis() + minutes * 60_000L;
         save(context, run);
-        WakeRingService.stop(context);
+        RingService.stop(context, RingService.Kind.WAKE);
         setRunTimer(context, run.nextAt);
         showQuiet(context, "Snoozed · rings again at " + clock(context, run.nextAt));
         log(context, "snoozed " + minutes + " min");
@@ -208,8 +184,8 @@ final class WakeAlarms {
         run.phase = WakeRun.Phase.UP;
         run.nextAt = now + run.stillUpAfterMinutes * 60_000L;
         save(context, run);
-        WakeRingService.stop(context);
-        notifications(context).cancel(NOTIFICATION_ID);
+        RingService.stop(context, RingService.Kind.WAKE);
+        clearNotes(context);
         setRunTimer(context, run.nextAt);
         log(context, "up at " + clock(context, now));
     }
@@ -237,7 +213,7 @@ final class WakeAlarms {
         save(context, run);
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(runIntent(context));
-        notifications(context).cancel(NOTIFICATION_ID);
+        clearNotes(context);
         log(context, "still up: done for " + run.day);
         arm(context);
     }
@@ -253,7 +229,7 @@ final class WakeAlarms {
         }
         run.phase = WakeRun.Phase.DONE;
         save(context, run);
-        WakeRingService.stop(context);
+        RingService.stop(context, RingService.Kind.WAKE);
         showQuiet(context, "Rang at " + clock(context, run.rangAt) + " with no answer");
         log(context, "no answer while ringing, no Snooze left: stopped");
         arm(context);
@@ -276,7 +252,7 @@ final class WakeAlarms {
         setClock(am, at, runIntent(context), screenIntent(context));
     }
 
-    private static void setClock(AlarmManager am, long at, PendingIntent operation,
+    static void setClock(AlarmManager am, long at, PendingIntent operation,
             PendingIntent show) {
         try {
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), operation);
@@ -419,7 +395,7 @@ final class WakeAlarms {
                         PendingIntent.getBroadcast(context, STILL_UP_BUTTON, stillUp, flags()))
                         .build())
                 .build();
-        notifications(context).notify(NOTIFICATION_ID, n);
+        notifications(context).notify(NOTE_ID, n);
     }
 
     private static void showQuiet(Context context, String text) {
@@ -430,11 +406,16 @@ final class WakeAlarms {
                 .setContentIntent(screenIntent(context))
                 .setAutoCancel(true)
                 .build();
-        notifications(context).notify(NOTIFICATION_ID, n);
+        notifications(context).notify(NOTE_ID, n);
+    }
+
+    private static void clearNotes(Context context) {
+        notifications(context).cancel(NOTIFICATION_ID);
+        notifications(context).cancel(NOTE_ID);
     }
 
     @SuppressWarnings("deprecation")
-    private static Notification.Builder builder(Context context, String channel) {
+    static Notification.Builder builder(Context context, String channel) {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, channel)
                 : new Notification.Builder(context).setPriority(Notification.PRIORITY_MAX);
@@ -481,29 +462,12 @@ final class WakeAlarms {
     // --- Keeping ------------------------------------------------------------------------------
 
     private static void save(Context context, WakeRun run) {
-        run.updatedAt = Math.max(System.currentTimeMillis(), run.updatedAt + 1);
-        JSONObject pending = pending(context);
         try {
-            pending.put(run.id, new JSONObject()
-                    .put("id", run.id)
-                    .put("day", run.day)
-                    .put("updatedAt", run.updatedAt)
-                    .put("body", run.body()));
+            run.updatedAt = RunOutbox.keep(context, run.id, run.day, run.updatedAt, run.body());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-        prefs(context).edit()
-                .putString(RUN, run.toJsonString())
-                .putString(PENDING, pending.toString())
-                .apply();
-    }
-
-    private static JSONObject pending(Context context) {
-        try {
-            return new JSONObject(prefs(context).getString(PENDING, "{}"));
-        } catch (JSONException e) {
-            return new JSONObject();
-        }
+        prefs(context).edit().putString(RUN, run.toJsonString()).apply();
     }
 
     private static SharedPreferences prefs(Context context) {
@@ -514,7 +478,7 @@ final class WakeAlarms {
         return context.getSystemService(NotificationManager.class);
     }
 
-    private static int flags() {
+    static int flags() {
         return PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
     }
 

@@ -1,5 +1,6 @@
 // The app's own pages, as a nudge opens them (AppLinks.java): `ankr://app/add` (Log food),
-// `ankr://app/` (Today) and `ankr://app/?bed=<day>` (Going to bed, ADR 0022). MainActivity keeps
+// `ankr://app/` (Today), `ankr://app/?bed=<day>` (Going to bed, ADR 0022) and
+// `ankr://app/ready?run=<id>` (a commitment alarm's Start, ADR 0031). MainActivity keeps
 // the link it was opened with (LinksChannel.kt) until the Flutter side takes it, at launch or when
 // a nudge opens the app that is already running. The shell then moves to the page; a Going to bed
 // link closes that day first, through the outbox, so it works with no signal.
@@ -44,6 +45,9 @@ AppLink? parseAppLink(String uri) {
   if (parsed.scheme != 'ankr' || parsed.host != 'app') return null;
   return switch (parsed.path) {
     '/add' => const AppLink(AppPage.add),
+    // A commitment alarm's Start (CommitmentAlarms.java, ADR 0031): the get-ready checklist
+    // takes this link once it is built; until then the app opens on Today.
+    '/ready' => const AppLink(AppPage.today),
     '' ||
     '/' => AppLink(AppPage.today, bedDay: _day(parsed.queryParameters['bed'])),
     _ => null,

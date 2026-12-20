@@ -8,6 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('reads the pages a nudge opens', () {
     expect(parseAppLink('ankr://app/add'), const AppLink(AppPage.add));
+    expect(
+      parseAppLink('ankr://app/ready?run=r1'),
+      const AppLink(AppPage.today),
+    );
     expect(parseAppLink('ankr://app/'), const AppLink(AppPage.today));
     expect(parseAppLink('ankr://app'), const AppLink(AppPage.today));
     expect(

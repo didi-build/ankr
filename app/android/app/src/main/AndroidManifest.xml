@@ -74,6 +74,18 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <!-- A commitment alarm full screen (CommitmentAlarms, ADR 0031): over the lock screen
+             through the full-screen intent, and over other apps. -->
+        <activity android:name=".CommitmentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="build.didi.ankr.commitment"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
         <!-- My rhythm's permission step: Android's pop-up or settings pages in turn, then back. -->
         <activity android:name=".PermissionActivity"
             android:exported="false"
@@ -101,12 +113,16 @@
         <!-- The wake alarm's alarms and notification buttons; only Ankr sends these. -->
         <receiver android:name=".WakeReceiver" android:exported="false" />
 
-        <!-- The wake alarm while it rings: sound, vibration and its notification. -->
-        <service android:name=".WakeRingService"
+        <!-- Commitment alarms ringing, and In 5 min; only Ankr sends these. -->
+        <receiver android:name=".CommitmentReceiver" android:exported="false" />
+
+        <!-- The wake alarm or a commitment alarm while it rings: sound, vibration and its
+             notification. -->
+        <service android:name=".RingService"
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
 
-        <!-- Re-arms the nudges and the wake alarm after a reboot or an app update. -->
+        <!-- Re-arms the nudges and the routine alarms after a reboot or an app update. -->
         <receiver android:name=".RearmReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
