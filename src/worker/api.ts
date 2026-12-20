@@ -12,6 +12,10 @@
 //                                 and `alerts`, the nudge settings (ADR 0027)
 //   PUT  /api/settings            replace the time zone and cutoff
 //   PUT  /api/alerts              replace the nudge settings (src/core/alerts.ts); answers them
+//   GET  /api/routines            the wake alarm and time commitments (ADR 0031)
+//   PUT  /api/routines            replace them (src/core/routines.ts); answers them
+//   PUT  /api/runs/{id}           store one alarm's run; a newer `updatedAt` replaces an older one
+//   GET  /api/runs?from=&to=      the runs in a range of days
 //
 // Handlers depend only on ports (`EntryRepo`, `PhotoStore`, `Clock`) and an `Authenticator`;
 // src/worker/index.ts wires them to D1, R2 and the session cookie. Each request goes: match the route, check the method (405),
@@ -24,6 +28,7 @@
 import { alertsView, DEFAULT_ALERTS } from "../core/alerts.ts";
 import { dayFor, goToBed } from "../core/day-rules.ts";
 import { describeDay } from "../core/entry-rules.ts";
+import { DEFAULT_ROUTINES, type RoutineRun } from "../core/routines.ts";
 import { cleanJpeg, NotAJpegError, type CleanJpeg } from "../core/jpeg.ts";
 import { addDays, toDayKey, type DayKey } from "../core/local-time.ts";
 import {
@@ -47,6 +52,8 @@ import {
   parseId,
   parseAlertsInput,
   parseLogTime,
+  parseRoutinesInput,
+  parseRunInput,
   parseSettingsInput,
   PHOTO_CONTENT_TYPE,
   readJsonObject,
@@ -94,6 +101,9 @@ const ROUTES: Route[] = [
   { path: ["days", "*", "close"], methods: { POST: closeDay } },
   { path: ["settings"], methods: { GET: getSettings, PUT: putSettings } },
   { path: ["alerts"], methods: { PUT: putAlerts } },
+  { path: ["routines"], methods: { GET: getRoutines, PUT: putRoutines } },
+  { path: ["runs"], methods: { GET: listRuns } },
+  { path: ["runs", "*"], methods: { PUT: putRun } },
 ];
 
 /** Builds the `/api` handler. It answers every path under `/api/` except `/api/health`. */
@@ -457,4 +467,44 @@ function dayView(
       photos: (photosOf.get(item.entry.id) ?? []).map(photoView),
     })),
   };
+}
+
+// --- Routines (ADR 0031) -------------------------------------------------------------------
+
+/** `GET /api/routines`: the wake alarm and commitments, or the defaults when never set. */
+async function getRoutines({ userId, repo }: Call): Promise<Response> {
+  return json((await repo.getRoutines(userId)) ?? DEFAULT_ROUTINES);
+}
+
+/** `PUT /api/routines`: replaces them all; answers what was stored. */
+async function putRoutines({ request, userId, repo, clock }: Call): Promise<Response> {
+  const routines = parseRoutinesInput(await readJsonObject(request));
+  await repo.putRoutines(userId, routines, clock.now());
+  return json(routines);
+}
+
+/**
+ * `PUT /api/runs/{id}`: stores one alarm's run. A retry, or an older copy arriving late, changes
+ * nothing and still answers 200 with `stored: false`; 409 when the id is another user's.
+ */
+async function putRun({ request, params, userId, repo }: Call): Promise<Response> {
+  const id = parseId(params[0]!);
+  const input = parseRunInput(await readJsonObject(request));
+  const run: RoutineRun = { id, userId, ...input };
+  const result = await repo.putRun(userId, run);
+  if (result === "taken") throw new ApiError(409, "id_taken", { field: "id" });
+  return json({ id, stored: result === "saved" });
+}
+
+/** `GET /api/runs?from=&to=`: the runs of the days in the range, by day. */
+async function listRuns({ url, userId, repo }: Call): Promise<Response> {
+  const from = parseDay(url.searchParams.get("from"), "from");
+  const to = parseDay(url.searchParams.get("to"), "to");
+  if (to < from || to > addDays(from, MAX_RANGE_DAYS - 1)) throw invalid("to");
+  const runs = await repo.listRuns(userId, from, to);
+  return json({
+    from,
+    to,
+    runs: runs.map(({ id, day, body, updatedAt }) => ({ id, day, updatedAt, body })),
+  });
 }

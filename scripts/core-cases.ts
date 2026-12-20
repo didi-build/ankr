@@ -46,6 +46,21 @@ import {
   zonedTimeToUtc,
 } from "../src/core/local-time.ts";
 import { nudgeMessage, type NudgeInput, planNudges } from "../src/core/nudges.ts";
+import {
+  appliesOn,
+  type Commitment,
+  commitmentsOn,
+  DEFAULT_ROUTINES,
+  isoWeekday,
+  paceMinutes,
+  ringMinutes,
+  routinesFrom,
+  type Routines,
+  snoozeFor,
+  taskRisks,
+  validRoutines,
+  wakesOn,
+} from "../src/core/routines.ts";
 import type { ClosedDay } from "../src/core/types.ts";
 
 export const CORE_CASES_PATH = fileURLToPath(
@@ -272,6 +287,123 @@ export function buildCoreCases() {
     entryRules,
     alerts: alertCases(),
     nudges: nudgeCases(),
+    routines: routineCases(),
+  };
+}
+
+function routineCases() {
+  const gym = DEFAULT_ROUTINES.commitments[0]!;
+  const weekdays = 0b0011111;
+  const setUp: Routines = {
+    wake: { on: true, minutes: 7 * 60 + 45, days: weekdays },
+    commitments: [
+      { ...gym, days: 0b0010101 },
+      {
+        id: "standup",
+        name: "Team call",
+        startMinutes: 8 * 60 + 15,
+        endMinutes: 8 * 60 + 30,
+        days: weekdays,
+        bufferMinutes: 0,
+        on: true,
+        tasks: [{ id: "laptop", name: "Open my laptop", minutes: 2 }],
+      },
+      { ...gym, id: "off", name: "Swim", on: false, days: 0b1111111 },
+    ],
+  };
+  const sent: unknown[] = [
+    null,
+    {},
+    [],
+    DEFAULT_ROUTINES,
+    setUp,
+    { wake: { on: true, minutes: 420.0 } },
+    { wake: { on: "yes", minutes: 7.5, days: null }, commitments: "gym" },
+    {
+      commitments: [
+        {
+          id: "a",
+          name: "A",
+          startMinutes: 600,
+          endMinutes: 660,
+          tasks: [{ id: "t", name: "T", minutes: 4 }, { id: "bad" }],
+        },
+        { id: "b", name: "B", startMinutes: 1.5, endMinutes: 660 },
+        { id: 3, name: "C", startMinutes: 600, endMinutes: 660 },
+      ],
+    },
+  ];
+  const tasks = gym.tasks; // 3, 5, 2, 5, 10 = 25
+  const withTasks = (minutes: number[]): Commitment => ({
+    ...gym,
+    tasks: minutes.map((m, i) => ({ id: `t${i}`, name: `Task ${i}`, minutes: m })),
+  });
+  const broken: [string, Routines][] = [
+    ["wake past midnight", { ...setUp, wake: { ...setUp.wake, minutes: 24 * 60 } }],
+    ["days out of range", { ...setUp, wake: { ...setUp.wake, days: 128 } }],
+    [
+      "start after end",
+      { ...setUp, commitments: [{ ...gym, startMinutes: 600, endMinutes: 600 }] },
+    ],
+    ["empty name", { ...setUp, commitments: [{ ...gym, name: "  " }] }],
+    ["long name", { ...setUp, commitments: [{ ...gym, name: "x".repeat(61) }] }],
+    ["zero-minute task", { ...setUp, commitments: [withTasks([0])] }],
+    ["2-hour-plus task", { ...setUp, commitments: [withTasks([121])] }],
+    ["buffer over 60", { ...setUp, commitments: [{ ...gym, bufferMinutes: 61 }] }],
+    [
+      "rings before midnight",
+      {
+        ...setUp,
+        commitments: [{ ...withTasks([60]), startMinutes: 30, endMinutes: 90 }],
+      },
+    ],
+    ["same commitment id", { ...setUp, commitments: [gym, gym] }],
+    [
+      "same task id",
+      { ...setUp, commitments: [{ ...gym, tasks: [tasks[0]!, tasks[0]!] }] },
+    ],
+    ["bad id", { ...setUp, commitments: [{ ...gym, id: "has space" }] }],
+  ];
+  return {
+    routinesFrom: sent.map((value) => ({ value, out: routinesFrom(value) })),
+    ringMinutes: [
+      gym,
+      { ...gym, bufferMinutes: 0 },
+      withTasks([]),
+      withTasks([30, 30]),
+      setUp.commitments[1]!,
+    ].map((commitment) => ({ commitment, out: ringMinutes(commitment) })),
+    taskRisks: [30, 25, 24, 22, 13, 10, 8, 3, 0, -5].map((minutesLeft) => ({
+      tasks,
+      minutesLeft,
+      out: {
+        risks: taskRisks(tasks, minutesLeft),
+        pace: paceMinutes(minutesLeft, tasks),
+      },
+    })),
+    validRoutines: [
+      ["defaults", DEFAULT_ROUTINES] as [string, Routines],
+      ["set up", setUp] as [string, Routines],
+      ...broken,
+    ].map(([label, routines]) => ({ label, routines, out: validRoutines(routines) })),
+    days: [
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-19",
+      "2026-12-20",
+      "2027-03-01",
+    ].map((day) => ({
+      routines: setUp,
+      day,
+      out: {
+        isoWeekday: isoWeekday(day),
+        wakes: wakesOn(setUp, day),
+        commitments: commitmentsOn(setUp, day).map((c) => c.id),
+        appliesOnGym: appliesOn(setUp.commitments[0]!.days, isoWeekday(day)),
+      },
+    })),
+    snoozeFor: [-1, 0, 1, 2, 3, 4, 9].map((ring) => ({ ring, out: snoozeFor(ring) })),
   };
 }
 

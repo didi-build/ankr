@@ -12,6 +12,7 @@
 
 import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
 import type { DayKey } from "../../core/local-time.ts";
+import { routinesFrom, type RoutineRun, type Routines } from "../../core/routines.ts";
 import { EntryNotFoundError, assertOwnedBy, type EntryRepo } from "../../core/ports.ts";
 import type { ClosedBy, ClosedDay, Entry, Photo, Settings } from "../../core/types.ts";
 import type { D1Database } from "./d1.ts";
@@ -235,6 +236,76 @@ export class D1EntryRepo implements EntryRepo {
       .run();
   }
 
+  async getRoutines(userId: string): Promise<Routines | null> {
+    const row = await this.#db
+      .prepare("SELECT prefs FROM routine_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ prefs: string }>();
+    return row ? routinesFrom(JSON.parse(row.prefs)) : null;
+  }
+
+  async putRoutines(userId: string, routines: Routines, now: number): Promise<void> {
+    await this.#db
+      .prepare(
+        `INSERT INTO routine_settings (user_id, prefs, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET
+           prefs = excluded.prefs, updated_at = excluded.updated_at`,
+      )
+      .bind(userId, JSON.stringify(routines), now)
+      .run();
+  }
+
+  async putRun(userId: string, run: RoutineRun): Promise<"saved" | "stale" | "taken"> {
+    assertOwnedBy(userId, run);
+    // Replaces only the caller's own row, and only with a newer change.
+    const result = await this.#db
+      .prepare(
+        `INSERT INTO routine_runs (id, user_id, day, kind, body, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           day = excluded.day, kind = excluded.kind, body = excluded.body,
+           updated_at = excluded.updated_at
+         WHERE routine_runs.user_id = excluded.user_id
+           AND routine_runs.updated_at < excluded.updated_at`,
+      )
+      .bind(
+        run.id,
+        userId,
+        run.day,
+        run.body.kind,
+        JSON.stringify(run.body),
+        run.updatedAt,
+      )
+      .run();
+    if (result.meta.changes > 0) return "saved";
+    const owner = await this.#db
+      .prepare("SELECT user_id FROM routine_runs WHERE id = ?")
+      .bind(run.id)
+      .first<{ user_id: string }>();
+    return owner?.user_id === userId ? "stale" : "taken";
+  }
+
+  async listRuns(userId: string, from: DayKey, to: DayKey): Promise<RoutineRun[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${RUN_COLUMNS} FROM routine_runs
+         WHERE user_id = ? AND day >= ? AND day <= ? ORDER BY day, id`,
+      )
+      .bind(userId, from, to)
+      .all<RunRow>();
+    return results.map(toRun);
+  }
+
+  async listAllRuns(userId: string): Promise<RoutineRun[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${RUN_COLUMNS} FROM routine_runs WHERE user_id = ? ORDER BY day, id`,
+      )
+      .bind(userId)
+      .all<RunRow>();
+    return results.map(toRun);
+  }
+
   async listAllEntries(userId: string): Promise<Entry[]> {
     const { results } = await this.#db
       .prepare(
@@ -277,8 +348,30 @@ export class D1EntryRepo implements EntryRepo {
       this.#db.prepare("DELETE FROM days WHERE user_id = ?").bind(userId),
       this.#db.prepare("DELETE FROM settings WHERE user_id = ?").bind(userId),
       this.#db.prepare("DELETE FROM alert_settings WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM routine_settings WHERE user_id = ?").bind(userId),
+      this.#db.prepare("DELETE FROM routine_runs WHERE user_id = ?").bind(userId),
     ]);
   }
+}
+
+interface RunRow {
+  id: string;
+  user_id: string;
+  day: string;
+  body: string;
+  updated_at: number;
+}
+
+const RUN_COLUMNS = "id, user_id, day, body, updated_at";
+
+function toRun(row: RunRow): RoutineRun {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    day: row.day,
+    body: JSON.parse(row.body),
+    updatedAt: row.updated_at,
+  };
 }
 
 function toEntry(row: EntryRow): Entry {

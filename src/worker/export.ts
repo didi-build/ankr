@@ -52,14 +52,17 @@ export function photoPath(day: string, photo: Photo): string {
 export async function exportData(deps: ExportDeps, userId: string, now: number) {
   const user = await deps.store.getUser(userId);
   if (!user) return null;
-  const [entries, photos, closedDays, settings, alerts, passkeys] = await Promise.all([
-    deps.repo.listAllEntries(userId),
-    deps.repo.listAllPhotos(userId),
-    deps.repo.listClosedDays(userId),
-    deps.repo.getSettings(userId),
-    deps.repo.getAlerts(userId),
-    deps.store.listPasskeys(userId),
-  ]);
+  const [entries, photos, closedDays, settings, alerts, passkeys, routines, runs] =
+    await Promise.all([
+      deps.repo.listAllEntries(userId),
+      deps.repo.listAllPhotos(userId),
+      deps.repo.listClosedDays(userId),
+      deps.repo.getSettings(userId),
+      deps.repo.getAlerts(userId),
+      deps.store.listPasskeys(userId),
+      deps.repo.getRoutines(userId),
+      deps.repo.listAllRuns(userId),
+    ]);
   const photosOf = new Map<string, Photo[]>();
   for (const photo of photos) {
     photosOf.set(photo.entryId, [...(photosOf.get(photo.entryId) ?? []), photo]);
@@ -76,6 +79,13 @@ export async function exportData(deps: ExportDeps, userId: string, now: number) 
       ? { tz: settings.tz, dayCutoffMinutes: settings.dayCutoffMinutes }
       : null,
     nudgeSettings: alerts,
+    routines,
+    routineRuns: runs.map(({ id, day, body, updatedAt }) => ({
+      id,
+      day,
+      updatedAt,
+      body,
+    })),
     entries: entries.map((entry) => ({
       id: entry.id,
       startedAt: entry.startedAt,

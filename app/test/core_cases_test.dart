@@ -10,6 +10,7 @@ import 'package:ankr/core/day_rules.dart';
 import 'package:ankr/core/entry_rules.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/nudges.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -274,6 +275,44 @@ void main() {
             .toList(),
   );
 
+  group_('routines', 'routinesFrom', (c) => routinesFrom(c['value']).toJson());
+  group_(
+    'routines',
+    'ringMinutes',
+    (c) => ringMinutes(
+      routinesFrom({
+        'commitments': [c['commitment']],
+      }).commitments.single,
+    ),
+  );
+  group_('routines', 'taskRisks', (c) {
+    final minutes = [
+      for (final t in (c['tasks'] as List<dynamic>).cast<Json>())
+        t['minutes'] as int,
+    ];
+    final left = c['minutesLeft'] as int;
+    return {
+      'risks': [for (final r in taskRisks(minutes, left)) r.name],
+      'pace': paceMinutes(left, minutes),
+    };
+  });
+  group_(
+    'routines',
+    'validRoutines',
+    (c) => validRoutines(routinesFrom(c['routines'])),
+  );
+  group_('routines', 'days', (c) {
+    final r = routinesFrom(c['routines']);
+    final day = c['day'] as String;
+    return {
+      'isoWeekday': isoWeekday(day),
+      'wakes': wakesOn(r, day),
+      'commitments': [for (final x in commitmentsOn(r, day)) x.id],
+      'appliesOnGym': appliesOn(r.commitments.first.days, isoWeekday(day)),
+    };
+  });
+  group_('routines', 'snoozeFor', (c) => snoozeFor(c['ring'] as int));
+
   group_('alerts', 'alertsFrom', (c) => _alertsJson(alertsFrom(c['value'])));
   group_('alerts', 'switches', (c) {
     final a = alertsFrom(c['settings']);
@@ -360,6 +399,14 @@ void main() {
       },
       'alerts': {'alertsFrom', 'switches', 'stepTiming', 'validTiming'},
       'nudges': {'planNudges', 'nudgeMessage'},
+      'routines': {
+        'routinesFrom',
+        'ringMinutes',
+        'taskRisks',
+        'validRoutines',
+        'days',
+        'snoozeFor',
+      },
     };
     expect(cases.keys.toSet(), checked.keys.toSet());
     for (final area in checked.keys) {

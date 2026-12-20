@@ -39,7 +39,7 @@ entryRepoContract("D1", async () => ({
 }));
 
 describe("migrations (integration: local D1)", () => {
-  it("create exactly the seven v1 tables and the nudge settings (ADR 0027)", async () => {
+  it("create exactly the seven v1 tables, the nudge settings (ADR 0027) and routines (ADR 0031)", async () => {
     const { results } = await local.db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name != 'd1_migrations' ORDER BY name",
@@ -51,6 +51,8 @@ describe("migrations (integration: local D1)", () => {
       "entries",
       "passkeys",
       "photos",
+      "routine_runs",
+      "routine_settings",
       "sessions",
       "settings",
       "users",
