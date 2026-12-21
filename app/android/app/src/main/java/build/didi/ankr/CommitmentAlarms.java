@@ -347,9 +347,12 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         String name = run == null ? "Get ready" : run.name();
         long now = System.currentTimeMillis();
-        boolean banner = NudgeAlarms.canTakeOverScreen(context);
+        // A notification-style commitment (ADR 0032) is a card in the bar: no banner, no full
+        // screen.
+        boolean card = run != null && AlarmStyle.asCard(run.alarm);
+        boolean banner = !card && NudgeAlarms.canTakeOverScreen(context);
         Notification.Builder b = WakeAlarms.builder(context,
-                        banner ? WakeAlarms.RING_SHOWN_CHANNEL : WakeAlarms.RING_CHANNEL)
+                        banner || card ? WakeAlarms.RING_SHOWN_CHANNEL : WakeAlarms.RING_CHANNEL)
                 .setContentTitle("Time to get ready")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)
@@ -363,7 +366,7 @@ final class CommitmentAlarms {
             }
         }
         b.addAction(action(context, "Start", startIntent(context)));
-        if (!banner) b.setFullScreenIntent(screenIntent(context), true);
+        if (!banner && !card) b.setFullScreenIntent(screenIntent(context), true);
         return b.build();
     }
 

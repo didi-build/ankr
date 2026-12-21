@@ -16,6 +16,8 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
+import org.json.JSONObject;
+
 /**
  * The wake alarm or a commitment alarm ringing (ADR 0031): a foreground service, so it keeps
  * ringing with the screen off, the app closed or full-screen alerts turned off in Android's
@@ -40,7 +42,19 @@ public class RingService extends Service {
                     : CommitmentAlarms.ringing(context);
         }
 
+        /** The planned alarm that rings now (style, vibrate), or null. */
+        JSONObject alarm(Context context) {
+            if (this == WAKE) {
+                WakeRun run = WakeAlarms.run(context);
+                return run == null ? null : run.alarm;
+            }
+            CommitmentRun run = CommitmentAlarms.run(context);
+            return run == null ? null : run.alarm;
+        }
+
         void present(Context context) {
+            // A notification-style stop stays a card in the bar (ADR 0032).
+            if (AlarmStyle.asCard(alarm(context))) return;
             if (this == WAKE) {
                 if (WakeAlarms.canOpenScreen(context)) WakeAlarms.openScreen(context);
             } else {
@@ -79,6 +93,9 @@ public class RingService extends Service {
     private float startVolume;
 
     private Kind kind = Kind.WAKE;
+
+    /** A notification-style stop (ADR 0032): the sound and the vibration once, at full volume. */
+    private boolean once;
 
     /** Rings; {@code ring} is how many times it has rung before (louder each time). */
     static void start(Context context, Kind kind, int ring) {
@@ -147,8 +164,10 @@ public class RingService extends Service {
         }
         kind.present(this);
         main.removeCallbacksAndMessages(null);
+        JSONObject alarm = kind.alarm(this);
+        once = AlarmStyle.asCard(alarm);
         play(intent.getIntExtra(EXTRA_RING, 0));
-        vibrate();
+        if (AlarmStyle.vibrates(alarm)) vibrate();
         Kind timing = kind;
         main.postDelayed(() -> timing.timedOut(this), WakeAlarms.RING_MS);
         return START_NOT_STICKY;
@@ -179,8 +198,8 @@ public class RingService extends Service {
             MediaPlayer p = new MediaPlayer();
             p.setAudioAttributes(alarmAudio());
             p.setDataSource(this, sound);
-            p.setLooping(true);
-            startVolume = startVolume(ring);
+            p.setLooping(!once);
+            startVolume = once ? 1f : startVolume(ring);
             p.setVolume(startVolume, startVolume);
             p.prepare();
             p.start();
@@ -212,9 +231,10 @@ public class RingService extends Service {
         if (vibrator == null || !vibrator.hasVibrator()) return;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createWaveform(VIBRATION, 0), alarmAudio());
+                vibrator.vibrate(VibrationEffect.createWaveform(VIBRATION, once ? -1 : 0),
+                        alarmAudio());
             } else {
-                vibrator.vibrate(VIBRATION, 0, alarmAudio());
+                vibrator.vibrate(VIBRATION, once ? -1 : 0, alarmAudio());
             }
         } catch (RuntimeException e) {
             // Vibration refused: the alarm still rings and shows. Never crash the ringing.
