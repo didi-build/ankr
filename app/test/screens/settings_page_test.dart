@@ -17,6 +17,7 @@ import 'package:ankr/screens/settings/settings_page.dart';
 import 'package:ankr/ui/account_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ankr/ui/person_button.dart';
+import 'package:ankr/ui/press.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -48,7 +49,8 @@ void main() {
             'attachment; filename="ankr-export-2026-12-14.zip"',
       }
       ..routes['DELETE /api/account'] = {'deleted': true}
-      ..routes['/api/days/$monday'] = mondayAnswer();
+      ..routes['/api/days/$monday'] = mondayAnswer()
+      ..routes['/api/routines'] = defaultRoutines.toJson();
   });
 
   Finder toggle(String label) => find.byWidgetPredicate(
@@ -99,12 +101,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows the saved settings, the person and the day', (
+  /// A stop on the day's timeline, by the start of its label ("every 3 h, Food nudges").
+  Finder stop(String start) => find.byWidgetPredicate(
+    (w) => w is Press && (w.label?.startsWith(start) ?? false),
+  );
+
+  /// Opens the Food nudges page from the timeline.
+  Future<void> openFood(WidgetTester tester) async {
+    await tester.ensureVisible(stop('every 3h, Food nudges'));
+    await tester.pumpAndSettle();
+    await tester.tap(stop('every 3h, Food nudges'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows the day as a timeline, the person and the pause', (
     tester,
   ) async {
     await openSettings(tester);
     expect(find.text('My rhythm'), findsOneWidget);
-    expect(find.text('3 h'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (w) => w is CustomPaint && w.painter is FacePainter,
@@ -112,14 +126,23 @@ void main() {
       findsOneWidget,
       reason: 'the account face on the person button',
     );
-    expect(isOn(tester, 'Nudges'), isTrue);
-    await tester.scrollUntilVisible(find.text('New day starts at'), 200);
-    expect(find.text('5:00 am'), findsOneWidget);
+    // Monday, 14 December: no wake alarm set yet, the food stops, bed at 9 pm.
+    expect(find.text('MONDAY'), findsOneWidget);
+    expect(find.text('No wake alarm this day'), findsOneWidget);
+    expect(find.text('First meal'), findsOneWidget);
+    expect(find.text('every 3h'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Pause all alerts'), 200);
     expect(find.text('9 pm'), findsOneWidget);
+    expect(find.text('12 am'), findsOneWidget);
   });
 
-  testWidgets('a change shows at once and is saved', (tester) async {
+  testWidgets('a change on Food nudges shows at once and is saved', (
+    tester,
+  ) async {
     await openSettings(tester);
+    await openFood(tester);
+    expect(find.text('Food nudges'), findsWidgets);
+    expect(find.text('3 h'), findsOneWidget);
     await tester.tap(pressLabelled('More: Nudge me after'));
     await tester.pumpAndSettle();
     expect(find.text('4 h'), findsOneWidget);
@@ -132,20 +155,43 @@ void main() {
       containsPair('softReminderMinutes', 300),
     );
 
-    await tester.tap(toggle('Nudges'));
+    await tester.tap(toggle('Food nudges'));
     await tester.pumpAndSettle();
-    expect(isOn(tester, 'Nudges'), isFalse);
-    expect(isOn(tester, 'Notifications'), isFalse);
+    expect(isOn(tester, 'Food nudges'), isFalse);
     expect(find.text('Nudge me after'), findsNothing);
+    expect(find.text('How it reaches you'.toUpperCase()), findsNothing);
     expect(server.bodyOf('/api/alerts'), containsPair('nudgesOn', false));
+  });
+
+  testWidgets('Food nudges as a notification: alarms off, the bar on', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    await openFood(tester);
+    await tester.scrollUntilVisible(pressLabelled('Notification'), 200);
+    await tester.tap(pressLabelled('Notification'));
+    await tester.pumpAndSettle();
+    final body = server.bodyOf('/api/alerts');
+    expect(body['alarms'], containsPair('on', false));
+    expect(body['notifications'], containsPair('bar', true));
+    expect(body['notifications'], containsPair('popup', false));
+    expect(find.text('Keep it pinned'), findsOneWidget);
+
+    await tester.tap(pressLabelled('Quiet'));
+    await tester.pumpAndSettle();
+    final quiet = server.bodyOf('/api/alerts');
+    expect(quiet['nudgesOn'], true, reason: 'quiet still shows on Today');
+    expect(quiet['notifications'], containsPair('bar', false));
+    expect(find.text('Vibrate'), findsNothing);
   });
 
   testWidgets('a failed save goes back and says so', (tester) async {
     server.routes['/api/alerts'] = (500, {'error': 'boom'});
     await openSettings(tester);
-    await tester.tap(toggle('Nudges'));
+    await openFood(tester);
+    await tester.tap(toggle('Food nudges'));
     await tester.pumpAndSettle();
-    expect(isOn(tester, 'Nudges'), isTrue);
+    expect(isOn(tester, 'Food nudges'), isTrue);
     expect(find.text(couldNotSave), findsOneWidget);
   });
 
@@ -158,6 +204,7 @@ void main() {
 
   testWidgets('off a phone there is no permission step', (tester) async {
     await openSettings(tester);
+    await openFood(tester);
     expect(find.text('Grant permission'), findsNothing);
   });
 
@@ -166,7 +213,7 @@ void main() {
     (tester) async {
       phone.allowed = {'notifications', 'exact'};
       await openSettings(tester);
-      expect(isOn(tester, 'Alarms'), isTrue);
+      await openFood(tester);
       final overlay = find.text(grantText(PhonePermission.overlay));
       final fullscreen = find.text(grantText(PhonePermission.fullscreen));
       await tester.scrollUntilVisible(fullscreen, 200);
@@ -198,7 +245,7 @@ void main() {
   );
 
   testWidgets(
-    'turning a channel on asks Android first, and turns on once Android says yes',
+    'picking Alarm asks Android first, and takes effect once Android says yes',
     (tester) async {
       server.routes['/api/settings'] = {
         'tz': zone,
@@ -210,17 +257,13 @@ void main() {
       };
       phone.allowed = {'notifications', 'exact'};
       await openSettings(tester);
-      await tester.scrollUntilVisible(toggle('Alarms'), 200);
-      expect(isOn(tester, 'Alarms'), isFalse);
+      await openFood(tester);
+      await tester.scrollUntilVisible(pressLabelled('Alarm'), 200);
 
-      await tester.tap(toggle('Alarms'));
+      await tester.tap(pressLabelled('Alarm'));
       await tester.pumpAndSettle();
       expect(phone.asked, [PhonePermission.overlay]);
-      expect(
-        isOn(tester, 'Alarms'),
-        isFalse,
-        reason: 'Android hasn’t said yes',
-      );
+      expect(find.text('Keep it pinned'), findsOneWidget, reason: 'not yet');
       expect(
         server.requests.where((r) => r.url.path == '/api/alerts'),
         isEmpty,
@@ -228,19 +271,17 @@ void main() {
 
       // Android said no: nothing changes.
       await comeBack(tester);
-      expect(isOn(tester, 'Alarms'), isFalse);
       expect(
         server.requests.where((r) => r.url.path == '/api/alerts'),
         isEmpty,
       );
 
-      // Android said yes to Display over other apps: Alarms turns on, and Full screen alerts
+      // Android said yes to Display over other apps: Alarm takes effect, and Full screen alerts
       // shows as its own line.
-      await tester.tap(toggle('Alarms'));
+      await tester.tap(pressLabelled('Alarm'));
       await tester.pumpAndSettle();
       phone.allowed = {'notifications', 'overlay', 'exact'};
       await comeBack(tester);
-      expect(isOn(tester, 'Alarms'), isTrue);
       expect(server.bodyOf('/api/alerts')['alarms'], containsPair('on', true));
       expect(find.text(grantText(PhonePermission.fullscreen)), findsOneWidget);
     },
@@ -423,8 +464,17 @@ void main() {
     expect(find.text('Hold for 5 seconds to delete'), findsWidgets);
   });
 
-  group('Wake up and Commitments (ADR 0031)', () {
-    setUp(() => server.routes['/api/routines'] = defaultRoutines.toJson());
+  group('Wake up and Commitments (ADR 0031, 0032)', () {
+    // The gym on Monday, Wednesday and Friday, so Monday's timeline shows it.
+    setUp(
+      () => server.routes['/api/routines'] = defaultRoutines
+          .copyWith(
+            commitments: [
+              defaultRoutines.commitments.single.copyWith(days: 0x15),
+            ],
+          )
+          .toJson(),
+    );
 
     /// Brings [text] to the middle of the page (the header covers the top).
     Future<void> show(WidgetTester tester, String text) async {
@@ -448,11 +498,43 @@ void main() {
 
     Routines? saved() => services.outbox.latestRoutines;
 
-    testWidgets('Test alarm rings the commitment in 10 seconds, as a test', (
+    Future<void> openGym(WidgetTester tester) async {
+      await openSettings(tester);
+      await tester.tap(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openWake(WidgetTester tester) async {
+      await openSettings(tester);
+      await tester.tap(stop('—, Wake up'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the gym shows on its days with its get ready, and opens', (
       tester,
     ) async {
       await openSettings(tester);
-      await show(tester, 'Test alarm');
+      expect(stop('8 am, Get ready, 5 steps before Gym'), findsOneWidget);
+      expect(find.text('Gym'), findsOneWidget);
+      // Tuesday: no gym, listed below the day.
+      await tester.tap(pressLabelled('Tuesday, no wake alarm'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUESDAY'), findsOneWidget);
+      expect(find.text('NOT ON TUESDAYS'), findsOneWidget);
+      await tester.tap(pressLabelled('Gym, Mon, Wed, Fri. Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('GET READY'), findsOneWidget);
+      await tester.tap(pressLabelled('Back to My rhythm'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUESDAY'), findsOneWidget);
+    });
+
+    testWidgets('Test alarm rings the commitment in 10 seconds, as a test', (
+      tester,
+    ) async {
+      await openGym(tester);
+      await tester.ensureVisible(pressLabelled('Test the Gym alarm'));
+      await tester.pumpAndSettle();
       await tester.tap(pressLabelled('Test the Gym alarm'));
       await tester.pumpAndSettle();
       final alarm = phone.testCommitments.single;
@@ -463,37 +545,51 @@ void main() {
       expect(saved(), isNull);
     });
 
-    testWidgets(
-      'each kind of alarm shows its sound, and a tap opens the list',
-      (tester) async {
-        phone.soundNames = {
-          AlarmSoundKind.wake: 'Sunrise',
-          AlarmSoundKind.commitment: 'Bell',
-          AlarmSoundKind.food: 'Phone’s alarm sound',
-        };
-        await openSettings(tester);
-        await show(tester, 'Alarm sound');
-        expect(find.text('Bell'), findsOneWidget);
-        await tester.tap(pressLabelled('Alarm sound, Bell. Change'));
-        await tester.pumpAndSettle();
-        expect(phone.picked, [AlarmSoundKind.commitment]);
-        await show(tester, 'Phone’s alarm sound');
-        await tester.tap(pressLabelled('Sound, Phone’s alarm sound. Change'));
-        await tester.pumpAndSettle();
-        expect(phone.picked.last, AlarmSoundKind.food);
-      },
-    );
+    testWidgets('each stop shows its own sound, and a tap opens the list', (
+      tester,
+    ) async {
+      phone.soundNames = {
+        AlarmSoundKind.wake: 'Sunrise',
+        AlarmSoundKind.commitment: 'Bell',
+        AlarmSoundKind.food: 'Phone’s alarm sound',
+      };
+      await openGym(tester);
+      await show(tester, 'Bell');
+      await tester.tap(pressLabelled('Sound, Bell. Change'));
+      await tester.pumpAndSettle();
+      expect(phone.picked, [AlarmSoundKind.commitment]);
+      await tester.tap(pressLabelled('Back to My rhythm'));
+      await tester.pumpAndSettle();
+      await openFood(tester);
+      await show(tester, 'Phone’s alarm sound');
+      await tester.tap(pressLabelled('Sound, Phone’s alarm sound. Change'));
+      await tester.pumpAndSettle();
+      expect(phone.picked.last, AlarmSoundKind.food);
+    });
+
+    testWidgets('a commitment picks its style and vibration', (tester) async {
+      await openGym(tester);
+      await show(tester, 'HOW IT REACHES YOU');
+      await tester.tap(pressLabelled('Notification'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.style, AlertStyle.notification);
+      await tester.tap(toggle('Vibrate'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.vibrate, isFalse);
+      await tester.tap(pressLabelled('Quiet'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vibrate'), findsNothing);
+    });
 
     testWidgets('a day chip saves on the phone at once', (tester) async {
-      await openSettings(tester);
-      await show(tester, 'GET READY');
-      await tester.tap(pressLabelled('Gym on Wednesday'));
+      await openGym(tester);
+      await tester.tap(pressLabelled('Gym on Tuesday'));
       await tester.pumpAndSettle();
-      expect(saved()?.commitments.single.days, 1 << 2);
+      expect(saved()?.commitments.single.days, 0x17);
     });
 
     testWidgets('a task\'s minutes move the ring time live', (tester) async {
-      await openSettings(tester);
+      await openGym(tester);
       await show(tester, 'Alarm rings at');
       expect(find.text('8:00 am'), findsOneWidget);
       await show(tester, '~10 min');
@@ -505,7 +601,7 @@ void main() {
     });
 
     testWidgets('× removes a task and Undo puts it back', (tester) async {
-      await openSettings(tester);
+      await openGym(tester);
       await show(tester, 'Fill my water bottle');
       await tester.tap(pressLabelled('Remove Fill my water bottle'));
       await tester.pumpAndSettle();
@@ -521,7 +617,7 @@ void main() {
     });
 
     testWidgets('a task drags by its handle to a new place', (tester) async {
-      await openSettings(tester);
+      await openGym(tester);
       await show(tester, 'Pack my gym bag');
       final handle = find.bySemanticsLabel('Reorder Pack my gym bag');
       final gesture = await tester.startGesture(tester.getCenter(handle));
@@ -542,19 +638,64 @@ void main() {
       ]);
     });
 
-    testWidgets('the wake alarm turns on and shows its time and days', (
+    testWidgets('Remove takes two taps, then the commitment is gone', (
       tester,
     ) async {
-      await openSettings(tester);
-      expect(find.text('7:45 am'), findsNothing, reason: 'off by default');
+      await openGym(tester);
+      await show(tester, 'Remove Gym');
+      await tester.tap(pressLabelled('Remove Gym'));
+      await tester.pumpAndSettle();
+      expect(saved(), isNull);
+      await tester.tap(pressLabelled('Tap again to remove Gym'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments, isEmpty);
+      expect(find.text('MONDAY'), findsOneWidget);
+    });
+
+    testWidgets(
+      '+ Add to this day adds a commitment on that day and opens it',
+      (tester) async {
+        await openSettings(tester);
+        await tester.scrollUntilVisible(find.text('+ Add to this day'), 200);
+        await tester.tap(pressLabelled('Add a commitment to Monday'));
+        await tester.pumpAndSettle();
+        final added = saved()!.commitments.last;
+        expect(added.days, 1);
+        expect(find.text('New commitment'), findsWidgets);
+      },
+    );
+
+    testWidgets('the wake alarm turns on, with its time on the strip', (
+      tester,
+    ) async {
+      await openWake(tester);
       await tester.tap(toggle('Wake alarm'));
       await tester.pumpAndSettle();
       expect(saved()?.wake.on, isTrue);
-      expect(find.text('7:45 am'), findsOneWidget);
+      expect(find.text('7:45 am'), findsNWidgets(2), reason: 'Monday, usual');
       expect(
         server.requests.where((r) => r.url.path == '/api/routines'),
         isNotEmpty,
       );
+      await tester.tap(pressLabelled('Notification'));
+      await tester.pumpAndSettle();
+      expect(saved()?.wake.style, AlertStyle.notification);
+      await tester.tap(pressLabelled('Back to My rhythm'));
+      await tester.pumpAndSettle();
+      expect(
+        pressLabelled('Monday, wake at 7:45, a commitment'),
+        findsOneWidget,
+      );
+      expect(find.text('Notification'), findsOneWidget);
+    });
+
+    testWidgets('Pause all alerts saves on the phone at once', (tester) async {
+      await openSettings(tester);
+      await tester.scrollUntilVisible(toggle('Pause all alerts'), 200);
+      await tester.tap(toggle('Pause all alerts'));
+      await tester.pumpAndSettle();
+      expect(saved()?.paused, isTrue);
+      expect(find.text('Paused'), findsWidgets);
     });
   });
 }

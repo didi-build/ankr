@@ -1,0 +1,116 @@
+// Unit seam: My rhythm as a day (lib/view/rhythm_day.dart, ADR 0032): the day strip, one day's
+// stops in time order with what each opens, the "Not on <day>s" list, and how Food nudges'
+// Alarm / Notification / Quiet maps onto the nudge channels. Widgets are tested in
+// test/screens/settings_page_test.dart; this proves the rules without them.
+
+import 'package:ankr/core/alerts.dart';
+import 'package:ankr/core/routines.dart';
+import 'package:ankr/view/rhythm_day.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final gym = defaultRoutines.commitments.single;
+  // Wake at 7:45 on weekdays, 9:00 on Saturday; the gym on Monday, Wednesday and Friday.
+  final r = defaultRoutines.copyWith(
+    wake: defaultRoutines.wake.copyWith(
+      on: true,
+      days: everyDay & ~(1 << 6),
+      byDay: [null, null, null, null, null, 540, null],
+    ),
+    commitments: [gym.copyWith(days: 0x15)],
+  );
+
+  test('the strip shows each day\'s wake time and a dot for a commitment', () {
+    final strip = dayStrip(r);
+    expect(strip.map((d) => d.letter).join(), 'MTWTFSS');
+    expect(strip.map((d) => d.wake), [
+      '7:45',
+      '7:45',
+      '7:45',
+      '7:45',
+      '7:45',
+      '9:00',
+      'off',
+    ]);
+    expect(strip.map((d) => d.commitment), [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test('a day lists its stops in time order, each opening its page', () {
+    final stops = dayStops(r, defaultAlerts, 1);
+    expect(stops.map((s) => s.name), [
+      'Wake up',
+      'Get ready',
+      'Gym',
+      'First meal',
+      'Food nudges',
+      'Going to bed',
+      'Nudges stop',
+    ]);
+    expect(stops.first.time, '7:45 am');
+    expect(stops.first.opens, const WakeStop());
+    expect(stops[1].opens, CommitmentStop(gym.id));
+    expect(stops[2].opens, CommitmentStop(gym.id));
+    expect(stops[4].opens, const FoodStop());
+    expect(stops[5].opens, isNull, reason: 'going to bed has no page');
+    expect(stops.where((s) => s.strong).map((s) => s.name), ['Wake up', 'Gym']);
+  });
+
+  test('a day without a wake alarm or the gym says so and leaves them out', () {
+    final sunday = dayStops(r, defaultAlerts, 7);
+    expect(sunday.first.name, 'Wake up');
+    expect(sunday.first.detail, 'No wake alarm this day');
+    expect(sunday.map((s) => s.name), isNot(contains('Gym')));
+    expect(dayStops(r, defaultAlerts, 6).first.time, '9 am');
+  });
+
+  test('nudges off says Off and drops the stop time, but stays reachable', () {
+    final off = dayStops(r, defaultAlerts.copyWith(nudgesOn: false), 1);
+    final food = off.firstWhere((s) => s.name == 'Food nudges');
+    expect(food.detail, 'Off');
+    expect(food.opens, const FoodStop());
+    expect(off.map((s) => s.name), isNot(contains('Nudges stop')));
+  });
+
+  test('commitments not on the day are listed below it with their days', () {
+    expect(otherCommitments(r, 1), isEmpty);
+    expect(otherCommitments(r, 2), [
+      (id: gym.id, name: 'Gym', days: 'Mon, Wed, Fri'),
+    ]);
+  });
+
+  group('Food nudges style', () {
+    test('reads Alarm, Notification or Quiet from the channels', () {
+      expect(foodStyle(defaultAlerts), AlertStyle.alarm);
+      expect(
+        foodStyle(withFoodStyle(defaultAlerts, AlertStyle.notification)),
+        AlertStyle.notification,
+      );
+      expect(
+        foodStyle(withFoodStyle(defaultAlerts, AlertStyle.quiet)),
+        AlertStyle.quiet,
+      );
+    });
+
+    test('Notification is the bar only; Quiet keeps nudges on Today', () {
+      final card = withFoodStyle(defaultAlerts, AlertStyle.notification);
+      expect(card.alarms.on, isFalse);
+      expect(card.notifications.bar, isTrue);
+      expect(card.notifications.popup, isFalse);
+      final quiet = withFoodStyle(defaultAlerts, AlertStyle.quiet);
+      expect(quiet.nudgesOn, isTrue);
+      expect(quiet.alarms.on, isFalse);
+      expect(quiet.notifications.bar, isFalse);
+      expect(quiet.notifications.popup, isFalse);
+      final back = withFoodStyle(quiet, AlertStyle.alarm);
+      expect(back.alarms.on, isTrue);
+    });
+  });
+}

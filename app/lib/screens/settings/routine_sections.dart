@@ -1,6 +1,5 @@
-// My rhythm's Wake up and Commitments sections (ADR 0031; board "Settings", locked 2026-12-20).
-// The wake alarm and each commitment are set up apart. A commitment has days, a time and its get
-// ready tasks; its ring time works itself out and shows live. Draws what it is given; SettingsPage
+// A commitment in My rhythm (ADR 0031, board "Settings"; on a page of its own since ADR 0032): its
+// days, time and get ready tasks; its ring time works itself out and shows live. Draws what it is given; SettingsPage
 // makes each change (lib/view/routine_settings.dart) and saves it.
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -20,9 +19,6 @@ import '../../view/routine_settings.dart';
 /// What the sections ask of the page. Each callback is one tap.
 class RoutineActions {
   const RoutineActions({
-    required this.wakeOn,
-    required this.wakeTime,
-    required this.wakeDay,
     required this.day,
     required this.start,
     required this.end,
@@ -35,14 +31,8 @@ class RoutineActions {
     required this.taskMove,
     required this.test,
     required this.undo,
-    required this.addCommitment,
   });
 
-  final ValueChanged<bool> wakeOn;
-
-  /// Opens the time picker for the wake alarm.
-  final VoidCallback wakeTime;
-  final ValueChanged<int> wakeDay;
   final void Function(String id, int day) day;
 
   /// Open the time picker for a commitment's start or end.
@@ -63,61 +53,6 @@ class RoutineActions {
 
   /// Puts the last removed task back.
   final VoidCallback undo;
-  final VoidCallback addCommitment;
-}
-
-/// WAKE UP: the wake alarm, its time and its days.
-class WakeUpSection extends StatelessWidget {
-  const WakeUpSection({
-    super.key,
-    required this.wake,
-    this.actions,
-    this.sound,
-    this.onSound,
-  });
-
-  final WakeAlarm wake;
-  final RoutineActions? actions;
-
-  /// The wake alarm's sound name (null off a phone: no row), and its tap.
-  final String? sound;
-  final VoidCallback? onSound;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = actions;
-    return SettingsSection(
-      title: 'Wake up',
-      footnote: wake.on
-          ? 'Slide the sun up to stop it. Each snooze is shorter (9, 7, 5, 3 min), then '
-                'there is none. Five minutes later it asks if you’re still up.'
-          : null,
-      rows: [
-        SettingsSwitchRow(
-          label: 'Wake alarm',
-          on: wake.on,
-          onToggle: a == null ? null : () => a.wakeOn(!wake.on),
-        ),
-        if (wake.on) ...[
-          _TimeRow(
-            label: 'Time',
-            value: minuteClock(wake.minutes),
-            onTap: a?.wakeTime,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: DayChips(
-              days: wake.days,
-              what: 'Wake alarm',
-              onToggle: a?.wakeDay,
-            ),
-          ),
-          if (sound case final sound?)
-            SettingsPickRow(label: 'Sound', value: sound, onTap: onSound),
-        ],
-      ],
-    );
-  }
 }
 
 /// One commitment: name and time, days, get ready tasks, buffer and the live ring time.
@@ -245,43 +180,9 @@ class CommitmentSection extends StatelessWidget {
             ),
           ),
         ),
-        Press(
-          onTap: a == null ? null : () => a.test(c.id),
-          label: 'Test the ${c.name} alarm',
-          child: const SizedBox(
-            height: 44,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Test alarm', style: _link),
-            ),
-          ),
-        ),
       ],
     );
   }
-}
-
-/// "+ Add a commitment", under the last one.
-class AddCommitmentButton extends StatelessWidget {
-  const AddCommitmentButton({super.key, this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Press(
-    onTap: onTap,
-    label: 'Add a commitment',
-    child: Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        color: RhythmColors.surface,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: const Text('+ Add a commitment', style: _link),
-    ),
-  );
 }
 
 /// Seven chips, Monday first; a picked day is filled with the accent.
@@ -642,40 +543,6 @@ class _MiniStepper extends StatelessWidget {
       ),
       _button('+', 'More: $what', atMost ? null : onMore),
     ],
-  );
-}
-
-/// A row whose value is a time chip; a tap opens the time picker.
-class _TimeRow extends StatelessWidget {
-  const _TimeRow({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Press(
-    onTap: onTap,
-    label: '$label, $value',
-    child: SizedBox(
-      height: 52,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontFamily: RhythmType.family,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: RhythmColors.ink,
-              ),
-            ),
-          ),
-          RhythmChip(value, size: ChipSize.value),
-        ],
-      ),
-    ),
   );
 }
 
