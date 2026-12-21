@@ -137,4 +137,56 @@ void main() {
     expect((run.runId, run.day, run.updatedAt), ('r1', '2026-12-21', 7));
     expect(run.body, {'kind': 'wake', 'snoozes': 2});
   });
+
+  test(
+    'a database file that will not open is moved aside and a fresh one made',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('ankr-db');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/ankr.db';
+      File(path).writeAsStringSync('this is not a database, ' * 200);
+      final steps = <String>[];
+
+      final db = await openAnkrDatabaseOrFresh(
+        factory: databaseFactoryFfi,
+        path: path,
+        note: steps.add,
+      );
+      addTearDown(db.close);
+
+      expect(await db.getVersion(), 3);
+      expect(await SqliteOutboxStore(db).list(), isEmpty);
+      expect(steps.first, startsWith('database did not open'));
+      expect(steps.last, 'fresh database open');
+      final kept = dir
+          .listSync()
+          .map((f) => f.uri.pathSegments.last)
+          .where((n) => n.startsWith('ankr.db.broken-'));
+      expect(kept, hasLength(1));
+    },
+  );
+
+  test('a database that opens is used as it is', () async {
+    final dir = await Directory.systemTemp.createTemp('ankr-db');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/ankr.db';
+    final first = await openAnkrDatabase(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    await SqliteAnswerStore(first)
+        .write('settings', (json: '{}', fetchedAt: 1));
+    await first.close();
+    final steps = <String>[];
+
+    final db = await openAnkrDatabaseOrFresh(
+      factory: databaseFactoryFfi,
+      path: path,
+      note: steps.add,
+    );
+    addTearDown(db.close);
+
+    expect((await SqliteAnswerStore(db).readAll()).keys, ['settings']);
+    expect(steps, isEmpty);
+  });
 }

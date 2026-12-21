@@ -2,6 +2,8 @@
 // answers (the data cache); version 2 adds the outbox of logs not yet on the server (ADR 0010);
 // version 3 lets the outbox carry JSON (routines and alarm runs, ADR 0031).
 
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -14,6 +16,7 @@ const _version = 3;
 Future<Database> openAnkrDatabase({
   DatabaseFactory? factory,
   String? path,
+  bool singleInstance = true,
 }) async {
   final f = factory ?? databaseFactory;
   final where = path ?? p.join(await f.getDatabasesPath(), 'ankr.db');
@@ -23,8 +26,50 @@ Future<Database> openAnkrDatabase({
       version: _version,
       onCreate: (db, version) => _upgrade(db, 0, version),
       onUpgrade: _upgrade,
+      singleInstance: singleInstance,
     ),
   );
+}
+
+/// Opens the database the app can't start without, whatever state its file is in. Didi's phone
+/// stuck on the launch screen for good because opening it never finished (2026-12-20). If it
+/// fails or takes longer than [wait], the file is moved aside (kept, renamed `.broken-<ms>`) and
+/// a fresh one made; the cache refills from the server, and only logs not yet sent stay behind
+/// in the old file. If even that fails, this run keeps its data in memory. [note] hears each
+/// step, for the Developer log.
+Future<Database> openAnkrDatabaseOrFresh({
+  DatabaseFactory? factory,
+  String? path,
+  Duration wait = const Duration(seconds: 8),
+  void Function(String)? note,
+}) async {
+  final f = factory ?? databaseFactory;
+  final where =
+      path ?? p.join(await f.getDatabasesPath().timeout(wait), 'ankr.db');
+  try {
+    return await openAnkrDatabase(factory: f, path: where).timeout(wait);
+  } on Object catch (error) {
+    note?.call('database did not open: $error');
+  }
+  try {
+    final aside = '$where.broken-${DateTime.now().millisecondsSinceEpoch}';
+    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+      final file = File('$where$suffix');
+      if (file.existsSync()) file.renameSync('$aside$suffix');
+    }
+    note?.call('moved it aside to ${p.basename(aside)}');
+    // Not the single instance: the first open may still finish, holding the old file.
+    final db = await openAnkrDatabase(
+      factory: f,
+      path: where,
+      singleInstance: false,
+    ).timeout(wait);
+    note?.call('fresh database open');
+    return db;
+  } on Object catch (error) {
+    note?.call('fresh database did not open either: $error; using memory');
+  }
+  return openAnkrDatabase(factory: f, path: inMemoryDatabasePath);
 }
 
 /// Each step brings the database from one version to the next, so any old copy can catch up.

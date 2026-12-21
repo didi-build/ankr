@@ -134,7 +134,10 @@ class AppServices {
   static Future<AppServices> open(Uri baseUrl) async {
     initTimeZones();
     startupStep('time zones loaded');
-    final Database db = await openAnkrDatabase();
+    final Database db = await openAnkrDatabaseOrFresh(
+      path: await _databasePath(),
+      note: startupStep,
+    );
     startupStep('database open');
     final zone = await _readZone(phoneTimeZone) ?? 'UTC';
     startupStep('zone read');
@@ -278,6 +281,15 @@ class AppServices {
     if (read == null) return;
     final now = await _readZone(read);
     if (now != null) zone.value = now;
+  }
+
+  /// Where ankr.db lives, from the phone; null (sqflite's own answer) if it can't say.
+  static Future<String?> _databasePath() async {
+    try {
+      return await phoneDatabasePath().timeout(const Duration(seconds: 3));
+    } on Object {
+      return null;
+    }
   }
 
   /// The phone's zone, or null if it can't say within 3 s (opening must not wait on it; it is

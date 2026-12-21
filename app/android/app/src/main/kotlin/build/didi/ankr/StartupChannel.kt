@@ -92,18 +92,30 @@ class StartupChannel(private val context: Context, messenger: BinaryMessenger) :
             val ms = SystemClock.uptimeMillis() - openedAt
             val out = StringBuilder("startup: no frame after $ms ms, last step: $lastStep")
             out.append("\n  main thread: ").append(top(Looper.getMainLooper().thread))
-            for ((thread, _) in Thread.getAllStackTraces()) {
-                val name = thread.name
-                if (name.startsWith("Sqflite") || name.contains("sqflite", ignoreCase = true)) {
-                    out.append("\n  $name: ").append(top(thread))
+            var shown = 0
+            // Every other thread that is busy or waiting (not idle in its message loop): the
+            // database calls run on background queues whose names vary.
+            for ((thread, frames) in Thread.getAllStackTraces()) {
+                if (thread == Looper.getMainLooper().thread || thread == Thread.currentThread()) {
+                    continue
                 }
+                val top = frames.take(10).joinToString { it.toString() }
+                if (top.isEmpty() || IDLE.any { top.contains(it) }) continue
+                out.append("\n  ${thread.name}: ").append(top(thread))
+                if (++shown == 6) break
             }
             return out.toString()
         }
 
+        /** Frames of a thread with nothing to do (a message loop or a pool waiting for work). */
+        private val IDLE = listOf(
+            "nativePollOnce", "ThreadPoolExecutor.getTask", "ReferenceQueue", "Daemons",
+            "nativeWaitForSignal", "SynchronousQueue",
+        )
+
         /** The thread's state and its top frames, one line each. */
         private fun top(thread: Thread): String {
-            val frames = thread.stackTrace.take(8)
+            val frames = thread.stackTrace.take(6)
             if (frames.isEmpty()) return thread.state.toString()
             return thread.state.toString() + frames.joinToString("") { "\n    at $it" }
         }

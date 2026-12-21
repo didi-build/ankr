@@ -30,7 +30,14 @@ const baseUrl = String.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   startupStep('main started');
-  final services = await AppServices.open(Uri.parse(baseUrl));
+  final AppServices services;
+  try {
+    services = await AppServices.open(Uri.parse(baseUrl));
+  } on Object catch (error) {
+    // Without this the launch screen just stays, with nothing in the Developer log.
+    startupStep('could not start: $error');
+    rethrow;
+  }
   AppLifecycleListener(onResume: services.resumed, onPause: services.paused);
   SchedulerBinding.instance.addTimingsCallback(services.speed.addTimings);
   runApp(AnkrApp(services: services));
