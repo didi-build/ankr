@@ -184,9 +184,13 @@ public class WakeActivity extends Activity {
 
     private View ringing(WakeRun run) {
         FrameLayout screen = new FrameLayout(this);
-        SunSky sky = new SunSky(this, () -> {
+        int snooze = run.snoozeMinutes();
+        SunSky sky = new SunSky(this, snooze, () -> {
             WakeAlarms.up(this);
             follow();
+        }, () -> {
+            WakeAlarms.snooze(this);
+            finish();
         });
         screen.addView(sky, match());
 
@@ -198,7 +202,7 @@ public class WakeActivity extends Activity {
         time = text("", 84, 800, ON, -0.03f);
         time.setIncludeFontPadding(false);
         top.addView(time);
-        top.addView(text(WakeText.dayLine(run, System.currentTimeMillis()), 15, 400, DAY_TEXT, 0));
+        top.addView(text(WakeText.dayLine(this, run, System.currentTimeMillis()), 15, 400, DAY_TEXT, 0));
         cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cardsLp = wrap();
@@ -207,20 +211,6 @@ public class WakeActivity extends Activity {
         screen.addView(top, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
-        int snooze = run.snoozeMinutes();
-        if (snooze > 0) {
-            Button b = pill("Snooze · " + snooze + " min");
-            b.setOnClickListener(v -> {
-                WakeAlarms.snooze(this);
-                finish();
-            });
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
-            lp.leftMargin = dp(20);
-            lp.rightMargin = dp(20);
-            lp.bottomMargin = insetBottom + dp(28);
-            screen.addView(b, lp);
-        }
         return screen;
     }
 
@@ -231,7 +221,7 @@ public class WakeActivity extends Activity {
         boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
         time.setText(android.text.format.DateFormat.format(h24 ? "H:mm" : "h:mm", new Date(now)));
         cards.removeAllViews();
-        JSONObject next = WakeText.nextCommitment(run, now);
+        JSONObject next = WakeText.nextCommitment(this, run, now);
         if (next != null) {
             long at = next.optLong("at");
             cards.addView(card(WakeText.duration(at - now) + " until "
@@ -497,8 +487,15 @@ public class WakeActivity extends Activity {
      * rises the rest and the alarm stops. The sky lightens as it rises. TalkBack: a double tap
      * ("I'm up") does the same.
      */
+    /**
+     * The sun on the horizon, moved only by swiping (Didi, 2026-12-21: no buttons): up over the
+     * horizon to stop the alarm, down into the sea to snooze while the ladder lasts.
+     */
     static final class SunSky extends View {
         private final Runnable onUp;
+        private final Runnable onSnooze;
+        private final int snoozeMinutes;
+        private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sky = new Paint();
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sun = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -513,9 +510,11 @@ public class WakeActivity extends Activity {
         private boolean done;
         private ValueAnimator animator;
 
-        SunSky(Context context, Runnable onUp) {
+        SunSky(Context context, int snoozeMinutes, Runnable onUp, Runnable onSnooze) {
             super(context);
             this.onUp = onUp;
+            this.onSnooze = onSnooze;
+            this.snoozeMinutes = snoozeMinutes;
             density = context.getResources().getDisplayMetrics().density;
             sun.setColor(SEA);
             sea.setColor(Color.parseColor("#F3FBFA"));
@@ -530,9 +529,22 @@ public class WakeActivity extends Activity {
             label.setTypeface(AlarmActivity.weight(700));
             label.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16,
                     context.getResources().getDisplayMetrics()));
+            hint.setColor(MUTED);
+            hint.setTextAlign(Paint.Align.CENTER);
+            hint.setTypeface(AlarmActivity.weight(500));
+            hint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14,
+                    context.getResources().getDisplayMetrics()));
             setFocusable(true);
             setClickable(true);
-            setContentDescription("Sun on the horizon. Slide it up to stop the alarm.");
+            setContentDescription(snoozeMinutes > 0
+                    ? "Sun on the horizon. Slide it up to stop the alarm, or down to snooze "
+                            + snoozeMinutes + " minutes."
+                    : "Sun on the horizon. Slide it up to stop the alarm.");
+        }
+
+        /** How far the sun can sink: until it's under the sea. 0 once snoozing is over. */
+        private float sink() {
+            return snoozeMinutes > 0 ? radius() + 15 * density : 0;
         }
 
         private float horizon() {
@@ -582,10 +594,24 @@ public class WakeActivity extends Activity {
             p.moveTo(cx - 9 * s, top + 32 * s);
             p.lineTo(cx, top + 23 * s);
             p.lineTo(cx + 9 * s, top + 32 * s);
+            if (snooze()) {
+                // Two chevrons just above the horizon: down.
+                float low = Math.min(cy + r, hz) - 36 * s;
+                p.moveTo(cx - 9 * s, low);
+                p.lineTo(cx, low + 9 * s);
+                p.lineTo(cx + 9 * s, low);
+                p.moveTo(cx - 9 * s, low + 14 * s);
+                p.lineTo(cx, low + 23 * s);
+                p.lineTo(cx + 9 * s, low + 14 * s);
+            }
             canvas.drawPath(p, chevron);
             canvas.drawRect(0, hz, w, getHeight(), sea);
             canvas.drawRect(0, hz, w, hz + 2 * density, edge);
             canvas.drawText("Slide the sun up · I'm up", cx, hz + 66 * density, label);
+            if (snooze()) {
+                canvas.drawText("Slide it down · Snooze " + snoozeMinutes + " min", cx,
+                        hz + 94 * density, hint);
+            }
         }
 
         @Override
@@ -605,7 +631,7 @@ public class WakeActivity extends Activity {
                 }
                 case MotionEvent.ACTION_MOVE:
                     if (downY < 0) return false;
-                    lift = Math.max(0, Math.min(path(), downLift + downY - e.getY()));
+                    lift = Math.max(-sink(), Math.min(path(), downLift + downY - e.getY()));
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -614,6 +640,8 @@ public class WakeActivity extends Activity {
                     downY = -1;
                     if (lift >= path() * 0.9f) {
                         rise();
+                    } else if (snooze() && lift <= -sink() * 0.75f) {
+                        set();
                     } else {
                         animateTo(0, 350, null);
                     }
@@ -635,11 +663,34 @@ public class WakeActivity extends Activity {
             super.onInitializeAccessibilityNodeInfo(info);
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
                     AccessibilityNodeInfo.ACTION_CLICK, "I'm up"));
+            if (snooze()) {
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        R.id.wake_snooze, "Snooze " + snoozeMinutes + " minutes"));
+            }
+        }
+
+        @Override
+        public boolean performAccessibilityAction(int action, android.os.Bundle args) {
+            if (action == R.id.wake_snooze && snooze() && !done) {
+                set();
+                return true;
+            }
+            return super.performAccessibilityAction(action, args);
+        }
+
+        private boolean snooze() {
+            return snoozeMinutes > 0;
         }
 
         private void rise() {
             done = true;
             animateTo(path(), 250, onUp);
+        }
+
+        /** Down into the sea: snooze. */
+        private void set() {
+            done = true;
+            animateTo(-sink(), 250, onSnooze);
         }
 
         private void animateTo(float target, long ms, Runnable then) {
