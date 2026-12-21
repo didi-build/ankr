@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryAuthStore } from "../src/adapters/memory/auth-store.ts";
 import { MemoryEntryRepo } from "../src/adapters/memory/entry-repo.ts";
 import { alertsView, DEFAULT_ALERTS } from "../src/core/alerts.ts";
+import { DEFAULT_ROUTINES } from "../src/core/routines.ts";
 import type { Authenticator } from "../src/worker/auth.ts";
 import { sha256Hex } from "../src/worker/crypto.ts";
 import { createNudgeRoutes, nudgeKeyHash, safeNext } from "../src/worker/nudges.ts";
@@ -230,6 +231,28 @@ describe("the nudge list", () => {
     expect(body.nudges).toEqual([]);
     expect(body.alerts.nudgesOn).toBe(false);
     expect(body.alerts.alarms.on).toBe(true);
+  });
+
+  it("sends no nudges while My rhythm's Pause all alerts is on (ADR 0032)", async () => {
+    const { alice, repo, register, list } = await setup();
+    await repo.putEntry(
+      alice.id,
+      entryFor(alice.id, {
+        id: "e0",
+        startedAt: at("2026-12-14T09:40"),
+        day: "2026-12-14",
+      }),
+    );
+    await register(alice.id);
+    const before = (await (await list()).json()) as { nudges: unknown[] };
+    expect(before.nudges.length).toBeGreaterThan(0);
+    await repo.putRoutines(alice.id, { ...DEFAULT_ROUTINES, paused: true }, 0);
+    const body = (await (await list()).json()) as {
+      nudges: unknown[];
+      alerts: { nudgesOn: boolean };
+    };
+    expect(body.nudges).toEqual([]);
+    expect(body.alerts.nudgesOn).toBe(true);
   });
 
   it("uses the time zone saved in Settings over the phone's", async () => {

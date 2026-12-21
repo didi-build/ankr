@@ -307,11 +307,20 @@ void main() {
     return {
       'isoWeekday': isoWeekday(day),
       'wakes': wakesOn(r, day),
+      'wakeMinutes': wakeMinutesOn(r.wake, isoWeekday(day)),
       'commitments': [for (final x in commitmentsOn(r, day)) x.id],
       'appliesOnGym': appliesOn(r.commitments.first.days, isoWeekday(day)),
     };
   });
   group_('routines', 'snoozeFor', (c) => snoozeFor(c['ring'] as int));
+  group_(
+    'routines',
+    'rings',
+    (c) => rings(
+      defaultRoutines.copyWith(paused: c['paused'] as bool),
+      AlertStyle.values.byName(c['style'] as String),
+    ),
+  );
 
   group_('alerts', 'alertsFrom', (c) => _alertsJson(alertsFrom(c['value'])));
   group_('alerts', 'switches', (c) {
@@ -406,6 +415,7 @@ void main() {
         'validRoutines',
         'days',
         'snoozeFor',
+        'rings',
       },
     };
     expect(cases.keys.toSet(), checked.keys.toSet());

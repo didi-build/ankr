@@ -47,13 +47,16 @@ Map<String, Object?> routinePlanFor(
           endAt: instant(day, c.endMinutes),
         ),
     ];
-    if (wakesOn(routines, day)) {
-      final at = instant(day, routines.wake.minutes);
+    // A quiet stop, or everything while paused, shows on Today but never rings (ADR 0032).
+    if (wakesOn(routines, day) && rings(routines, routines.wake.style)) {
+      final at = instant(day, wakeMinutesOn(routines.wake, isoWeekday(day)));
       if (at > now) {
         alarms.add({
           'kind': 'wake',
           'day': day,
           'at': at,
+          'style': routines.wake.style.name,
+          'vibrate': routines.wake.vibrate,
           // The cards under the sun: what's coming up today, from the wake time on.
           'coming': [
             for (final x in commitments)
@@ -66,13 +69,15 @@ Map<String, Object?> routinePlanFor(
     for (final x in commitments) {
       // Still to start: kept even when the ring time has passed (set close to the start, or the
       // plan arrived late), so the phone rings straight away instead of skipping it.
-      if (x.startAt <= now) continue;
+      if (x.startAt <= now || !rings(routines, x.c.style)) continue;
       alarms.add({
         'kind': 'commitment',
         'id': x.c.id,
         'name': x.c.name,
         'day': day,
         'at': x.ringAt,
+        'style': x.c.style.name,
+        'vibrate': x.c.vibrate,
         'startAt': x.startAt,
         'endAt': x.endAt,
         'tasks': [for (final t in x.c.tasks) t.toJson()],
@@ -115,6 +120,9 @@ Map<String, Object?> testAlarmFor(
     'name': c.name,
     'day': toDayKey(here.year, here.month, here.day),
     'at': at,
+    // A test rings the way the commitment would; a quiet one still rings, as an alarm.
+    'style': c.style == AlertStyle.quiet ? AlertStyle.alarm.name : c.style.name,
+    'vibrate': c.vibrate,
     'startAt': startAt,
     'endAt': startAt + (c.endMinutes - c.startMinutes) * 60000,
     'tasks': [for (final t in c.tasks) t.toJson()],

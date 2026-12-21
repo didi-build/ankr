@@ -174,7 +174,7 @@ RoutineDay buildRoutineDay({
     final rangAt = run?.body['rangAt'];
     rows.add(
       WakeRow(
-        time: clockOf(routines.wake.minutes),
+        time: clockOf(wakeMinutesOn(routines.wake, isoWeekday(day))),
         up: upAt is int,
         line: upAt is int
             ? 'Wake alarm · up at ${clockTime(upAt, zone)}'

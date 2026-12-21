@@ -10,8 +10,9 @@ import { ALICE, at, BOB, setup } from "./api-harness.ts";
 
 const gym = DEFAULT_ROUTINES.commitments[0]!;
 const setUp: Routines = {
-  wake: { on: true, minutes: 7 * 60 + 45, days: 0b1111111 },
+  wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 7 * 60 + 45, days: 0b1111111 },
   commitments: [{ ...gym, days: 0b0010101 }],
+  paused: false,
 };
 
 const wakeRun = (updatedAt: number, snoozes = 0) => ({
@@ -40,6 +41,48 @@ describe("GET and PUT /api/routines", () => {
     );
   });
 
+  it("keeps each day's wake time, each stop's style and the pause (ADR 0032)", async () => {
+    const { call } = setup();
+    const body: Routines = {
+      wake: {
+        ...setUp.wake,
+        byDay: [null, 420, null, null, null, 540, null],
+        style: "notification",
+        vibrate: false,
+      },
+      commitments: [{ ...gym, style: "quiet", vibrate: false }],
+      paused: true,
+    };
+    expect(await (await call("PUT", "/api/routines", { body })).json()).toEqual(body);
+    expect(await (await call("GET", "/api/routines")).json()).toEqual(body);
+  });
+
+  it("takes settings from an app that predates ADR 0032, with the new fields' defaults", async () => {
+    const { call } = setup();
+    const old = {
+      wake: { on: true, minutes: 465, days: 31 },
+      commitments: [
+        {
+          id: gym.id,
+          name: gym.name,
+          startMinutes: gym.startMinutes,
+          endMinutes: gym.endMinutes,
+          days: 21,
+          bufferMinutes: gym.bufferMinutes,
+          on: true,
+          tasks: gym.tasks,
+        },
+      ],
+    };
+    const put = await call("PUT", "/api/routines", { body: old });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toEqual({
+      wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 465, days: 31 },
+      commitments: [{ ...gym, days: 21 }],
+      paused: false,
+    });
+  });
+
   it("refuses settings that are missing a field or don't make sense", async () => {
     const { call } = setup();
     const noWake: Record<string, unknown> = { ...setUp };
@@ -50,6 +93,11 @@ describe("GET and PUT /api/routines", () => {
       { ...setUp, commitments: [{ ...gym, tasks: [{ id: "a", name: "A" }] }] },
       { ...setUp, commitments: [{ ...gym, startMinutes: 10 }] },
       { ...setUp, commitments: [{ ...gym, bufferMinutes: 2.5 }] },
+      { ...setUp, wake: { ...setUp.wake, byDay: [480] } },
+      { ...setUp, wake: { ...setUp.wake, byDay: "monday" } },
+      { ...setUp, wake: { ...setUp.wake, style: "loud" } },
+      { ...setUp, commitments: [{ ...gym, vibrate: "no" }] },
+      { ...setUp, paused: 1 },
     ]) {
       const answer = await call("PUT", "/api/routines", { body });
       expect(answer.status, JSON.stringify(body)).toBe(400);

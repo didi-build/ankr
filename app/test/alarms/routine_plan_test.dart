@@ -47,6 +47,8 @@ void main() {
       'tasks': [
         for (final t in defaultRoutines.commitments.single.tasks) t.toJson(),
       ],
+      'style': 'alarm',
+      'vibrate': true,
     });
     expect(list[1]['kind'], 'wake');
     expect(list[1]['day'], '2026-12-15');
@@ -117,6 +119,8 @@ void main() {
         'kind': 'wake',
         'day': '2026-12-16',
         'at': at('2026-12-16T07:45'),
+        'style': 'alarm',
+        'vibrate': true,
         'coming': [
           {'name': 'Gym', 'at': at('2026-12-16T08:30')},
         ],
@@ -142,6 +146,52 @@ void main() {
     );
     expect(
       alarms(routinePlanFor(off, zone: zone, now: at('2026-12-14T00:00'))),
+      isEmpty,
+    );
+  });
+
+  test('a day with its own wake time rings then; the rest at the usual time (ADR 0032)', () {
+    // Tuesday at 7:00, Saturday at 9:00.
+    final varied = routines.copyWith(
+      wake: routines.wake.copyWith(
+        byDay: [null, 7 * 60, null, null, null, 9 * 60, null],
+      ),
+    );
+    final wakes = {
+      for (final a in alarms(
+        routinePlanFor(varied, zone: zone, now: at('2026-12-14T00:00')),
+      ))
+        if (a['kind'] == 'wake') a['day']: a['at'],
+    };
+    expect(wakes['2026-12-14'], at('2026-12-14T07:45'));
+    expect(wakes['2026-12-15'], at('2026-12-15T07:00'));
+    expect(wakes['2026-12-19'], at('2026-12-19T09:00'));
+  });
+
+  test('each alarm carries its style; quiet stops and a pause ring nothing (ADR 0032)', () {
+    final styled = routines.copyWith(
+      wake: routines.wake.copyWith(
+        style: AlertStyle.notification,
+        vibrate: false,
+      ),
+      commitments: [
+        routines.commitments.single.copyWith(style: AlertStyle.quiet),
+      ],
+    );
+    final list = alarms(
+      routinePlanFor(styled, zone: zone, now: at('2026-12-14T00:00')),
+    );
+    expect({for (final a in list) a['kind']}, {'wake'});
+    expect(list.first['style'], 'notification');
+    expect(list.first['vibrate'], false);
+    expect(
+      alarms(
+        routinePlanFor(
+          routines.copyWith(paused: true),
+          zone: zone,
+          now: at('2026-12-14T00:00'),
+        ),
+      ),
       isEmpty,
     );
   });
