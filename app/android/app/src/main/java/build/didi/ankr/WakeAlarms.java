@@ -57,6 +57,8 @@ final class WakeAlarms {
      */
     static final int NOTE_ID = 4;
     static final String RING_CHANNEL = "wake-ring";
+    /** Ringing while its own screen or banner is up over the phone in use: no pop-up as well. */
+    static final String RING_SHOWN_CHANNEL = "alarm-ring-shown";
     static final String CHECK_CHANNEL = "wake-check";
 
     // Request codes, apart from the nudges' (0 to 9003).
@@ -171,7 +173,7 @@ final class WakeAlarms {
         save(context, run);
         RingService.stop(context, RingService.Kind.WAKE);
         setRunTimer(context, run.nextAt);
-        showQuiet(context, "Snoozed · rings again at " + clock(context, run.nextAt));
+        showQuiet(context, "Snoozed · rings again at " + clock(context, run.nextAt), true);
         log(context, "snoozed " + minutes + " min");
     }
 
@@ -230,7 +232,7 @@ final class WakeAlarms {
         run.phase = WakeRun.Phase.DONE;
         save(context, run);
         RingService.stop(context, RingService.Kind.WAKE);
-        showQuiet(context, "Rang at " + clock(context, run.rangAt) + " with no answer");
+        showQuiet(context, "Rang at " + clock(context, run.rangAt) + " with no answer", false);
         log(context, "no answer while ringing, no Snooze left: stopped");
         arm(context);
     }
@@ -370,14 +372,16 @@ final class WakeAlarms {
     /** The ringing notification, owned by the service while it rings. */
     static Notification ringing(Context context, WakeRun run) {
         createChannels(context);
-        Notification.Builder b = builder(context, RING_CHANNEL)
+        boolean shown = NudgeAlarms.canTakeOverScreen(context);
+        Notification.Builder b = builder(context, shown ? RING_SHOWN_CHANNEL : RING_CHANNEL)
                 .setContentTitle("Wake up")
                 .setContentText(run == null ? "Slide the sun up" : WakeText.coming(context, run,
                         System.currentTimeMillis()))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)
-                .setContentIntent(screenIntent(context))
-                .setFullScreenIntent(screenIntent(context), true);
+                .setContentIntent(screenIntent(context));
+        // Locked: the full screen. In use, the screen opens over the app by itself (present).
+        if (!shown) b.setFullScreenIntent(screenIntent(context), true);
         if (run != null && run.snoozeMinutes() > 0) {
             b.addAction(new Notification.Action.Builder(
                     Icon.createWithResource(context, R.drawable.ic_nudge),
@@ -404,13 +408,15 @@ final class WakeAlarms {
         notifications(context).notify(NOTE_ID, n);
     }
 
-    private static void showQuiet(Context context, String text) {
+    /** {@code pinned}: after an answer (Snooze), it stays until the alarm comes back. */
+    private static void showQuiet(Context context, String text, boolean pinned) {
         NudgeAlarms.createChannel(context);
         Notification n = builder(context, NudgeAlarms.QUIET_CHANNEL)
                 .setContentTitle("Wake alarm")
                 .setContentText(text)
                 .setContentIntent(screenIntent(context))
-                .setAutoCancel(true)
+                .setOngoing(pinned)
+                .setAutoCancel(!pinned)
                 .build();
         notifications(context).notify(NOTE_ID, n);
     }
@@ -447,6 +453,17 @@ final class WakeAlarms {
             ring.setShowBadge(false);
             ring.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             manager.createNotificationChannel(ring);
+        }
+        if (manager.getNotificationChannel(RING_SHOWN_CHANNEL) == null) {
+            NotificationChannel shown = new NotificationChannel(RING_SHOWN_CHANNEL,
+                    "Alarms showing on screen", NotificationManager.IMPORTANCE_LOW);
+            shown.setDescription("An alarm while its screen or banner is up: kept in the bar, "
+                    + "no pop-up on top.");
+            shown.setSound(null, null);
+            shown.enableVibration(false);
+            shown.setShowBadge(false);
+            shown.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            manager.createNotificationChannel(shown);
         }
         if (manager.getNotificationChannel(CHECK_CHANNEL) == null) {
             NotificationChannel check = new NotificationChannel(CHECK_CHANNEL, "Still up?",

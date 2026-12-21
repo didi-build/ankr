@@ -168,11 +168,17 @@ public class RingService extends Service {
     }
 
     private void play(int ring) {
+        play(ring, AlarmSounds.uri(this, kind == Kind.WAKE ? AlarmSounds.WAKE
+                : AlarmSounds.COMMITMENT));
+    }
+
+    /** Plays {@code sound}; a picked sound that won't play falls back to the phone's alarm. */
+    private void play(int ring, Uri sound) {
         quiet();
         try {
             MediaPlayer p = new MediaPlayer();
             p.setAudioAttributes(alarmAudio());
-            p.setDataSource(this, sound());
+            p.setDataSource(this, sound);
             p.setLooping(true);
             startVolume = startVolume(ring);
             p.setVolume(startVolume, startVolume);
@@ -185,6 +191,7 @@ public class RingService extends Service {
             // A missing or broken sound: log it; the alarm still vibrates and shows.
             kind.log(this, "alarm sound failed: " + e);
             quiet();
+            if (!sound.equals(AlarmSounds.fallback())) play(ring, AlarmSounds.fallback());
         }
     }
 
@@ -242,9 +249,4 @@ public class RingService extends Service {
                 .build();
     }
 
-    /** The phone's alarm sound, or its notification sound on a phone that has none. */
-    private static Uri sound() {
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        return sound != null ? sound : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-    }
 }

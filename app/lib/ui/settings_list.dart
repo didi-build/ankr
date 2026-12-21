@@ -179,6 +179,46 @@ class SettingsValueRow extends StatelessWidget {
   );
 }
 
+/// A setting shown as its value in the accent colour, which a tap changes (a sound, picked from
+/// the phone's list).
+class SettingsPickRow extends StatelessWidget {
+  const SettingsPickRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: '$label, $value. Change',
+    child: _Row(
+      label: label,
+      // A sound's name can be long: one line, cut with "…".
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 190),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.right,
+          style: const TextStyle(
+            fontFamily: RhythmType.family,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: RhythmColors.accentText,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A setting shown as quiet text on the right, such as a sound's name.
 class SettingsTextRow extends StatelessWidget {
   const SettingsTextRow({super.key, required this.label, required this.value});

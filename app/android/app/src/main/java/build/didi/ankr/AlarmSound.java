@@ -3,8 +3,6 @@ package build.didi.ankr;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -45,7 +43,7 @@ final class AlarmSound {
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build());
-                p.setDataSource(app, sound());
+                p.setDataSource(app, AlarmSounds.uri(app, AlarmSounds.FOOD));
                 p.setLooping(true);
                 p.setVolume(START_VOLUME, START_VOLUME);
                 p.prepare();
@@ -106,9 +104,4 @@ final class AlarmSound {
         wake = null;
     }
 
-    /** The phone's alarm sound, or its notification sound on a phone that has none. */
-    private static Uri sound() {
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        return sound != null ? sound : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-    }
 }

@@ -125,6 +125,16 @@ class FakePhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> frames(FrameStats stats) async => reported.add(stats);
+
+  /// Each kind's sound name; null plays "not on a phone".
+  Map<AlarmSoundKind, String>? soundNames;
+  final picked = <AlarmSoundKind>[];
+
+  @override
+  Future<Map<AlarmSoundKind, String>?> sounds() async => soundNames;
+
+  @override
+  Future<void> pickSound(AlarmSoundKind kind) async => picked.add(kind);
 }
 
 /// The phone's get-ready checklist (CommitmentRun.java), played in Dart: the same steps, in

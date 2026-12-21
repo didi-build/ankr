@@ -373,7 +373,10 @@ final class NudgeAlarms {
         boolean popup = alarm ? !banner : alerts.popup;
         String id = (alarm ? "alarm-" : "note-") + (!alarm && popup ? "p" : "")
                 + (sound ? "s" : "") + (vibrate ? "v" : "") + (alarm && banner ? "-banner" : "")
-                + (alarm && ramp ? "-ramp" : "");
+                + (alarm && ramp ? "-ramp" : "")
+                // A picked sound: its own channel, since a channel's sound can't change.
+                + (alarm && sound && AlarmSounds.picked(context, AlarmSounds.FOOD)
+                        ? "-" + Integer.toHexString(alarmSound(context).hashCode()) : "");
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return id;
         NotificationManager manager = notifications(context);
         if (manager.getNotificationChannel(id) != null) return id;
@@ -388,7 +391,7 @@ final class NudgeAlarms {
                 ? "Reminders to eat that ring like an alarm (Ankr, My rhythm › Alarms)."
                 : "Reminders to eat (Ankr, My rhythm › Notifications).");
         if (sound) {
-            channel.setSound(alarm ? alarmSound() : RingtoneManager.getDefaultUri(
+            channel.setSound(alarm ? alarmSound(context) : RingtoneManager.getDefaultUri(
                     RingtoneManager.TYPE_NOTIFICATION), alarm ? alarmAudio() : null);
         } else {
             channel.setSound(null, null);
@@ -402,10 +405,9 @@ final class NudgeAlarms {
         return id;
     }
 
-    /** The phone's alarm sound, or its notification sound on a phone that has none. */
-    private static Uri alarmSound() {
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        return sound != null ? sound : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+    /** The food alarm's sound: the one picked in My rhythm, else the phone's alarm sound. */
+    private static Uri alarmSound(Context context) {
+        return AlarmSounds.uri(context, AlarmSounds.FOOD);
     }
 
     /** Plays on the alarm volume, so silent mode doesn't mute it; Do Not Disturb's alarm rule applies. */
@@ -521,7 +523,7 @@ final class NudgeAlarms {
         if (!alarm) return b.setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_ALL);
         b.setPriority(Notification.PRIORITY_MAX).setVibrate(VIBRATION);
-        return ramp ? b : b.setSound(alarmSound(), alarmAudio());
+        return ramp ? b : b.setSound(alarmSound(context), alarmAudio());
     }
 
     /** The button's words, as in the nudge design (Log food, In 30 min, Going to bed). */

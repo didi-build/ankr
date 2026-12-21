@@ -66,6 +66,9 @@ class _SettingsPageState extends State<SettingsPage> {
   /// "v1.0.0 (24)" inside the Android app.
   String? _version;
 
+  /// Each alarm's sound name, from the phone (null off a phone).
+  Map<AlarmSoundKind, String>? _sounds;
+
   /// A tap waiting on Android's answer, and the permission it asked for.
   (RhythmSwitch, PhonePermission)? _pendingTap;
   late final AppLifecycleListener _lifecycle;
@@ -80,6 +83,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final version = await phone.version();
       if (mounted) setState(() => _version = version);
       await _readPerms();
+      await _readSounds();
     });
   }
 
@@ -87,6 +91,11 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  Future<void> _readSounds() async {
+    final sounds = await AppScope.of(context).phoneAlarms.sounds();
+    if (mounted) setState(() => _sounds = sounds);
   }
 
   Future<PhonePerms?> _readPerms() async {
@@ -101,6 +110,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _backFromAndroid() async {
     final pending = _pendingTap;
     _pendingTap = null;
+    // Back from the sound list, maybe with a new sound.
+    _readSounds().ignore();
     final perms = await _readPerms();
     final alerts = _draft ?? _saved;
     if (pending == null || perms == null || alerts == null || !mounted) return;
@@ -372,6 +383,8 @@ class _SettingsPageState extends State<SettingsPage> {
           : _routineActions(() => _routines ?? _knownRoutines(services)!),
       onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
       onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
+      sounds: _sounds,
+      onPickSound: (kind) => services.phoneAlarms.pickSound(kind).ignore(),
       onStep: alerts == null
           ? null
           : (nudgeAfter, delta) => _save(
