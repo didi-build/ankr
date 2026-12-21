@@ -36,6 +36,7 @@ import 'data/photo_store.dart';
 import 'data/today_planner.dart';
 import 'device.dart';
 import 'home_widget/widget_planner.dart';
+import 'startup_log.dart';
 
 class AppServices {
   AppServices({
@@ -132,9 +133,13 @@ class AppServices {
   /// The phone's real parts: Android's account sheet, encrypted storage and SQLite.
   static Future<AppServices> open(Uri baseUrl) async {
     initTimeZones();
+    startupStep('time zones loaded');
     final Database db = await openAnkrDatabase();
+    startupStep('database open');
+    final zone = await _readZone(phoneTimeZone) ?? 'UTC';
+    startupStep('zone read');
     return AppServices(
-      zone: await _readZone(phoneTimeZone) ?? 'UTC',
+      zone: zone,
       zoneSource: phoneTimeZone,
       client: http.Client(),
       baseUrl: baseUrl,
@@ -206,10 +211,13 @@ class AppServices {
   /// Reads what the phone kept, then decides sign-in (which sends the outbox). Call once at open.
   Future<void> start() async {
     await cache.restore();
+    startupStep('cache restored');
     await outbox.restore();
+    startupStep('outbox restored');
     listenLinks(() => pullLink().ignore());
     await pullLink();
     await signIn.start();
+    startupStep('sign-in checked: ${signIn.step.name}');
     alarms.start();
     homeWidget.start();
     routineAlarms.start();
@@ -249,7 +257,10 @@ class AppServices {
   final speed = SpeedMeter();
 
   /// The first screen is in view after the splash: the phone notes the open time.
-  void firstScreenShown() => phoneAlarms.opened().ignore();
+  void firstScreenShown() {
+    startupStep('first screen shown');
+    phoneAlarms.opened().ignore();
+  }
 
   /// The app left the screen: hand the frame counts to the phone for the Developer log.
   void paused() => phoneAlarms.frames(speed.stats).ignore();
@@ -269,9 +280,11 @@ class AppServices {
     if (now != null) zone.value = now;
   }
 
+  /// The phone's zone, or null if it can't say within 3 s (opening must not wait on it; it is
+  /// read again whenever the app comes back).
   static Future<String?> _readZone(ZoneSource read) async {
     try {
-      return await read();
+      return await read().timeout(const Duration(seconds: 3));
     } on Object {
       return null;
     }
