@@ -67,7 +67,9 @@ final class CommitmentAlarms {
         long now = System.currentTimeMillis();
         CommitmentRun run = run(context);
         am.cancel(runIntent(context));
-        if (run != null && run.phase == CommitmentRun.Phase.SNOOZED) {
+        if (run != null && run.phase == CommitmentRun.Phase.SNOOZED && dropIfOff(context, run)) {
+            run = null;
+        } else if (run != null && run.phase == CommitmentRun.Phase.SNOOZED) {
             setRunTimer(context, Math.max(run.nextAt, now + 1_000));
         } else if (run != null && run.phase == CommitmentRun.Phase.RINGING && run.isTest()) {
             // A test cut off (an update or a crash): it doesn't come back.
@@ -148,9 +150,31 @@ final class CommitmentAlarms {
     static void timer(Context context) {
         CommitmentRun run = run(context);
         if (run == null) return;
+        if (run.phase == CommitmentRun.Phase.SNOOZED && dropIfOff(context, run)) return;
         if (run.phase == CommitmentRun.Phase.SNOOZED || run.phase == CommitmentRun.Phase.RINGING) {
             startRinging(context, run);
         }
+    }
+
+    /**
+     * A snoozed alarm for a commitment since taken off its day in My rhythm (Didi dropped
+     * Monday's gym after it rang, 2026-12-21) doesn't ring again: the run goes. True if it went.
+     */
+    private static boolean dropIfOff(Context context, CommitmentRun run) {
+        if (run.isTest()) return false;
+        JSONArray alarms = alarms(context);
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a != null && "commitment".equals(a.optString("kind"))
+                    && run.day.equals(a.optString("day"))
+                    && run.commitmentId().equals(a.optString("id"))) {
+                return false;
+            }
+        }
+        prefs(context).edit().remove(RUN).apply();
+        notifications(context).cancel(NOTE_ID);
+        log(context, run.name() + " is off today: its snoozed alarm won't ring");
+        return true;
     }
 
     private static void startRinging(Context context, CommitmentRun run) {

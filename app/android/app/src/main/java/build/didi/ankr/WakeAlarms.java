@@ -318,6 +318,12 @@ final class WakeAlarms {
         return null;
     }
 
+    /** The plan's alarms as the phone has them now, or null with no plan. */
+    static JSONArray planAlarms(Context context) {
+        JSONObject plan = new RoutinePlanStore(context).plan();
+        return plan == null ? null : plan.optJSONArray("alarms");
+    }
+
     private static JSONObject plan(Context context) {
         JSONObject plan = new RoutinePlanStore(context).plan();
         return plan != null ? plan : new JSONObject();
@@ -366,7 +372,7 @@ final class WakeAlarms {
         createChannels(context);
         Notification.Builder b = builder(context, RING_CHANNEL)
                 .setContentTitle("Wake up")
-                .setContentText(run == null ? "Slide the sun up" : WakeText.coming(run,
+                .setContentText(run == null ? "Slide the sun up" : WakeText.coming(context, run,
                         System.currentTimeMillis()))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)

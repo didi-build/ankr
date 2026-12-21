@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The wake alarm's "Snooze" accessibility action on the sun (WakeActivity). -->
+    <item name="wake_snooze" type="id" />
+</resources>

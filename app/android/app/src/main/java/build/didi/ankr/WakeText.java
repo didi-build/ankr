@@ -1,5 +1,7 @@
 package build.didi.ankr;
 
+import android.content.Context;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -24,8 +26,34 @@ final class WakeText {
                 + name.substring(1);
     }
 
-    /** The first commitment still to come today, or null. */
-    static JSONObject nextCommitment(WakeRun run, long now) {
+    /**
+     * The first commitment still to come today, or null: from the plan as it is now, not as it was
+     * when the alarm was armed, so a commitment taken off today (Didi dropped Monday's gym between
+     * snoozes) leaves the cards at the next ring. {name, at = its start}.
+     */
+    static JSONObject nextCommitment(Context context, WakeRun run, long now) {
+        JSONArray alarms = WakeAlarms.planAlarms(context);
+        if (alarms == null) return fromSnapshot(run, now);
+        JSONObject first = null;
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a == null || !"commitment".equals(a.optString("kind"))
+                    || !run.day.equals(a.optString("day"))) {
+                continue;
+            }
+            long start = a.optLong("startAt");
+            if (start <= now || (first != null && first.optLong("at") <= start)) continue;
+            try {
+                first = new JSONObject().put("name", a.optString("name")).put("at", start);
+            } catch (org.json.JSONException e) {
+                return null;
+            }
+        }
+        return first;
+    }
+
+    /** No plan on the phone: the commitments the alarm was armed with. */
+    private static JSONObject fromSnapshot(WakeRun run, long now) {
         JSONArray coming = run.alarm.optJSONArray("coming");
         if (coming == null) return null;
         for (int i = 0; i < coming.length(); i++) {
@@ -42,8 +70,8 @@ final class WakeText {
     }
 
     /** The notification's line: "45 min until gym", or until breakfast, or "Slide the sun up". */
-    static String coming(WakeRun run, long now) {
-        JSONObject next = nextCommitment(run, now);
+    static String coming(Context context, WakeRun run, long now) {
+        JSONObject next = nextCommitment(context, run, now);
         if (next != null) {
             return duration(next.optLong("at") - now) + " until " + inLine(next.optString("name"));
         }
@@ -53,10 +81,10 @@ final class WakeText {
     }
 
     /** "Monday · gym day", or just the weekday. */
-    static String dayLine(WakeRun run, long now) {
+    static String dayLine(Context context, WakeRun run, long now) {
         String weekday = new java.text.SimpleDateFormat("EEEE", Locale.getDefault())
                 .format(new java.util.Date(now));
-        JSONObject next = nextCommitment(run, now);
+        JSONObject next = nextCommitment(context, run, now);
         return next == null ? weekday : weekday + " · " + inLine(next.optString("name")) + " day";
     }
 
