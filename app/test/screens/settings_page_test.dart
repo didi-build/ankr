@@ -244,6 +244,22 @@ void main() {
     },
   );
 
+  testWidgets('missing permissions show on the main page, one Grant each', (
+    tester,
+  ) async {
+    phone.allowed = {'exact'};
+    await openSettings(tester);
+    expect(find.text('ANDROID NEEDS'), findsOneWidget);
+    expect(pressLabelled('Grant permission'), findsNWidgets(2));
+    // Food nudges ring as alarms by default: the banner and the full screen.
+    await tester.tap(pressLabelled('Grant permission').first);
+    await tester.pumpAndSettle();
+    expect(phone.asked, [PhonePermission.overlay]);
+    phone.allowed = {'exact', 'overlay', 'fullscreen'};
+    await comeBack(tester);
+    expect(find.text('ANDROID NEEDS'), findsNothing);
+  });
+
   testWidgets(
     'picking Alarm asks Android first, and takes effect once Android says yes',
     (tester) async {

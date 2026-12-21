@@ -374,6 +374,15 @@ void main() {
     await expectScreen(tester, 'ready-behind');
   });
 
+  testWidgets('My rhythm after an update reset the permissions', (
+    tester,
+  ) async {
+    await open(tester, phone: FakePhoneAlarms(allowed: {'exact'}));
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-needs');
+  });
+
   testWidgets('My rhythm with a line per missing permission', (tester) async {
     await open(tester, phone: FakePhoneAlarms(allowed: {'notifications'}));
     await openStop(tester, 'every 3h, Food nudges');

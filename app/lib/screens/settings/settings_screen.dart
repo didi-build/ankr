@@ -6,6 +6,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../../alarms/phone_alarms.dart' show PhonePermission;
 import '../../theme/rhythm.dart';
 import '../../theme/rhythm_icon.dart';
 import '../../theme/rhythm_icons.g.dart';
@@ -13,6 +14,7 @@ import '../../ui/person_button.dart';
 import '../../ui/press.dart';
 import '../../ui/pull_refresh.dart';
 import '../../ui/settings_list.dart';
+import '../../view/rhythm.dart' show grantText;
 import '../../view/rhythm_day.dart';
 
 /// The lede under the title (moved from the old "Your day" section).
@@ -37,6 +39,8 @@ class SettingsScreen extends StatelessWidget {
     this.onCopy,
     this.onAdd,
     this.onPause,
+    this.missing = const [],
+    this.onGrant,
   });
 
   /// The ISO weekday shown (1 = Monday).
@@ -69,6 +73,11 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback? onAdd;
   final VoidCallback? onPause;
 
+  /// What Android doesn't allow yet that a ringing stop needs (after an update resets it), each
+  /// with its own Grant button, above the day.
+  final List<PhonePermission> missing;
+  final ValueChanged<PhonePermission>? onGrant;
+
   @override
   Widget build(BuildContext context) {
     final strip = this.strip;
@@ -86,6 +95,18 @@ class SettingsScreen extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 8),
           child: Text(rhythmLede, style: _lede),
         ),
+        if (missing.isNotEmpty)
+          SettingsSection(
+            title: 'Android needs',
+            footnote: 'Updates can turn these off. Without them, alarms can’t reach you.',
+            rows: [
+              for (final p in missing)
+                SettingsGrantLine(
+                  text: grantText(p),
+                  onAction: onGrant == null ? null : () => onGrant!(p),
+                ),
+            ],
+          ),
         if (strip != null)
           DayStrip(days: strip, selected: weekday, onDay: onDay),
         if (strip != null)
