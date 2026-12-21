@@ -22,7 +22,11 @@ public class NudgeReceiver extends BroadcastReceiver {
             // The app replaces the list whenever its plan changes, so an armed nudge that a log
             // has since moved is no longer in it: ring only one still planned (or a test).
             if (nudge.id.endsWith(":test") || NudgeAlarms.stillPlanned(context, nudge)) {
-                NudgeAlarms.ring(context, nudge);
+                // Held open until the banner has drawn: once onReceive returns, Android may freeze
+                // a backgrounded app before its new overlay's first frame, and then the banner
+                // stays invisible (the sound still plays) until a touch wakes the app.
+                PendingResult pending = goAsync();
+                NudgeAlarms.ring(context, nudge, pending::finish);
             } else {
                 new NudgeStore(context).saveLink("skipped " + nudge.id + " (no longer planned)");
             }
