@@ -27,6 +27,14 @@ class RoutineTask {
   Map<String, Object?> toJson() => {'id': id, 'name': name, 'minutes': minutes};
 }
 
+/// How a stop on the day reaches you (ADR 0032): an alarm (full screen or banner, rings until
+/// answered), a notification (a card in the bar, the sound once), or quiet (shows on Today only,
+/// nothing rings). The names are the JSON values.
+enum AlertStyle { alarm, notification, quiet }
+
+AlertStyle _styleFrom(Object? x) =>
+    AlertStyle.values.where((s) => s.name == x).firstOrNull ?? AlertStyle.alarm;
+
 class Commitment {
   const Commitment({
     required this.id,
@@ -37,6 +45,8 @@ class Commitment {
     required this.bufferMinutes,
     required this.on,
     required this.tasks,
+    this.style = AlertStyle.alarm,
+    this.vibrate = true,
   });
 
   final String id;
@@ -54,6 +64,10 @@ class Commitment {
   /// In the order they are done.
   final List<RoutineTask> tasks;
 
+  /// How its alarm reaches you (ADR 0032).
+  final AlertStyle style;
+  final bool vibrate;
+
   Commitment copyWith({
     String? name,
     int? startMinutes,
@@ -62,6 +76,8 @@ class Commitment {
     int? bufferMinutes,
     bool? on,
     List<RoutineTask>? tasks,
+    AlertStyle? style,
+    bool? vibrate,
   }) => Commitment(
     id: id,
     name: name ?? this.name,
@@ -71,6 +87,8 @@ class Commitment {
     bufferMinutes: bufferMinutes ?? this.bufferMinutes,
     on: on ?? this.on,
     tasks: tasks ?? this.tasks,
+    style: style ?? this.style,
+    vibrate: vibrate ?? this.vibrate,
   );
 
   Map<String, Object?> toJson() => {
@@ -82,45 +100,90 @@ class Commitment {
     'bufferMinutes': bufferMinutes,
     'on': on,
     'tasks': [for (final t in tasks) t.toJson()],
+    'style': style.name,
+    'vibrate': vibrate,
   };
 }
+
+/// No weekday with a time of its own.
+const usualEveryDay = <int?>[null, null, null, null, null, null, null];
 
 class WakeAlarm {
   const WakeAlarm({
     required this.on,
     required this.minutes,
     required this.days,
+    this.byDay = usualEveryDay,
+    this.style = AlertStyle.alarm,
+    this.vibrate = true,
   });
 
   final bool on;
+
+  /// The usual time, minutes after midnight.
   final int minutes;
   final int days;
 
-  WakeAlarm copyWith({bool? on, int? minutes, int? days}) => WakeAlarm(
+  /// A time of its own for a weekday, Monday first (7 entries); null = the usual time. The day
+  /// strip in My rhythm sets them (ADR 0032).
+  final List<int?> byDay;
+  final AlertStyle style;
+  final bool vibrate;
+
+  WakeAlarm copyWith({
+    bool? on,
+    int? minutes,
+    int? days,
+    List<int?>? byDay,
+    AlertStyle? style,
+    bool? vibrate,
+  }) => WakeAlarm(
     on: on ?? this.on,
     minutes: minutes ?? this.minutes,
     days: days ?? this.days,
+    byDay: byDay ?? this.byDay,
+    style: style ?? this.style,
+    vibrate: vibrate ?? this.vibrate,
   );
 
-  Map<String, Object?> toJson() => {'on': on, 'minutes': minutes, 'days': days};
+  Map<String, Object?> toJson() => {
+    'on': on,
+    'minutes': minutes,
+    'days': days,
+    'byDay': byDay,
+    'style': style.name,
+    'vibrate': vibrate,
+  };
 }
 
 /// What Settings › My rhythm saves for the wake alarm and the commitments.
 class Routines {
-  const Routines({required this.wake, required this.commitments});
+  const Routines({
+    required this.wake,
+    required this.commitments,
+    this.paused = false,
+  });
 
   final WakeAlarm wake;
   final List<Commitment> commitments;
 
-  Routines copyWith({WakeAlarm? wake, List<Commitment>? commitments}) =>
-      Routines(
-        wake: wake ?? this.wake,
-        commitments: commitments ?? this.commitments,
-      );
+  /// "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032).
+  final bool paused;
+
+  Routines copyWith({
+    WakeAlarm? wake,
+    List<Commitment>? commitments,
+    bool? paused,
+  }) => Routines(
+    wake: wake ?? this.wake,
+    commitments: commitments ?? this.commitments,
+    paused: paused ?? this.paused,
+  );
 
   Map<String, Object?> toJson() => {
     'wake': wake.toJson(),
     'commitments': [for (final c in commitments) c.toJson()],
+    'paused': paused,
   };
 }
 
@@ -227,9 +290,17 @@ List<Commitment> commitmentsOn(Routines r, String day) {
   return [for (final e in indexed) e.value];
 }
 
-/// Whether the wake alarm rings on a day.
+/// Whether the wake alarm is set for a day (it shows on Today even when quiet or paused).
 bool wakesOn(Routines r, String day) =>
     r.wake.on && appliesOn(r.wake.days, isoWeekday(day));
+
+/// The wake time on an ISO weekday (1 = Monday): that day's own time, else the usual one.
+int wakeMinutesOn(WakeAlarm wake, int isoWeekdayNumber) =>
+    wake.byDay[isoWeekdayNumber - 1] ?? wake.minutes;
+
+/// Whether a stop with this style makes a sound: everything but quiet, and nothing while paused.
+bool rings(Routines r, AlertStyle style) =>
+    !r.paused && style != AlertStyle.quiet;
 
 final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 
@@ -242,6 +313,8 @@ bool validRoutines(Routines r) {
   bool name(String s) => s.trim().isNotEmpty && s.length <= nameLength;
   bool between(int n, (int, int) range) => n >= range.$1 && n <= range.$2;
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
+  if (r.wake.byDay.length != 7) return false;
+  if (!r.wake.byDay.every((m) => m == null || minuteOfDay(m))) return false;
   if (r.commitments.length > maxCommitments) return false;
   if (r.commitments.map((c) => c.id).toSet().length != r.commitments.length) {
     return false;
@@ -282,12 +355,20 @@ Routines routinesFrom(Object? value) {
   final w = v['wake'] is Map ? v['wake'] as Map : const {};
   const d = defaultRoutines;
   final commitments = v['commitments'];
+  final byDay = w['byDay'];
   return Routines(
     wake: WakeAlarm(
       on: w['on'] is bool ? w['on'] as bool : d.wake.on,
       minutes: _int(w['minutes']) ?? d.wake.minutes,
       days: _int(w['days']) ?? d.wake.days,
+      byDay: [
+        for (var i = 0; i < 7; i++)
+          _int(byDay is List && i < byDay.length ? byDay[i] : null),
+      ],
+      style: _styleFrom(w['style']),
+      vibrate: w['vibrate'] is bool ? w['vibrate'] as bool : true,
     ),
+    paused: v['paused'] is bool ? v['paused'] as bool : false,
     commitments: commitments is List
         ? [for (final c in commitments) ?_commitmentFrom(c)]
         : d.commitments,
@@ -324,5 +405,7 @@ Commitment? _commitmentFrom(Object? value) {
                 ),
           ]
         : const [],
+    style: _styleFrom(value['style']),
+    vibrate: value['vibrate'] is bool ? value['vibrate'] as bool : true,
   );
 }

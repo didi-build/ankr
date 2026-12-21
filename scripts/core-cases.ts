@@ -60,6 +60,9 @@ import {
   taskRisks,
   validRoutines,
   wakesOn,
+  wakeMinutesOn,
+  rings,
+  ALERT_STYLES,
 } from "../src/core/routines.ts";
 import type { ClosedDay } from "../src/core/types.ts";
 
@@ -295,7 +298,16 @@ function routineCases() {
   const gym = DEFAULT_ROUTINES.commitments[0]!;
   const weekdays = 0b0011111;
   const setUp: Routines = {
-    wake: { on: true, minutes: 7 * 60 + 45, days: weekdays },
+    wake: {
+      on: true,
+      minutes: 7 * 60 + 45,
+      days: weekdays | 0b0100000,
+      // Tuesday at 7:00 and Saturday at 9:00; the other days at the usual 7:45.
+      byDay: [null, 7 * 60, null, null, null, 9 * 60, null],
+      style: "alarm",
+      vibrate: true,
+    },
+    paused: false,
     commitments: [
       { ...gym, days: 0b0010101 },
       {
@@ -307,6 +319,8 @@ function routineCases() {
         bufferMinutes: 0,
         on: true,
         tasks: [{ id: "laptop", name: "Open my laptop", minutes: 2 }],
+        style: "notification",
+        vibrate: false,
       },
       { ...gym, id: "off", name: "Swim", on: false, days: 0b1111111 },
     ],
@@ -319,6 +333,8 @@ function routineCases() {
     setUp,
     { wake: { on: true, minutes: 420.0 } },
     { wake: { on: "yes", minutes: 7.5, days: null }, commitments: "gym" },
+    { wake: { byDay: [420, "8", 7.5, null], style: "loud", vibrate: 0 }, paused: true },
+    { wake: { byDay: "mon", style: "quiet", vibrate: false }, paused: "yes" },
     {
       commitments: [
         {
@@ -363,6 +379,13 @@ function routineCases() {
       { ...setUp, commitments: [{ ...gym, tasks: [tasks[0]!, tasks[0]!] }] },
     ],
     ["bad id", { ...setUp, commitments: [{ ...gym, id: "has space" }] }],
+    [
+      "day time past midnight",
+      {
+        ...setUp,
+        wake: { ...setUp.wake, byDay: [24 * 60, null, null, null, null, null, null] },
+      },
+    ],
   ];
   return {
     routinesFrom: sent.map((value) => ({ value, out: routinesFrom(value) })),
@@ -399,11 +422,19 @@ function routineCases() {
       out: {
         isoWeekday: isoWeekday(day),
         wakes: wakesOn(setUp, day),
+        wakeMinutes: wakeMinutesOn(setUp.wake, isoWeekday(day)),
         commitments: commitmentsOn(setUp, day).map((c) => c.id),
         appliesOnGym: appliesOn(setUp.commitments[0]!.days, isoWeekday(day)),
       },
     })),
     snoozeFor: [-1, 0, 1, 2, 3, 4, 9].map((ring) => ({ ring, out: snoozeFor(ring) })),
+    rings: [false, true].flatMap((paused) =>
+      ALERT_STYLES.map((style) => ({
+        paused,
+        style,
+        out: rings({ ...setUp, paused }, style),
+      })),
+    ),
   };
 }
 

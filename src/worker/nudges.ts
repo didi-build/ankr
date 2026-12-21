@@ -10,7 +10,8 @@
 //                         "ankr.nudges", version: 1, nudges, tomorrowMorning, alerts, logs }`
 //                         (src/core/nudges.ts). `alerts` is Settings › My rhythm (ADR 0027): the
 //                         stored values, so with `nudgesOn` false the app rings nothing and
-//                         `nudges` is empty. The timings are already applied to the list.
+//                         `nudges` is empty; so too while My rhythm's "Pause all alerts" is on
+//                         (`paused` in the routines, ADR 0032). The timings are already applied.
 //
 // Anyone who gets the signed-in person to open a connect link with their own key could read that
 // person's nudge list (meal-gap times only, nothing else) until the key ends or Delete account
@@ -161,11 +162,14 @@ async function nudgeList(
   const cutoffMinutes = settings?.dayCutoffMinutes ?? DEFAULT_DAY_CUTOFF_MINUTES;
   const now = clock.now();
   const day = dayFor(now, tz, cutoffMinutes);
-  const [entries, closed, stored] = await Promise.all([
+  const [entries, closed, stored, routines] = await Promise.all([
     repo.listDay(userId, day),
     repo.getClosedDay(userId, day),
     repo.getAlerts(userId),
+    repo.getRoutines(userId),
   ]);
+  // "Pause all alerts" in My rhythm (ADR 0032): no food nudge rings either.
+  const paused = routines?.paused ?? false;
   const alerts = stored ?? DEFAULT_ALERTS;
   const message = nudgeMessage(
     { day, entries, closed, tz, cutoffMinutes, now, timing: nudgeTiming(alerts) },
@@ -174,7 +178,7 @@ async function nudgeList(
   return json(
     {
       ...message,
-      nudges: alerts.nudgesOn ? message.nudges : [],
+      nudges: alerts.nudgesOn && !paused ? message.nudges : [],
       alerts: alertsView(alerts),
       // Today's log times, earliest first: the knots on the large banner's rope (spec section 3).
       logs: entries.map((e) => e.startedAt).sort((a, b) => a - b),

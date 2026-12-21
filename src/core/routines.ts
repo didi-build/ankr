@@ -35,20 +35,51 @@ export interface Commitment {
   on: boolean;
   /** In the order they are done. */
   tasks: RoutineTask[];
+  /** How its alarm reaches you (ADR 0032). */
+  style: AlertStyle;
+  vibrate: boolean;
 }
+
+/**
+ * How a stop on the day reaches you (ADR 0032): an alarm (full screen or banner, rings until
+ * answered), a notification (a card in the bar, the sound once), or quiet (shows on Today only,
+ * nothing rings).
+ */
+export type AlertStyle = "alarm" | "notification" | "quiet";
+export const ALERT_STYLES: readonly AlertStyle[] = ["alarm", "notification", "quiet"];
 
 export interface WakeAlarm {
   on: boolean;
-  /** Minutes after midnight. */
+  /** The usual time, minutes after midnight. */
   minutes: number;
   days: number;
+  /**
+   * A time of its own for a weekday, Monday first (7 entries); null = the usual time. A day
+   * strip in My rhythm sets them (ADR 0032).
+   */
+  byDay: (number | null)[];
+  style: AlertStyle;
+  vibrate: boolean;
 }
 
 /** What Settings › My rhythm saves for the wake alarm and the commitments. */
 export interface Routines {
   wake: WakeAlarm;
   commitments: Commitment[];
+  /** "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032). */
+  paused: boolean;
 }
+
+/** No weekday with a time of its own. */
+export const USUAL_EVERY_DAY: (number | null)[] = [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+];
 
 export const EVERY_DAY = 0b1111111;
 
@@ -57,7 +88,15 @@ export const EVERY_DAY = 0b1111111;
  * Settings has something to start from, but on no days until Didi picks them.
  */
 export const DEFAULT_ROUTINES: Routines = {
-  wake: { on: false, minutes: 7 * 60 + 45, days: EVERY_DAY },
+  wake: {
+    on: false,
+    minutes: 7 * 60 + 45,
+    days: EVERY_DAY,
+    byDay: USUAL_EVERY_DAY,
+    style: "alarm",
+    vibrate: true,
+  },
+  paused: false,
   commitments: [
     {
       id: "gym",
@@ -74,6 +113,8 @@ export const DEFAULT_ROUTINES: Routines = {
         { id: "bag", name: "Pack my gym bag", minutes: 5 },
         { id: "out", name: "Head out to the gym", minutes: 10 },
       ],
+      style: "alarm",
+      vibrate: true,
     },
   ],
 };
@@ -161,9 +202,19 @@ export function commitmentsOn(r: Routines, day: DayKey): Commitment[] {
     .sort((a, b) => ringMinutes(a) - ringMinutes(b));
 }
 
-/** Whether the wake alarm rings on a day. */
+/** Whether the wake alarm is set for a day (it shows on Today even when quiet or paused). */
 export function wakesOn(r: Routines, day: DayKey): boolean {
   return r.wake.on && appliesOn(r.wake.days, isoWeekday(day));
+}
+
+/** The wake time on an ISO weekday (1 = Monday): that day's own time, else the usual one. */
+export function wakeMinutesOn(wake: WakeAlarm, isoWeekdayNumber: number): number {
+  return wake.byDay[isoWeekdayNumber - 1] ?? wake.minutes;
+}
+
+/** Whether a stop with this style makes a sound: everything but quiet, and nothing while paused. */
+export function rings(r: Routines, style: AlertStyle): boolean {
+  return !r.paused && style !== "quiet";
 }
 
 /**
@@ -179,6 +230,10 @@ export function validRoutines(r: Routines): boolean {
   const between = (n: number, [lo, hi]: readonly [number, number]) =>
     Number.isInteger(n) && n >= lo && n <= hi;
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
+  if (r.wake.byDay.length !== 7) return false;
+  if (!r.wake.byDay.every((m) => m === null || minuteOfDay(m))) return false;
+  const styles = [r.wake.style, ...r.commitments.map((c) => c.style)];
+  if (!styles.every((x) => ALERT_STYLES.includes(x))) return false;
   if (r.commitments.length > LIMITS.commitments) return false;
   if (new Set(r.commitments.map((c) => c.id)).size !== r.commitments.length)
     return false;
@@ -213,7 +268,11 @@ export function routinesFrom(value: unknown): Routines {
       on: bool(w.on, d.wake.on),
       minutes: int(w.minutes, d.wake.minutes),
       days: int(w.days, d.wake.days),
+      byDay: byDayFrom(w.byDay),
+      style: styleFrom(w.style),
+      vibrate: bool(w.vibrate, true),
     },
+    paused: bool(v.paused, false),
     commitments: Array.isArray(v.commitments)
       ? v.commitments.flatMap((c) => {
           const parsed = commitmentFrom(c);
@@ -252,7 +311,19 @@ function commitmentFrom(value: unknown): Commitment | null {
             : [],
         )
       : [],
+    style: styleFrom(value.style),
+    vibrate: bool(value.vibrate, true),
   };
+}
+
+/** Seven weekday times, each a whole minute or null; anything else is the usual time. */
+function byDayFrom(value: unknown): (number | null)[] {
+  const list = Array.isArray(value) ? value : [];
+  return USUAL_EVERY_DAY.map((_, i) => (isInt(list[i]) ? (list[i] as number) : null));
+}
+
+function styleFrom(value: unknown): AlertStyle {
+  return ALERT_STYLES.includes(value as AlertStyle) ? (value as AlertStyle) : "alarm";
 }
 
 // --- Runs: what one morning records -----------------------------------------------------------
@@ -328,6 +399,9 @@ export function parseRoutines(value: unknown): Routines | null {
     return null;
   const w = value.wake;
   if (!has(w, { on: "boolean", minutes: "number", days: "number" })) return null;
+  // Added by ADR 0032: optional, so an app from before it still saves (they take the defaults).
+  if (!optional(w.byDay, Array.isArray) || !optional(w.style, isStyle)) return null;
+  if (!optional(w.vibrate, isBool) || !optional(value.paused, isBool)) return null;
   const commitments: Commitment[] = [];
   for (const c of value.commitments) {
     if (
@@ -341,7 +415,9 @@ export function parseRoutines(value: unknown): Routines | null {
         bufferMinutes: "number",
         on: "boolean",
       }) ||
-      !Array.isArray(c.tasks)
+      !Array.isArray(c.tasks) ||
+      !optional(c.style, isStyle) ||
+      !optional(c.vibrate, isBool)
     ) {
       return null;
     }
@@ -368,11 +444,23 @@ export function parseRoutines(value: unknown): Routines | null {
       bufferMinutes: c.bufferMinutes as number,
       on: c.on as boolean,
       tasks,
+      style: (c.style as AlertStyle | undefined) ?? "alarm",
+      vibrate: (c.vibrate as boolean | undefined) ?? true,
     });
   }
+  const byDay = (w.byDay as unknown[] | undefined) ?? USUAL_EVERY_DAY;
+  if (!byDay.every((m) => m === null || typeof m === "number")) return null;
   const routines: Routines = {
-    wake: { on: w.on as boolean, minutes: w.minutes as number, days: w.days as number },
+    wake: {
+      on: w.on as boolean,
+      minutes: w.minutes as number,
+      days: w.days as number,
+      byDay: byDay as (number | null)[],
+      style: (w.style as AlertStyle | undefined) ?? "alarm",
+      vibrate: (w.vibrate as boolean | undefined) ?? true,
+    },
     commitments,
+    paused: (value.paused as boolean | undefined) ?? false,
   };
   return validRoutines(routines) ? routines : null;
 }
@@ -454,6 +542,10 @@ export function parseRunBody(value: unknown): RunBody | null {
   }
   return null;
 }
+
+const isBool = (v: unknown) => typeof v === "boolean";
+const isStyle = (v: unknown) => ALERT_STYLES.includes(v as AlertStyle);
+const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
 
 function has(o: Record<string, unknown>, shape: Record<string, string>): boolean {
   return Object.entries(shape).every(([k, type]) => typeof o[k] === type);

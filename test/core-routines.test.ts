@@ -8,8 +8,10 @@ import {
   parseRoutines,
   parseRunBody,
   ringMinutes,
+  rings,
   snoozeFor,
   taskRisks,
+  wakeMinutesOn,
 } from "../src/core/routines.ts";
 
 const gym = DEFAULT_ROUTINES.commitments[0]!;
@@ -88,5 +90,26 @@ describe("strict reading of what the phone sends", () => {
     expect(
       parseRunBody({ ...commitment, tasks: [{ ...task, status: "maybe" }] }),
     ).toBeNull();
+  });
+});
+
+describe("each day's wake time and each stop's style (ADR 0032)", () => {
+  const wake = {
+    ...DEFAULT_ROUTINES.wake,
+    byDay: [null, 420, null, null, null, 540, null],
+  };
+
+  it("use a day's own wake time, else the usual one", () => {
+    expect(wakeMinutesOn(wake, 1)).toBe(7 * 60 + 45);
+    expect(wakeMinutesOn(wake, 2)).toBe(7 * 60);
+    expect(wakeMinutesOn(wake, 6)).toBe(9 * 60);
+    expect(wakeMinutesOn(wake, 7)).toBe(7 * 60 + 45);
+  });
+
+  it("ring alarms and notifications, never a quiet stop, and nothing while paused", () => {
+    expect(rings(DEFAULT_ROUTINES, "alarm")).toBe(true);
+    expect(rings(DEFAULT_ROUTINES, "notification")).toBe(true);
+    expect(rings(DEFAULT_ROUTINES, "quiet")).toBe(false);
+    expect(rings({ ...DEFAULT_ROUTINES, paused: true }, "alarm")).toBe(false);
   });
 });

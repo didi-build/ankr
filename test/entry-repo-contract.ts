@@ -310,7 +310,7 @@ export function entryRepoContract(
         await repo.putRoutines(a, DEFAULT_ROUTINES, T0);
         const changed = {
           ...DEFAULT_ROUTINES,
-          wake: { on: true, minutes: 420, days: 31 },
+          wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 420, days: 31 },
         };
         await repo.putRoutines(a, changed, T0 + MIN);
         expect(await repo.getRoutines(a)).toEqual(changed);
