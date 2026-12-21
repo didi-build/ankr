@@ -3,6 +3,8 @@
 // nudges' Alarm / Notification / Quiet maps onto the nudge channels (ADR 0027). Pure, so every
 // rule is unit-tested without widgets.
 
+import '../alarms/phone_alarms.dart'
+    show AlertChannel, PhonePermission, PhonePerms, permissionsFor;
 import '../core/alerts.dart';
 import '../core/day_rules.dart' show goingToBedFromMinutes;
 import '../core/nudges.dart' show morningNudgeMinutes;
@@ -265,3 +267,44 @@ AlertSettings withFoodStyle(AlertSettings a, AlertStyle style) =>
 
 /// The weekday name for a day strip pick: "Monday".
 String weekdayFullName(int weekday) => weekdayNames[weekday - 1];
+
+// --- Permissions on the main page -----------------------------------------------------------------
+
+/// What Android must allow for every stop that rings, on any day, in the order My rhythm asks:
+/// an alarm-style wake up or commitment needs notifications and the alarm screens; a
+/// notification-style one needs notifications; food nudges follow their channels (ADR 0027).
+/// Listed on the main page, so after an update resets them they are granted in one place.
+/// Empty off a phone ([perms] null), while paused, or when nothing rings.
+List<PhonePermission> missingPermissions(
+  Routines? r,
+  AlertSettings a,
+  PhonePerms? perms,
+) {
+  if (perms == null || (r?.paused ?? false)) return const [];
+  final channels = <AlertChannel>{};
+  void need(AlertStyle style, {required bool food}) {
+    switch (style) {
+      case AlertStyle.alarm:
+        if (!food) channels.add(AlertChannel.notifications);
+        channels.add(AlertChannel.alarms);
+      case AlertStyle.notification:
+        channels.add(AlertChannel.notifications);
+      case AlertStyle.quiet:
+        break;
+    }
+  }
+
+  if (a.nudgesOn) need(foodStyle(a), food: true);
+  if (r != null) {
+    if (r.wake.on && r.wake.days != 0) need(r.wake.style, food: false);
+    for (final c in r.commitments) {
+      if (c.on && c.days != 0) need(c.style, food: false);
+    }
+  }
+  return [
+    for (final p in PhonePermission.values)
+      if (!perms.contains(p.name) &&
+          channels.any((ch) => permissionsFor(ch).contains(p)))
+        p,
+  ];
+}

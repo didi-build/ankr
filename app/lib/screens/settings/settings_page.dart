@@ -506,6 +506,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _change(added);
           _openStop(CommitmentStop(id));
         },
+        missing: missingPermissions(routines, shownAlerts, _perms),
+        onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
         onPause: routines == null
             ? null
             : () => _change(setPaused(current(), !current().paused)),

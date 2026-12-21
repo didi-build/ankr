@@ -3,6 +3,7 @@
 // Alarm / Notification / Quiet maps onto the nudge channels. Widgets are tested in
 // test/screens/settings_page_test.dart; this proves the rules without them.
 
+import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/core/alerts.dart';
 import 'package:ankr/core/routines.dart';
 import 'package:ankr/view/rhythm_day.dart';
@@ -111,6 +112,61 @@ void main() {
       expect(quiet.notifications.popup, isFalse);
       final back = withFoodStyle(quiet, AlertStyle.alarm);
       expect(back.alarms.on, isTrue);
+    });
+  });
+
+  group('permissions on the main page', () {
+    const none = <String>{};
+    const all = {'notifications', 'overlay', 'fullscreen', 'exact'};
+
+    test('lists what any ringing stop needs, in asking order', () {
+      expect(missingPermissions(r, defaultAlerts, none), [
+        PhonePermission.notifications,
+        PhonePermission.overlay,
+        PhonePermission.fullscreen,
+      ]);
+      expect(missingPermissions(r, defaultAlerts, all), isEmpty);
+      expect(missingPermissions(r, defaultAlerts, {'notifications'}), [
+        PhonePermission.overlay,
+        PhonePermission.fullscreen,
+      ]);
+    });
+
+    test('notification-style and quiet stops need less', () {
+      final cards = r.copyWith(
+        wake: r.wake.copyWith(style: AlertStyle.notification),
+        commitments: [
+          for (final c in r.commitments)
+            c.copyWith(style: AlertStyle.notification),
+        ],
+      );
+      final food = withFoodStyle(defaultAlerts, AlertStyle.notification);
+      expect(missingPermissions(cards, food, none), [
+        PhonePermission.notifications,
+      ]);
+      final quiet = cards.copyWith(
+        wake: cards.wake.copyWith(style: AlertStyle.quiet),
+        commitments: [
+          for (final c in cards.commitments)
+            c.copyWith(style: AlertStyle.quiet),
+        ],
+      );
+      expect(
+        missingPermissions(
+          quiet,
+          withFoodStyle(defaultAlerts, AlertStyle.quiet),
+          none,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('nothing off a phone or while paused', () {
+      expect(missingPermissions(r, defaultAlerts, null), isEmpty);
+      expect(
+        missingPermissions(r.copyWith(paused: true), defaultAlerts, none),
+        isEmpty,
+      );
     });
   });
 }

@@ -22,6 +22,7 @@ Once the wake alarm and commitments landed (ADR 0031), My rhythm opened with the
 5. **Notification style on the phone**: the alarm posts its notification in the bar with no full screen or banner, plays its sound once and vibrates once (when on), and opens the alarm's screen on a tap; an alarm-style stop rings as before. Vibrate off skips vibration for either style.
 6. **Commitments not on the shown day** are listed under it ("Not on Tuesdays"), each opening its page, so one on no days (the default gym) can still be found and edited. "+ Add to this day" adds a commitment on the shown day only.
 7. **Before the routines are known** (first open, offline), the timeline shows the food stops only, so the nudge settings stay reachable; the day strip, wake up and commitments wait for the routines.
+8. **Missing permissions show on the main page** (Didi, 2026-12-21: an app update resets them, and granting them one stop page at a time was a chore). An "Android needs" section above the day strip lists each permission a ringing stop needs, on any day, with its own Grant button (`missingPermissions` in `rhythm_day.dart`). The stop pages keep their own lines too.
 
 ## Consequences
 
