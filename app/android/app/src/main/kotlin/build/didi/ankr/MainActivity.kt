@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 
 class MainActivity : FlutterActivity() {
     private var credentials: CredentialsChannel? = null
@@ -14,10 +13,6 @@ class MainActivity : FlutterActivity() {
     private var links: LinksChannel? = null
     private var widget: WidgetChannel? = null
     private var startup: StartupChannel? = null
-    private val frameListener = object : FlutterUiDisplayListener {
-        override fun onFlutterUiDisplayed() = StartupChannel.frame(this@MainActivity)
-        override fun onFlutterUiNoLongerDisplayed() {}
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         createdAt = SystemClock.uptimeMillis()
@@ -28,6 +23,12 @@ class MainActivity : FlutterActivity() {
         StartupChannel.step(this, "nudge check done")
         // A relaunch after Android closed the app keeps its old intent: open its page only once.
         if (savedInstanceState == null) links?.opened(intent?.data)
+    }
+
+    /** Flutter drew its first frame (for the startup steps in the Developer log). */
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        StartupChannel.frame(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -46,7 +47,6 @@ class MainActivity : FlutterActivity() {
         links = LinksChannel(messenger)
         widget = WidgetChannel(applicationContext, messenger)
         startup = StartupChannel(applicationContext, messenger)
-        flutterEngine.renderer.addIsFlutterUiDisplayedListener(frameListener)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -62,7 +62,6 @@ class MainActivity : FlutterActivity() {
         widget = null
         startup?.close()
         startup = null
-        flutterEngine.renderer.removeIsFlutterUiDisplayedListener(frameListener)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
