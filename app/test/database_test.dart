@@ -157,11 +157,11 @@ void main() {
       expect(await db.getVersion(), 3);
       expect(await SqliteOutboxStore(db).list(), isEmpty);
       expect(steps.first, startsWith('database did not open'));
-      expect(steps.last, 'fresh database open');
+      expect(steps, contains('fresh database open'));
       final kept = dir
           .listSync()
           .map((f) => f.uri.pathSegments.last)
-          .where((n) => n.startsWith('ankr.db.broken-'));
+          .where((n) => n.startsWith('ankr.db.unreadable-'));
       expect(kept, hasLength(1));
     },
   );
@@ -189,4 +189,56 @@ void main() {
     expect((await SqliteAnswerStore(db).readAll()).keys, ['settings']);
     expect(steps, isEmpty);
   });
+
+  test('a database an older build lowered to version 2 opens again (json column already there)', () async {
+    final dir = await Directory.systemTemp.createTemp('ankr-db');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/ankr.db';
+    final v3 = await openAnkrDatabase(factory: databaseFactoryFfi, path: path);
+    await v3.setVersion(2);
+    await v3.close();
+
+    final db = await openAnkrDatabase(factory: databaseFactoryFfi, path: path);
+    addTearDown(db.close);
+    expect(await db.getVersion(), 3);
+  });
+
+  test(
+    'unsent items in a set-aside file are moved into the new one, once',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('ankr-db');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/ankr.db';
+      final old = await openAnkrDatabase(
+        factory: databaseFactoryFfi,
+        path: '$path.broken-1',
+      );
+      await SqliteOutboxStore(old).addAll([
+        const RunItem(runId: 'r1', day: '2026-12-21', updatedAt: 7, body: {}),
+      ]);
+      await old.close();
+      final steps = <String>[];
+
+      final db = await openAnkrDatabaseOrFresh(
+        factory: databaseFactoryFfi,
+        path: path,
+        note: steps.add,
+      );
+
+      final items = await SqliteOutboxStore(db).list();
+      expect((items.single as RunItem).runId, 'r1');
+      expect(steps, ['recovered 1 unsent from ankr.db.broken-1']);
+      expect(File('$path.broken-1').existsSync(), isFalse);
+      expect(File('$path.recovered-1').existsSync(), isTrue);
+      await db.close();
+
+      final again = await openAnkrDatabaseOrFresh(
+        factory: databaseFactoryFfi,
+        path: path,
+        note: steps.add,
+      );
+      addTearDown(again.close);
+      expect(await SqliteOutboxStore(again).list(), hasLength(1));
+    },
+  );
 }
