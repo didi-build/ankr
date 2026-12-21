@@ -18,6 +18,10 @@ Future<String> phoneTimeZone() async {
   return zone != null && isValidTimeZone(zone) ? zone : 'UTC';
 }
 
+/// Where the app's database file lives on the phone.
+Future<String?> phoneDatabasePath() =>
+    _channel.invokeMethod<String>('databasePath');
+
 /// Saves [bytes] as [name] in the phone's Downloads. Answers where it went ("Downloads").
 typedef SaveDownload = Future<String> Function(
   String name,

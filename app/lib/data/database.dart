@@ -44,7 +44,8 @@ Future<Database> openAnkrDatabaseOrFresh({
   void Function(String)? note,
 }) async {
   final f = factory ?? databaseFactory;
-  final where = path ?? p.join(await f.getDatabasesPath(), 'ankr.db');
+  final where =
+      path ?? p.join(await f.getDatabasesPath().timeout(wait), 'ankr.db');
   try {
     return await openAnkrDatabase(factory: f, path: where).timeout(wait);
   } on Object catch (error) {

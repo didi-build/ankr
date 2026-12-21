@@ -31,6 +31,9 @@ class DeviceChannel(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "timeZone" -> result.success(TimeZone.getDefault().id)
+            // Where ankr.db lives, answered here on the main thread: sqflite's own answer comes
+            // from its background queue, which is part of what got stuck on Didi's phone.
+            "databasePath" -> result.success(context.getDatabasePath("ankr.db").path)
             "saveDownload" -> {
                 val name = call.argument<String>("name")
                 val mime = call.argument<String>("mime") ?: "application/octet-stream"
