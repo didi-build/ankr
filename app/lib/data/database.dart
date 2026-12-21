@@ -26,6 +26,10 @@ Future<Database> openAnkrDatabase({
       version: _version,
       onCreate: (db, version) => _upgrade(db, 0, version),
       onUpgrade: _upgrade,
+      // An older build opened it (a test build installed over a newer one): keep everything.
+      // The version drops to the older one's, so each step below must cope with being run on
+      // tables it already made.
+      onDowngrade: (db, from, to) async {},
       singleInstance: singleInstance,
     ),
   );
@@ -47,16 +51,16 @@ Future<Database> openAnkrDatabaseOrFresh({
   final where =
       path ?? p.join(await f.getDatabasesPath().timeout(wait), 'ankr.db');
   try {
-    return await openAnkrDatabase(factory: f, path: where).timeout(wait);
+    final db = await openAnkrDatabase(factory: f, path: where).timeout(wait);
+    await _recoverSetAside(f, db, where, wait, note);
+    return db;
   } on Object catch (error) {
     note?.call('database did not open: $error');
   }
   try {
     final aside = '$where.broken-${DateTime.now().millisecondsSinceEpoch}';
-    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
-      final file = File('$where$suffix');
-      if (file.existsSync()) file.renameSync('$aside$suffix');
-    }
+    if (File(where).existsSync()) File(where).renameSync(aside);
+    _rename(where, aside);
     note?.call('moved it aside to ${p.basename(aside)}');
     // Not the single instance: the first open may still finish, holding the old file.
     final db = await openAnkrDatabase(
@@ -65,6 +69,7 @@ Future<Database> openAnkrDatabaseOrFresh({
       singleInstance: false,
     ).timeout(wait);
     note?.call('fresh database open');
+    await _recoverSetAside(f, db, where, wait, note);
     return db;
   } on Object catch (error) {
     note?.call('fresh database did not open either: $error; using memory');
@@ -73,10 +78,12 @@ Future<Database> openAnkrDatabaseOrFresh({
 }
 
 /// Each step brings the database from one version to the next, so any old copy can catch up.
+/// Every step can run again on a database that already has it (after an older build lowered the
+/// version): Didi's phone stuck on the launch screen on "duplicate column name: json" (2026-12-20).
 Future<void> _upgrade(Database db, int from, int to) async {
   if (from < 1) {
     await db.execute('''
-      CREATE TABLE answers (
+      CREATE TABLE IF NOT EXISTS answers (
         key TEXT PRIMARY KEY,
         json TEXT NOT NULL,
         fetched_at INTEGER NOT NULL
@@ -86,7 +93,7 @@ Future<void> _upgrade(Database db, int from, int to) async {
     // One row per request still to send, in the order they must go (`seq`). `stuck` marks a
     // request the server refused for good; it stays, so nothing is lost, but no longer blocks.
     await db.execute('''
-      CREATE TABLE outbox (
+      CREATE TABLE IF NOT EXISTS outbox (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL,
         entry_id TEXT,
@@ -105,7 +112,10 @@ Future<void> _upgrade(Database db, int from, int to) async {
   }
   if (from < 3) {
     // The body of a `routines` or `run` request.
-    await db.execute('ALTER TABLE outbox ADD COLUMN json TEXT');
+    final columns = await db.rawQuery('PRAGMA table_info(outbox)');
+    if (!columns.any((c) => c['name'] == 'json')) {
+      await db.execute('ALTER TABLE outbox ADD COLUMN json TEXT');
+    }
   }
 }
 
@@ -170,4 +180,69 @@ class SqliteOutboxStore implements OutboxStore {
 
   @override
   Future<void> clear() => _db.delete('outbox');
+}
+
+/// Moves the logs still to send from each file set aside next to [where] into [db], then renames
+/// the file `.recovered-<ms>` so it is done once (`.unreadable-<ms>` if it still won't open).
+Future<void> _recoverSetAside(
+  DatabaseFactory f,
+  Database db,
+  String where,
+  Duration wait,
+  void Function(String)? note,
+) async {
+  final dir = Directory(p.dirname(where));
+  final prefix = '${p.basename(where)}.broken-';
+  final List<File> aside;
+  try {
+    aside = [
+      for (final e in dir.listSync())
+        if (e is File &&
+            p.basename(e.path).startsWith(prefix) &&
+            !p.basename(e.path).contains(RegExp(r'-(wal|shm|journal)$')))
+          e,
+    ];
+  } on Object {
+    return;
+  }
+  for (final file in aside) {
+    try {
+      final old = await openAnkrDatabase(
+        factory: f,
+        path: file.path,
+        singleInstance: false,
+      ).timeout(wait);
+      final List<Map<String, Object?>> rows;
+      try {
+        rows = await old.query('outbox', orderBy: 'seq');
+      } finally {
+        await old.close();
+      }
+      await db.transaction((txn) async {
+        for (final row in rows) {
+          await txn.insert('outbox', {...row}..remove('seq'));
+        }
+      });
+      _rename(file.path, file.path.replaceFirst('.broken-', '.recovered-'));
+      note?.call(
+        'recovered ${rows.length} unsent from ${p.basename(file.path)}',
+      );
+    } on Object catch (error) {
+      // Kept for a look later, but not tried again on every launch.
+      note?.call('could not recover ${p.basename(file.path)}: $error');
+      _rename(file.path, file.path.replaceFirst('.broken-', '.unreadable-'));
+    }
+  }
+}
+
+/// Renames a database file with its -wal, -shm and -journal companions.
+void _rename(String from, String to) {
+  for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+    try {
+      final part = File('$from$suffix');
+      if (part.existsSync()) part.renameSync('$to$suffix');
+    } on Object {
+      // Left where it is; nothing depends on it.
+    }
+  }
 }
