@@ -207,3 +207,70 @@ Routines removeCommitment(Routines r, String id) => r.copyWith(
       if (c.id != id) c,
   ],
 );
+
+// --- The day timeline (ADR 0032) ---------------------------------------------------------------
+
+/// The wake time on one ISO [weekday] (1 = Monday). The usual time clears that day's own.
+Routines? setWakeTimeOn(Routines r, int weekday, int minutes) {
+  final byDay = [...r.wake.byDay];
+  byDay[weekday - 1] = minutes == r.wake.minutes ? null : minutes;
+  return _checked(r.copyWith(wake: r.wake.copyWith(byDay: byDay)));
+}
+
+/// The usual wake time; days with a time of their own keep it, and one that now matches the new
+/// usual time goes back to following it.
+Routines? setUsualWakeTime(Routines r, int minutes) => _checked(
+  r.copyWith(
+    wake: r.wake.copyWith(
+      minutes: minutes,
+      byDay: [for (final m in r.wake.byDay) m == minutes ? null : m],
+    ),
+  ),
+);
+
+/// "Copy to other days": [weekday]'s wake time becomes every day's (the usual time, no day of
+/// its own).
+Routines? copyWakeToAll(Routines r, int weekday) => _checked(
+  r.copyWith(
+    wake: r.wake.copyWith(
+      minutes: wakeMinutesOn(r.wake, weekday),
+      byDay: usualEveryDay,
+    ),
+  ),
+);
+
+/// Whether [weekday]'s wake time differs from any other day's that wakes.
+bool wakeDiffersOn(Routines r, int weekday) {
+  final here = wakeMinutesOn(r.wake, weekday);
+  for (var d = 1; d <= 7; d++) {
+    if (d != weekday &&
+        appliesOn(r.wake.days, d) &&
+        wakeMinutesOn(r.wake, d) != here) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Routines? setWakeStyle(Routines r, AlertStyle style) =>
+    _checked(r.copyWith(wake: r.wake.copyWith(style: style)));
+
+Routines? setWakeVibrate(Routines r, bool on) =>
+    _checked(r.copyWith(wake: r.wake.copyWith(vibrate: on)));
+
+Routines? setCommitmentStyle(Routines r, String id, AlertStyle style) =>
+    _checked(_withCommitment(r, id, (c) => c.copyWith(style: style)));
+
+Routines? setCommitmentVibrate(Routines r, String id, bool on) =>
+    _checked(_withCommitment(r, id, (c) => c.copyWith(vibrate: on)));
+
+Routines setPaused(Routines r, bool paused) => r.copyWith(paused: paused);
+
+/// "+ Add to this day": a new commitment on [weekday] only (see [addCommitment]).
+Routines? addCommitmentOn(Routines r, String newId, int weekday) {
+  final added = addCommitment(r, newId);
+  if (added == null) return null;
+  return _checked(
+    _withCommitment(added, newId, (c) => c.copyWith(days: 1 << (weekday - 1))),
+  );
+}

@@ -20,6 +20,8 @@ Once the wake alarm and commitments landed (ADR 0031), My rhythm opened with the
 3. **Pause stops food nudges on the server**: `GET /api/nudges` sends no nudges while `paused`, like Nudges off, without changing the food settings, so turning the pause off brings everything back as it was.
 4. **Food nudges keep their settings in `alert_settings`** (ADR 0027): their page's Alarm / Notification / Quiet sets the existing channels (Alarm = alarms on; Notification = alarms off, notifications on; Quiet = both off), so the server and the phone's nudge alarms need no change.
 5. **Notification style on the phone**: the alarm posts its notification in the bar with no full screen or banner, plays its sound once and vibrates once (when on), and opens the alarm's screen on a tap; an alarm-style stop rings as before. Vibrate off skips vibration for either style.
+6. **Commitments not on the shown day** are listed under it ("Not on Tuesdays"), each opening its page, so one on no days (the default gym) can still be found and edited. "+ Add to this day" adds a commitment on the shown day only.
+7. **Before the routines are known** (first open, offline), the timeline shows the food stops only, so the nudge settings stay reachable; the day strip, wake up and commitments wait for the routines.
 
 ## Consequences
 

@@ -135,4 +135,57 @@ void main() {
     expect(renameCommitment(two, 'c-2', 'Swim')!.commitments.last.name, 'Swim');
     expect(removeCommitment(two, 'c-2').commitments, hasLength(1));
   });
+
+  group('the day timeline (ADR 0032)', () {
+    final on = r.copyWith(wake: r.wake.copyWith(on: true, days: everyDay));
+
+    test('a day\'s own wake time, and the usual time clears it', () {
+      final tuesday = setWakeTimeOn(on, 2, 420)!;
+      expect(wakeMinutesOn(tuesday.wake, 2), 420);
+      expect(wakeMinutesOn(tuesday.wake, 1), on.wake.minutes);
+      expect(wakeDiffersOn(tuesday, 2), isTrue);
+      expect(wakeDiffersOn(on, 2), isFalse);
+      final back = setWakeTimeOn(tuesday, 2, on.wake.minutes)!;
+      expect(back.wake.byDay, usualEveryDay);
+    });
+
+    test('a new usual time keeps the days with their own time', () {
+      final tuesday = setWakeTimeOn(on, 2, 420)!;
+      final moved = setUsualWakeTime(tuesday, 480)!;
+      expect(wakeMinutesOn(moved.wake, 1), 480);
+      expect(wakeMinutesOn(moved.wake, 2), 420);
+      // A day that now matches the usual time follows it again.
+      expect(setUsualWakeTime(tuesday, 420)!.wake.byDay, usualEveryDay);
+    });
+
+    test('Copy to other days makes one day\'s time every day\'s', () {
+      final copied = copyWakeToAll(setWakeTimeOn(on, 2, 420)!, 2)!;
+      expect(copied.wake.minutes, 420);
+      expect(copied.wake.byDay, usualEveryDay);
+    });
+
+    test('style, vibrate and pause', () {
+      expect(setWakeStyle(r, AlertStyle.quiet)!.wake.style, AlertStyle.quiet);
+      expect(setWakeVibrate(r, false)!.wake.vibrate, isFalse);
+      expect(
+        setCommitmentStyle(
+          r,
+          gym.id,
+          AlertStyle.notification,
+        )!.commitments.single.style,
+        AlertStyle.notification,
+      );
+      expect(
+        setCommitmentVibrate(r, gym.id, false)!.commitments.single.vibrate,
+        isFalse,
+      );
+      expect(setPaused(r, true).paused, isTrue);
+    });
+
+    test('+ Add to this day puts a new commitment on that day only', () {
+      final added = addCommitmentOn(r, 'new', 3)!;
+      expect(added.commitments.last.id, 'new');
+      expect(added.commitments.last.days, 1 << 2);
+    });
+  });
 }

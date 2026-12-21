@@ -181,10 +181,18 @@ PhonePermission? permissionToAsk(
   AlertSettings a,
   RhythmSwitch which,
   PhonePerms? perms,
+) => permissionBetween(a, toggled(a, which), perms);
+
+/// The permission to ask Android for before going from [from] to [to] (any change, such as
+/// picking a food nudge style), or null; as [permissionToAsk].
+PhonePermission? permissionBetween(
+  AlertSettings from,
+  AlertSettings to,
+  PhonePerms? perms,
 ) {
   if (perms == null) return null;
-  final before = effectiveChannels(a);
-  final after = effectiveChannels(toggled(a, which));
+  final before = effectiveChannels(from);
+  final after = effectiveChannels(to);
   for (final (channel, was, will) in [
     (AlertChannel.notifications, before.notifications, after.notifications),
     (AlertChannel.alarms, before.alarms, after.alarms),

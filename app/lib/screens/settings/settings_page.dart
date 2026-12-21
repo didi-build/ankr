@@ -1,4 +1,5 @@
-// My rhythm wired to data (the web's src/app/pages/SettingsPage.tsx, ADR 0027). The nudge
+// My rhythm wired to data (ADR 0032: the day timeline and the pages its stops open; ADR 0027 for
+// the food nudge settings). The nudge
 // settings come with the settings answer (kept on the phone, so they draw at once); each change
 // shows straight away and is saved at once (`PUT /api/alerts`), in order. If a change doesn't save,
 // the screen goes back to the last saved settings and says so. Today and the nudge plan read the
@@ -25,9 +26,8 @@ import '../../alarms/routine_plan.dart' show testAlarmFor;
 import '../../app_scope.dart';
 import '../../app_services.dart';
 import '../../core/alerts.dart';
-import '../../core/day_rules.dart';
+import '../../core/local_time.dart' show localParts, toDayKey;
 import '../../core/routines.dart';
-import '../../core/types.dart';
 import '../../data/api.dart';
 import '../../data/load.dart';
 import '../../data/models.dart';
@@ -38,9 +38,11 @@ import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
 import '../../ui/toast.dart';
 import '../../view/rhythm.dart';
+import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
+import 'stop_pages.dart';
 
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
 const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
@@ -69,8 +71,8 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Each alarm's sound name, from the phone (null off a phone).
   Map<AlarmSoundKind, String>? _sounds;
 
-  /// A tap waiting on Android's answer, and the permission it asked for.
-  (RhythmSwitch, PhonePermission)? _pendingTap;
+  /// A change waiting on Android's answer, and the permission it asked for.
+  (AlertSettings Function(AlertSettings), PhonePermission)? _pendingTap;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -115,17 +117,24 @@ class _SettingsPageState extends State<SettingsPage> {
     final perms = await _readPerms();
     final alerts = _draft ?? _saved;
     if (pending == null || perms == null || alerts == null || !mounted) return;
-    final (tap, asked) = pending;
-    if (perms.contains(asked.name)) _save(toggled(alerts, tap));
+    final (change, asked) = pending;
+    if (perms.contains(asked.name)) _save(change(alerts));
   }
 
-  void _toggle(AlertSettings alerts, RhythmSwitch which) {
-    final permission = permissionToAsk(alerts, which, _perms);
+  void _toggle(AlertSettings alerts, RhythmSwitch which) =>
+      _changeAlerts(alerts, (a) => toggled(a, which));
+
+  /// Saves [change], asking Android first for a permission a channel it turns on needs.
+  void _changeAlerts(
+    AlertSettings alerts,
+    AlertSettings Function(AlertSettings) change,
+  ) {
+    final permission = permissionBetween(alerts, change(alerts), _perms);
     if (permission == null) {
-      _save(toggled(alerts, which));
+      _save(change(alerts));
       return;
     }
-    _pendingTap = (which, permission);
+    _pendingTap = (change, permission);
     AppScope.of(context).phoneAlarms.ask(permission).ignore();
   }
 
@@ -215,12 +224,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   RoutineActions _routineActions(Routines Function() current) => RoutineActions(
-    wakeOn: (on) => _change(setWakeOn(current(), on)),
-    wakeTime: () async {
-      final minutes = await _pickTime(current().wake.minutes);
-      if (minutes != null && mounted) _change(setWakeTime(current(), minutes));
-    },
-    wakeDay: (day) => _change(toggleWakeDay(current(), day)),
     day: (id, day) => _change(toggleDay(current(), id, day)),
     start: (id) async {
       final c = current().commitments.firstWhere((c) => c.id == id);
@@ -250,8 +253,46 @@ class _SettingsPageState extends State<SettingsPage> {
       final removed = _removed;
       if (removed != null) _change(restoreTask(current(), removed));
     },
-    addCommitment: () => _change(addCommitment(current(), _uuid.v4())),
   );
+
+  WakeActions _wakeActions(Routines Function() current) => WakeActions(
+    on: (on) => _change(setWakeOn(current(), on)),
+    timeHere: () async {
+      final minutes = await _pickTime(wakeMinutesOn(current().wake, _weekday!));
+      if (minutes != null && mounted) {
+        _change(setWakeTimeOn(current(), _weekday!, minutes));
+      }
+    },
+    usualTime: () async {
+      final minutes = await _pickTime(current().wake.minutes);
+      if (minutes != null && mounted) {
+        _change(setUsualWakeTime(current(), minutes));
+      }
+    },
+    day: (day) => _change(toggleWakeDay(current(), day)),
+    style: (style) => _change(setWakeStyle(current(), style)),
+    vibrate: (on) => _change(setWakeVibrate(current(), on)),
+  );
+
+  // Which day the strip shows (today's weekday at first) and which stop's page is open.
+  int? _weekday;
+  StopPage? _open;
+
+  void _openStop(StopPage page) {
+    setState(() {
+      _open = page;
+      _toast = null;
+    });
+    ShellScope.of(context).setBack(_closeStop);
+  }
+
+  void _closeStop() {
+    ShellScope.of(context).setBack(null);
+    setState(() {
+      _open = null;
+      _removed = null;
+    });
+  }
 
   // The Account sheet.
   bool _sheetOpen = false;
@@ -360,43 +401,116 @@ class _SettingsPageState extends State<SettingsPage> {
     final loaded = settings is Ready<SettingsView> ? settings.data : null;
     _saved ??= loaded?.alerts;
     final alerts = _draft ?? loaded?.alerts;
+    final shownAlerts = alerts ?? defaultAlerts;
     final who = account is Ready<AccountView> ? account.data : null;
-    final cutoff = loaded?.dayCutoffMinutes ?? defaultDayCutoffMinutes;
     final name = who?.name ?? who?.email ?? '';
-    final screen = SettingsScreen(
-      onRefresh: services.refresh,
-      onOpenAccount: _openSheet,
-      rhythm: RhythmView(alerts ?? defaultAlerts, perms: _perms),
-      day: (
-        firstMeal: 'around 9:30',
-        gentleAim: '3 meals, 2 snacks',
-        bedOfferAfter: minuteClock(goingToBedFromMinutes, short: true),
-        newDayAt: minuteClock(cutoff),
+    final weekday = _weekday ??= _todayWeekday(services);
+    final notice =
+        _notice ?? (settings is Failed<SettingsView> ? cannotReach : null);
+    Routines current() => _routines ?? _knownRoutines(services)!;
+    VoidCallback? pick(AlarmSoundKind kind) => _sounds == null
+        ? null
+        : () => services.phoneAlarms.pickSound(kind).ignore();
+    final rhythm = RhythmView(shownAlerts, perms: _perms);
+    final open = _open;
+    final Widget screen = switch (open) {
+      WakeStop() when routines != null => WakePage(
+        wake: routines.wake,
+        weekday: weekday,
+        actions: _wakeActions(current),
+        sound: _sounds?[AlarmSoundKind.wake],
+        onSound: pick(AlarmSoundKind.wake),
+        onBack: _closeStop,
+        notice: notice,
       ),
-      saveNotice:
-          _notice ?? (settings is Failed<SettingsView> ? cannotReach : null),
-      onBack: () => shell.go(AppPage.today),
-      routines: routines,
-      removedTask: _removed,
-      routineActions: routines == null
-          ? null
-          : _routineActions(() => _routines ?? _knownRoutines(services)!),
-      onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
-      onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
-      sounds: _sounds,
-      onPickSound: (kind) => services.phoneAlarms.pickSound(kind).ignore(),
-      onStep: alerts == null
-          ? null
-          : (nudgeAfter, delta) => _save(
-              stepTiming(
-                alerts,
-                nudgeAfter
-                    ? TimingStepper.nudgeAfter
-                    : TimingStepper.softReminder,
-                delta,
+      CommitmentStop(:final id)
+          when routines != null &&
+              routines.commitments.any((c) => c.id == id) =>
+        CommitmentPage(
+          key: ValueKey('page:$id'),
+          commitment: routines.commitments.firstWhere((c) => c.id == id),
+          removed: _removed?.commitmentId == id ? _removed : null,
+          actions: _routineActions(current),
+          sound: _sounds?[AlarmSoundKind.commitment],
+          onSound: pick(AlarmSoundKind.commitment),
+          onStyle: (style) => _change(setCommitmentStyle(current(), id, style)),
+          onVibrate: (on) => _change(setCommitmentVibrate(current(), id, on)),
+          onRemove: () {
+            _change(removeCommitment(current(), id));
+            _closeStop();
+          },
+          onBack: _closeStop,
+          notice: notice,
+        ),
+      FoodStop() => FoodPage(
+        rhythm: rhythm,
+        style: foodStyle(shownAlerts),
+        sound: _sounds?[AlarmSoundKind.food],
+        onSound: pick(AlarmSoundKind.food),
+        onToggle: alerts == null ? null : (which) => _toggle(alerts, which),
+        onStep: alerts == null
+            ? null
+            : (nudgeAfter, delta) => _save(
+                stepTiming(
+                  alerts,
+                  nudgeAfter
+                      ? TimingStepper.nudgeAfter
+                      : TimingStepper.softReminder,
+                  delta,
+                ),
               ),
-            ),
-    );
+        onStyle: alerts == null
+            ? null
+            : (style) => _changeAlerts(alerts, (a) => withFoodStyle(a, style)),
+        onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
+        onBack: _closeStop,
+        notice: notice,
+      ),
+      _ => SettingsScreen(
+        weekday: weekday,
+        strip: routines == null ? null : dayStrip(routines),
+        // Before the routines are known (first open, offline), the food stops still show, so the
+        // nudge settings stay reachable; wake and commitments wait for the routines.
+        stops: [
+          for (final stop in dayStops(
+            routines ?? defaultRoutines,
+            shownAlerts,
+            weekday,
+            wakeSound: _sounds?[AlarmSoundKind.wake],
+            commitmentSound: _sounds?[AlarmSoundKind.commitment],
+            foodSound: _sounds?[AlarmSoundKind.food],
+          ))
+            if (routines != null || stop.opens is! WakeStop) stop,
+        ],
+        others: routines == null
+            ? const []
+            : otherCommitments(routines, weekday),
+        paused: routines?.paused ?? false,
+        canCopy:
+            routines != null &&
+            routines.wake.on &&
+            wakeDiffersOn(routines, weekday),
+        canAdd:
+            routines != null && routines.commitments.length < maxCommitments,
+        saveNotice: notice,
+        onBack: () => shell.go(AppPage.today),
+        onOpenAccount: _openSheet,
+        onRefresh: services.refresh,
+        onDay: (day) => setState(() => _weekday = day),
+        onStop: _openStop,
+        onCopy: () => _change(copyWakeToAll(current(), weekday)),
+        onAdd: () {
+          final id = _uuid.v4();
+          final added = addCommitmentOn(current(), id, weekday);
+          if (added == null) return;
+          _change(added);
+          _openStop(CommitmentStop(id));
+        },
+        onPause: routines == null
+            ? null
+            : () => _change(setPaused(current(), !current().paused)),
+      ),
+    };
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -430,4 +544,10 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     );
   }
+}
+
+/// Today's ISO weekday where the person is (1 = Monday), the day the strip starts on.
+int _todayWeekday(AppServices services) {
+  final here = localParts(services.clock.now(), services.zone.value);
+  return isoWeekday(toDayKey(here.year, here.month, here.day));
 }

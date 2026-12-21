@@ -19,6 +19,7 @@ import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:ankr/ui/press.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../screens/today_page_test.dart'
@@ -307,12 +308,24 @@ void main() {
     await expectScreen(tester, 'settings');
   });
 
-  testWidgets('My rhythm: the gym commitment and its ring time', (
+  /// Opens one stop of Monday's timeline, by the start of its label.
+  Future<void> openStop(WidgetTester tester, String start) async {
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    final stop = find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith(start) ?? false),
+    );
+    await tester.ensureVisible(stop);
+    await tester.pumpAndSettle();
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('My rhythm: the gym page, its ring time and how it reaches you', (
     tester,
   ) async {
     await open(tester);
-    await tester.tap(pressLabelled('My rhythm settings'));
-    await tester.pumpAndSettle();
+    await openStop(tester, '8:30 am, Gym');
     // The last tasks, the buffer and the ring time together.
     await tester.runAsync(
       () => Scrollable.ensureVisible(
@@ -322,6 +335,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-commitment');
+  });
+
+  testWidgets('My rhythm: the wake up page', (tester) async {
+    await open(tester);
+    await openStop(tester, '7:45 am, Wake up');
+    await expectScreen(tester, 'settings-wake');
+  });
+
+  testWidgets('My rhythm: the food nudges page', (tester) async {
+    await open(tester, phone: FakePhoneAlarms(allowed: _all));
+    await openStop(tester, 'every 3h, Food nudges');
+    await expectScreen(tester, 'settings-food');
   });
 
   // The get-ready checklist (ADR 0031): Brush my teeth done, Fill my water bottle skipped.
@@ -351,15 +376,12 @@ void main() {
 
   testWidgets('My rhythm with a line per missing permission', (tester) async {
     await open(tester, phone: FakePhoneAlarms(allowed: {'notifications'}));
-    await tester.tap(pressLabelled('My rhythm settings'));
-    await tester.pumpAndSettle();
+    await openStop(tester, 'every 3h, Food nudges');
     await tester.scrollUntilVisible(
       find.text(grantText(PhonePermission.fullscreen)),
       300,
       scrollable: _page,
     );
-    // Show the Alarms switch above its two lines.
-    await tester.drag(_page, const Offset(0, 140));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-grant');
   });
