@@ -41,6 +41,8 @@ class SettingsScreen extends StatelessWidget {
     this.routines,
     this.removedTask,
     this.routineActions,
+    this.sounds,
+    this.onPickSound,
   });
 
   final RhythmView rhythm;
@@ -68,7 +70,18 @@ class SettingsScreen extends StatelessWidget {
 
   /// A task just removed, offered back with Undo in its commitment.
   final RemovedTask? removedTask;
+
+  /// Each alarm's sound name, from the phone (null off a phone: the sounds can't change).
+  final Map<AlarmSoundKind, String>? sounds;
+
+  /// Opens the phone's sound list for one kind of alarm.
+  final ValueChanged<AlarmSoundKind>? onPickSound;
   final RoutineActions? routineActions;
+
+  VoidCallback? _pick(AlarmSoundKind kind) {
+    final pick = onPickSound;
+    return pick == null ? null : () => pick(kind);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,11 +183,24 @@ class SettingsScreen extends StatelessWidget {
                       WakeUpSection(
                         wake: routines.wake,
                         actions: routineActions,
+                        sound: sounds?[AlarmSoundKind.wake],
+                        onSound: _pick(AlarmSoundKind.wake),
                       ),
                       const Padding(
                         padding: EdgeInsets.fromLTRB(8, 10, 8, 0),
                         child: Text('COMMITMENTS', style: RhythmType.kick),
                       ),
+                      if (sounds?[AlarmSoundKind.commitment] case final sound?)
+                        SettingsSection(
+                          footnote: 'One sound for every commitment’s alarm.',
+                          rows: [
+                            SettingsPickRow(
+                              label: 'Alarm sound',
+                              value: sound,
+                              onTap: _pick(AlarmSoundKind.commitment),
+                            ),
+                          ],
+                        ),
                       for (final c in routines.commitments)
                         CommitmentSection(
                           key: ValueKey('commitment:${c.id}'),
@@ -251,7 +277,9 @@ class SettingsScreen extends StatelessWidget {
                             on: r.bar,
                             onToggle: toggle(RhythmSwitch.bar),
                           ),
-                          if (r.bar)
+                          // With alarms on, the alarm rings and a pinned note follows an
+                          // answer; no pop-up and nothing to choose (Didi, 2026-12-21).
+                          if (r.bar && !r.alarms)
                             SettingsSwitchRow(
                               label: 'Keep it pinned',
                               hint: 'Stays at the top of your notifications and lock screen, like music that’s playing, until you log or snooze.',
@@ -259,12 +287,13 @@ class SettingsScreen extends StatelessWidget {
                               on: r.pinned,
                               onToggle: toggle(RhythmSwitch.pinned),
                             ),
-                          SettingsSwitchRow(
-                            label: 'Pop-up',
-                            hint: r.popupHint,
-                            on: r.popup,
-                            onToggle: toggle(RhythmSwitch.popup),
-                          ),
+                          if (!r.alarms)
+                            SettingsSwitchRow(
+                              label: 'Pop-up',
+                              hint: r.popupHint,
+                              on: r.popup,
+                              onToggle: toggle(RhythmSwitch.popup),
+                            ),
                           SettingsTextRow(
                             label: 'Sound',
                             value: notificationSound,
@@ -295,7 +324,14 @@ class SettingsScreen extends StatelessWidget {
                                 : () => onGrant!(p),
                           ),
                         if (r.alarms) ...[
-                          SettingsTextRow(label: 'Sound', value: alarmSound),
+                          if (sounds?[AlarmSoundKind.food] case final sound?)
+                            SettingsPickRow(
+                              label: 'Sound',
+                              value: sound,
+                              onTap: _pick(AlarmSoundKind.food),
+                            )
+                          else
+                            SettingsTextRow(label: 'Sound', value: alarmSound),
                           SettingsSwitchRow(
                             label: 'Vibrate',
                             on: r.alarmVibrate,

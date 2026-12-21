@@ -66,7 +66,16 @@ abstract class PhoneAlarms {
 
   /// Frames drawn since the app opened, for the Developer log's speed readout.
   Future<void> frames(FrameStats stats);
+
+  /// Each alarm kind's sound name ([AlarmSoundKind]), or null off a phone.
+  Future<Map<AlarmSoundKind, String>?> sounds();
+
+  /// Opens Android's sound list for [kind]; the app comes back when it ends.
+  Future<void> pickSound(AlarmSoundKind kind);
 }
+
+/// The alarms that each have a sound of their own (AlarmSounds.java; Didi, 2026-12-21).
+enum AlarmSoundKind { wake, commitment, food }
 
 const _channel = MethodChannel('build.didi.ankr/alarms');
 
@@ -107,6 +116,20 @@ class DevicePhoneAlarms implements PhoneAlarms {
     'worstMs': stats.worstMs,
   });
 
+  @override
+  Future<Map<AlarmSoundKind, String>?> sounds() async {
+    final map = await _call<Map<Object?, Object?>>('sounds');
+    if (map == null) return null;
+    return {
+      for (final kind in AlarmSoundKind.values)
+        if (map[kind.name] case final String title) kind: title,
+    };
+  }
+
+  @override
+  Future<void> pickSound(AlarmSoundKind kind) =>
+      _call<void>('pickSound', {'kind': kind.name});
+
   Future<T?> _call<T>(String method, [Object? args]) async {
     try {
       return await _channel.invokeMethod<T>(method, args);
@@ -145,4 +168,10 @@ class NoPhoneAlarms implements PhoneAlarms {
 
   @override
   Future<void> frames(FrameStats stats) async {}
+
+  @override
+  Future<Map<AlarmSoundKind, String>?> sounds() async => null;
+
+  @override
+  Future<void> pickSound(AlarmSoundKind kind) async {}
 }

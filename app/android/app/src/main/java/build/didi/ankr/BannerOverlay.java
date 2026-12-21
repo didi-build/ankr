@@ -24,6 +24,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -64,14 +65,33 @@ final class BannerOverlay {
 
     private BannerOverlay() {}
 
-    /** Shows the banner for {@code nudge}, replacing any. Safe from any thread. */
-    static void show(Context context, Nudge nudge, int snoozeMinutes, List<Long> logs) {
+    /** How long after its first frame the banner's surface takes to show on screen. */
+    private static final long SHOW_SETTLE_MS = 500;
+    /** The most the alarm waits for the banner's first frame before letting go anyway. */
+    private static final long SHOW_LIMIT_MS = 5_000;
+
+    /**
+     * Shows the banner for {@code nudge}, replacing any. Safe from any thread. {@code shown} runs
+     * once the banner is on screen (or failed, or {@link #SHOW_LIMIT_MS} passed). Until then the
+     * caller keeps the app awake: once a window over other apps is on screen, Android counts the
+     * app as in use and no longer freezes it, but a frozen app never draws that first frame.
+     */
+    static void show(Context context, Nudge nudge, int snoozeMinutes, List<Long> logs,
+            Runnable shown) {
         Context app = context.getApplicationContext();
         List<Long> knots = new ArrayList<>(logs);
+        MAIN.postDelayed(shown, SHOW_LIMIT_MS);
         MAIN.post(() -> {
             try {
                 removeNow(app);
                 BannerView view = new BannerView(app, nudge, snoozeMinutes, knots);
+                long added = SystemClock.uptimeMillis();
+                whenDrawn(view, () -> {
+                    new NudgeStore(app).saveLink("banner drawn ("
+                            + (SystemClock.uptimeMillis() - added) + " ms)");
+                    MAIN.removeCallbacks(shown);
+                    MAIN.postDelayed(shown, SHOW_SETTLE_MS);
+                });
                 app.getSystemService(WindowManager.class).addView(view, params());
                 showing = view;
                 AlarmViews.lightScreen(app, "ankr:nudge-banner");
@@ -79,8 +99,24 @@ final class BannerOverlay {
                 // No permission any more, or the window was refused: the notification still rang.
                 CrashLog.save(app, e);
                 new NudgeStore(app).saveLink("banner failed: " + e);
+                MAIN.removeCallbacks(shown);
+                shown.run();
             }
         });
+    }
+
+    /** Runs {@code then} once, after {@code view}'s first frame is drawn. */
+    private static void whenDrawn(View view, Runnable then) {
+        ViewTreeObserver.OnDrawListener[] listener = new ViewTreeObserver.OnDrawListener[1];
+        listener[0] = () -> {
+            then.run();
+            // Listeners can't be removed while the draw is running them.
+            MAIN.post(() -> {
+                ViewTreeObserver observer = view.getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnDrawListener(listener[0]);
+            });
+        };
+        view.getViewTreeObserver().addOnDrawListener(listener[0]);
     }
 
     /** Takes the banner away, if one shows. Safe from any thread. */

@@ -219,6 +219,28 @@ final class NudgeAlarms {
 
     /** Called when an alarm rings: shows the nudge the way My rhythm says. */
     static void ring(Context context, Nudge nudge) {
+        ring(context, nudge, () -> {});
+    }
+
+    /**
+     * Rings {@code nudge}; {@code shown} runs once the banner has drawn, or straight away when
+     * there is no banner (the receiver stays alive until then, see {@link NudgeReceiver}).
+     */
+    static void ring(Context context, Nudge nudge, Runnable whenShown) {
+        java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable shown = () -> {
+            if (!ran.getAndSet(true)) whenShown.run();
+        };
+        boolean[] handedOver = {false};
+        try {
+            handedOver[0] = ringNow(context, nudge, shown);
+        } finally {
+            if (!handedOver[0]) shown.run();
+        }
+    }
+
+    /** True when {@link BannerOverlay} took {@code shown} and will run it. */
+    private static boolean ringNow(Context context, Nudge nudge, Runnable shown) {
         NudgeStore store = new NudgeStore(context);
         Nudge snoozed = store.snooze();
         if (snoozed != null && snoozed.id.equals(nudge.id) && snoozed.at == nudge.at) {
@@ -229,7 +251,7 @@ final class NudgeAlarms {
         if (alerts.silent()) {
             if (!test) {
                 store.saveLink("skipped " + nudge.id + " (nudges, notifications and alarms off)");
-                return;
+                return false;
             }
             // A test with everything off still shows what an alarm looks like.
             alerts = Alerts.LEGACY;
@@ -256,13 +278,15 @@ final class NudgeAlarms {
             if (banner) {
                 // In use and unlocked: the large banner over the app, instead of the pop-up.
                 // Allowed from the background because Display over other apps is on.
-                BannerOverlay.show(context, nudge, alerts.snoozeMinutes, logs(context));
+                BannerOverlay.show(context, nudge, alerts.snoozeMinutes, logs(context), shown);
                 store.saveLink("showed the banner over other apps");
+                return true;
             }
         } catch (RuntimeException e) {
             CrashLog.save(context, e);
             store.saveLink("after ringing: " + e);
         }
+        return false;
     }
 
     /**
@@ -373,7 +397,10 @@ final class NudgeAlarms {
         boolean popup = alarm ? !banner : alerts.popup;
         String id = (alarm ? "alarm-" : "note-") + (!alarm && popup ? "p" : "")
                 + (sound ? "s" : "") + (vibrate ? "v" : "") + (alarm && banner ? "-banner" : "")
-                + (alarm && ramp ? "-ramp" : "");
+                + (alarm && ramp ? "-ramp" : "")
+                // A picked sound: its own channel, since a channel's sound can't change.
+                + (alarm && sound && AlarmSounds.picked(context, AlarmSounds.FOOD)
+                        ? "-" + Integer.toHexString(alarmSound(context).hashCode()) : "");
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return id;
         NotificationManager manager = notifications(context);
         if (manager.getNotificationChannel(id) != null) return id;
@@ -388,7 +415,7 @@ final class NudgeAlarms {
                 ? "Reminders to eat that ring like an alarm (Ankr, My rhythm › Alarms)."
                 : "Reminders to eat (Ankr, My rhythm › Notifications).");
         if (sound) {
-            channel.setSound(alarm ? alarmSound() : RingtoneManager.getDefaultUri(
+            channel.setSound(alarm ? alarmSound(context) : RingtoneManager.getDefaultUri(
                     RingtoneManager.TYPE_NOTIFICATION), alarm ? alarmAudio() : null);
         } else {
             channel.setSound(null, null);
@@ -402,10 +429,9 @@ final class NudgeAlarms {
         return id;
     }
 
-    /** The phone's alarm sound, or its notification sound on a phone that has none. */
-    private static Uri alarmSound() {
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        return sound != null ? sound : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+    /** The food alarm's sound: the one picked in My rhythm, else the phone's alarm sound. */
+    private static Uri alarmSound(Context context) {
+        return AlarmSounds.uri(context, AlarmSounds.FOOD);
     }
 
     /** Plays on the alarm volume, so silent mode doesn't mute it; Do Not Disturb's alarm rule applies. */
@@ -521,7 +547,7 @@ final class NudgeAlarms {
         if (!alarm) return b.setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_ALL);
         b.setPriority(Notification.PRIORITY_MAX).setVibrate(VIBRATION);
-        return ramp ? b : b.setSound(alarmSound(), alarmAudio());
+        return ramp ? b : b.setSound(alarmSound(context), alarmAudio());
     }
 
     /** The button's words, as in the nudge design (Log food, In 30 min, Going to bed). */

@@ -97,6 +97,13 @@
 
         <!-- The icon's long-press shortcuts (AnkrApplication): hands Log food to the running app
              without restarting it, or sets a test nudge. A task of its own, never in Recents. -->
+        <!-- My rhythm's Sound rows: Android's sound list, then back (AlarmSounds). -->
+        <activity android:name=".SoundPickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="build.didi.ankr.sound"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity android:name=".ShortcutActivity"
             android:exported="false"
             android:excludeFromRecents="true"

@@ -91,7 +91,7 @@ class RhythmView {
 
   String get alarmsNote {
     if (alarms) {
-      return 'Locked phone: the full anchor screen. In use: a large banner over the app. Turning Alarms on asks to display over other apps.';
+      return 'Locked phone: the full anchor screen. In use: a large banner over the app. Once you answer, a pinned note says when it comes back. Turning Alarms on asks to display over other apps.';
     }
     if (!nudges) return 'Off because nudges are off.';
     return notifications

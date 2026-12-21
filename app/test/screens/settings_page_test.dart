@@ -463,6 +463,27 @@ void main() {
       expect(saved(), isNull);
     });
 
+    testWidgets(
+      'each kind of alarm shows its sound, and a tap opens the list',
+      (tester) async {
+        phone.soundNames = {
+          AlarmSoundKind.wake: 'Sunrise',
+          AlarmSoundKind.commitment: 'Bell',
+          AlarmSoundKind.food: 'Phone’s alarm sound',
+        };
+        await openSettings(tester);
+        await show(tester, 'Alarm sound');
+        expect(find.text('Bell'), findsOneWidget);
+        await tester.tap(pressLabelled('Alarm sound, Bell. Change'));
+        await tester.pumpAndSettle();
+        expect(phone.picked, [AlarmSoundKind.commitment]);
+        await show(tester, 'Phone’s alarm sound');
+        await tester.tap(pressLabelled('Sound, Phone’s alarm sound. Change'));
+        await tester.pumpAndSettle();
+        expect(phone.picked.last, AlarmSoundKind.food);
+      },
+    );
+
     testWidgets('a day chip saves on the phone at once', (tester) async {
       await openSettings(tester);
       await show(tester, 'GET READY');

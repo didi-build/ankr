@@ -134,6 +134,19 @@ class AlarmsChannel(
                 NudgeStore(context).saveLink("test nudge set from the Account sheet")
                 result.success(null)
             }
+            // Each alarm kind's sound name, for My rhythm's Sound rows (AlarmSounds).
+            "sounds" -> result.success(
+                AlarmSounds.KINDS.associateWith { AlarmSounds.title(context, it) },
+            )
+            "pickSound" -> {
+                val kind = call.argument<String>("kind")
+                if (kind == null || !AlarmSounds.known(kind)) {
+                    result.error("bad_args", "kind is wake, commitment or food", null)
+                } else {
+                    SoundPickerActivity.open(context, kind)
+                    result.success(null)
+                }
+            }
             "openDevLog" -> {
                 context.startActivity(
                     Intent(context, DevLogActivity::class.java)

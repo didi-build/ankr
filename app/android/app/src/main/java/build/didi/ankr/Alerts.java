@@ -60,9 +60,13 @@ final class Alerts {
         return nudgesOn && notificationsOn && (bar || popup);
     }
 
-    /** Keeps a pinned notification while a nudge waits: after ringing, and while snoozed. */
+    /**
+     * Keeps a pinned notification while a nudge waits: after ringing, and while snoozed. With
+     * alarms on it's the only notification there is (Didi, 2026-12-21: no pop-ups; the alarm
+     * rings, and once answered a pinned note says when it comes back).
+     */
     boolean keepPinned() {
-        return nudgesOn && notificationsOn && bar && pinned;
+        return nudgesOn && (alarmsOn || (notificationsOn && bar && pinned));
     }
 
     /** True when nothing would show at all. */

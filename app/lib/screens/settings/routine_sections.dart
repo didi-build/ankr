@@ -68,10 +68,20 @@ class RoutineActions {
 
 /// WAKE UP: the wake alarm, its time and its days.
 class WakeUpSection extends StatelessWidget {
-  const WakeUpSection({super.key, required this.wake, this.actions});
+  const WakeUpSection({
+    super.key,
+    required this.wake,
+    this.actions,
+    this.sound,
+    this.onSound,
+  });
 
   final WakeAlarm wake;
   final RoutineActions? actions;
+
+  /// The wake alarm's sound name (null off a phone: no row), and its tap.
+  final String? sound;
+  final VoidCallback? onSound;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +112,8 @@ class WakeUpSection extends StatelessWidget {
               onToggle: a?.wakeDay,
             ),
           ),
+          if (sound case final sound?)
+            SettingsPickRow(label: 'Sound', value: sound, onTap: onSound),
         ],
       ],
     );

@@ -347,7 +347,9 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         String name = run == null ? "Get ready" : run.name();
         long now = System.currentTimeMillis();
-        Notification.Builder b = WakeAlarms.builder(context, WakeAlarms.RING_CHANNEL)
+        boolean banner = NudgeAlarms.canTakeOverScreen(context);
+        Notification.Builder b = WakeAlarms.builder(context,
+                        banner ? WakeAlarms.RING_SHOWN_CHANNEL : WakeAlarms.RING_CHANNEL)
                 .setContentTitle("Time to get ready")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)
@@ -361,9 +363,7 @@ final class CommitmentAlarms {
             }
         }
         b.addAction(action(context, "Start", startIntent(context)));
-        if (!NudgeAlarms.canTakeOverScreen(context)) {
-            b.setFullScreenIntent(screenIntent(context), true);
-        }
+        if (!banner) b.setFullScreenIntent(screenIntent(context), true);
         return b.build();
     }
 
@@ -373,6 +373,7 @@ final class CommitmentAlarms {
                 .setContentTitle(run.name() + " at " + WakeAlarms.clock(context, run.startAt()))
                 .setContentText(text)
                 .setContentIntent(screenIntent(context))
+                .setOngoing(true)
                 .addAction(action(context, "Start", startIntent(context)))
                 .build();
         notifications(context).notify(NOTE_ID, n);
