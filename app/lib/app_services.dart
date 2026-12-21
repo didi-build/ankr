@@ -134,7 +134,7 @@ class AppServices {
   static Future<AppServices> open(Uri baseUrl) async {
     initTimeZones();
     startupStep('time zones loaded');
-    final Database db = await openAnkrDatabase();
+    final Database db = await openAnkrDatabaseOrFresh(note: startupStep);
     startupStep('database open');
     final zone = await _readZone(phoneTimeZone) ?? 'UTC';
     startupStep('zone read');
