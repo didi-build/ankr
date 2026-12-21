@@ -372,7 +372,9 @@ final class WakeAlarms {
     /** The ringing notification, owned by the service while it rings. */
     static Notification ringing(Context context, WakeRun run) {
         createChannels(context);
-        boolean shown = NudgeAlarms.canTakeOverScreen(context);
+        // A notification-style wake alarm (ADR 0032) is a card in the bar: no full screen.
+        boolean shown = (run != null && AlarmStyle.asCard(run.alarm))
+                || NudgeAlarms.canTakeOverScreen(context);
         Notification.Builder b = builder(context, shown ? RING_SHOWN_CHANNEL : RING_CHANNEL)
                 .setContentTitle("Wake up")
                 .setContentText(run == null ? "Slide the sun up" : WakeText.coming(context, run,
