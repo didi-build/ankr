@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -335,12 +336,35 @@ final class BannerOverlay {
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             post(tick);
-            // Slides down from the top, the app dims.
-            card.setTranslationY(-dp(320));
-            card.animate().translationY(0).setDuration(reduceMotion ? 0 : 340)
-                    .setInterpolator(new PathInterpolator(0.23f, 1f, 0.32f, 1f)).start();
+            // Slides down from the top, the app dims. Driven frame by frame, not by an animator:
+            // Android pauses an app's animators while its own screens are in the background,
+            // and a banner over another app then sat invisible (alpha 0, above the top) until a
+            // touch woke them. A last step puts it in place even if no frame comes.
+            if (reduceMotion) {
+                setAlpha(1);
+                card.setTranslationY(0);
+                return;
+            }
             setAlpha(0);
-            animate().alpha(1).setDuration(reduceMotion ? 0 : 250).start();
+            card.setTranslationY(-dp(320));
+            PathInterpolator ease = new PathInterpolator(0.23f, 1f, 0.32f, 1f);
+            long start = SystemClock.uptimeMillis();
+            Choreographer.FrameCallback[] step = new Choreographer.FrameCallback[1];
+            step[0] = frameNanos -> {
+                if (!isAttachedToWindow() || done || mode != UNDECIDED) return;
+                long t = SystemClock.uptimeMillis() - start;
+                setAlpha(Math.min(1f, t / 250f));
+                card.setTranslationY(-dp(320) * (1 - ease.getInterpolation(Math.min(1f, t / 340f))));
+                scene.invalidate();
+                if (t < 340) Choreographer.getInstance().postFrameCallback(step[0]);
+            };
+            Choreographer.getInstance().postFrameCallback(step[0]);
+            MAIN.postDelayed(() -> {
+                if (!isAttachedToWindow() || done || mode != UNDECIDED) return;
+                setAlpha(1);
+                card.setTranslationY(0);
+                scene.invalidate();
+            }, 600);
         }
 
         void stop() {
