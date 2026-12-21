@@ -12,13 +12,23 @@ class MainActivity : FlutterActivity() {
     private var alarms: AlarmsChannel? = null
     private var links: LinksChannel? = null
     private var widget: WidgetChannel? = null
+    private var startup: StartupChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         createdAt = SystemClock.uptimeMillis()
+        StartupChannel.begin(this)
         super.onCreate(savedInstanceState)
+        StartupChannel.step(this, "engine attached")
         nudgeSeen(intent)
+        StartupChannel.step(this, "nudge check done")
         // A relaunch after Android closed the app keeps its old intent: open its page only once.
         if (savedInstanceState == null) links?.opened(intent?.data)
+    }
+
+    /** Flutter drew its first frame (for the startup steps in the Developer log). */
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        StartupChannel.frame(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -36,6 +46,7 @@ class MainActivity : FlutterActivity() {
         alarms = AlarmsChannel(applicationContext, messenger)
         links = LinksChannel(messenger)
         widget = WidgetChannel(applicationContext, messenger)
+        startup = StartupChannel(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -49,6 +60,8 @@ class MainActivity : FlutterActivity() {
         links = null
         widget?.close()
         widget = null
+        startup?.close()
+        startup = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

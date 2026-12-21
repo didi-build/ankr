@@ -17,6 +17,7 @@ import 'screens/today/today_page.dart';
 import 'shell/app_shell.dart';
 import 'shell/routes.dart';
 import 'splash/splash.dart';
+import 'startup_log.dart';
 import 'theme/rhythm.dart';
 import 'ui/photo.dart';
 
@@ -28,11 +29,14 @@ const baseUrl = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  startupStep('main started');
   final services = await AppServices.open(Uri.parse(baseUrl));
   AppLifecycleListener(onResume: services.resumed, onPause: services.paused);
   SchedulerBinding.instance.addTimingsCallback(services.speed.addTimings);
   runApp(AnkrApp(services: services));
+  startupStep('app running');
   await services.start();
+  startupStep('started');
 }
 
 class AnkrApp extends StatefulWidget {
