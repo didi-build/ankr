@@ -280,7 +280,7 @@ class _ReadyCard extends StatelessWidget {
               children: [
                 Expanded(child: Text(block.title, style: _title)),
                 const SizedBox(width: 8),
-                // Shares the line with the title: a long "5 of 5 · 2 min early" wraps.
+                // Shares the line with the title: a long "3 of 5 · not today" wraps.
                 Flexible(
                   child: Text(
                     open ? 'Hide' : block.status,

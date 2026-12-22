@@ -1,8 +1,10 @@
 // One day on Looking back › Photos (components/day-strip): each log's dot sits at its true time
 // on a 6 am to 2 am line; photos and times alternate above and below the line, each joined to its
 // dot by a short stem (lib/view/lanes.dart places them). A commitment (the gym) is a tile among
-// them at its arrival time, teal when on time and pale red when late, with its tasks done; a tap
-// shows each task and the arrival under the line (ADR 0031).
+// them at its arrival time, with its tasks done (ADR 0031).
+//
+// A tap on any of them opens it inside the card, under the line; a sideways swipe there moves to
+// the day's next or previous one, food or gym, and a second tap closes it (Didi, 2026-12-22).
 
 import 'package:flutter/widgets.dart';
 
@@ -10,25 +12,95 @@ import '../theme/rhythm.dart';
 import '../view/days.dart';
 import '../view/lanes.dart';
 import '../view/routine_history.dart';
+import '../shell/nav_bar.dart';
+import 'day_detail.dart';
+import 'inline_pager.dart';
 import 'motion.dart';
 import 'photo_stack.dart';
 import 'press.dart';
 
 class DayStrip extends StatefulWidget {
-  const DayStrip({super.key, required this.day, this.onOpenLog});
+  const DayStrip({super.key, required this.day});
 
   final DayStripData day;
-  final ValueChanged<String>? onOpenLog;
 
   @override
   State<DayStrip> createState() => _DayStripState();
 }
 
-class _DayStripState extends State<DayStrip> {
-  /// The commitment whose tasks show, by run id.
+class _DayStripState extends State<DayStrip>
+    with SingleTickerProviderStateMixin {
+  /// What is open under the line, by log or run id.
   String? _open;
+  final _detail = GlobalKey();
+
+  /// How far what's open has unfolded; it folds back before it goes.
+  late final _fold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 160),
+  );
+  late final _unfold = CurvedAnimation(
+    parent: _fold,
+    curve: RhythmCurves.easeOut,
+    reverseCurve: RhythmCurves.easeOut.flipped,
+  );
+
+  @override
+  void dispose() {
+    _unfold.dispose();
+    _fold.dispose();
+    super.dispose();
+  }
 
   DayStripData get day => widget.day;
+
+  /// Logs and commitments in time order.
+  List<Object> get _items =>
+      <Object>[...day.logs, ...day.commitments]
+        ..sort((a, b) => _hour(a).compareTo(_hour(b)));
+
+  void _tap(String id) {
+    // A tap while it folds away brings it back.
+    final folding = _fold.status == AnimationStatus.reverse;
+    if (_open != id || folding) {
+      setState(() => _open = id);
+      if (folding) _unfoldNow();
+      return;
+    }
+    if (_still) {
+      _fold.value = 0;
+      setState(() => _open = null);
+      return;
+    }
+    _fold.reverse().then((_) {
+      if (mounted) setState(() => _open = null);
+    });
+  }
+
+  /// Once the opened item has its height: unfolds it, then scrolls it into view.
+  void _unfoldNow() {
+    if (_still) {
+      _fold.value = 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+      return;
+    }
+    _fold.forward().then((_) => _reveal());
+  }
+
+  /// Scrolls the page just enough to show what opened, clear of the nav floating over the list.
+  void _reveal() {
+    final box = _detail.currentContext?.findRenderObject();
+    if (!mounted || box is! RenderBox) return;
+    final covered = navBarHeight + MediaQuery.paddingOf(context).bottom + 20;
+    box.showOnScreen(
+      rect: Offset.zero & Size(box.size.width, box.size.height + covered),
+      duration: _still ? Duration.zero : const Duration(milliseconds: 260),
+      curve: RhythmCurves.easeOut,
+    );
+  }
+
+  bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// Line position and stem ends, in px from the track's top (DayStrip.css).
   static const _lineY = 72.0;
@@ -45,6 +117,8 @@ class _DayStripState extends State<DayStrip> {
 
   @override
   Widget build(BuildContext context) {
+    final items = _items;
+    final open = items.indexWhere((i) => _id(i) == _open);
     return RhythmEnter.rise(
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -82,7 +156,9 @@ class _DayStripState extends State<DayStrip> {
               ],
             ),
             const SizedBox(height: 6),
-            LayoutBuilder(builder: (context, box) => _track(box.maxWidth)),
+            LayoutBuilder(
+              builder: (context, box) => _track(items, box.maxWidth),
+            ),
             const SizedBox(height: 6),
             Text(day.gaps, style: _small),
             for (final c in day.commitments) ...[
@@ -91,21 +167,34 @@ class _DayStripState extends State<DayStrip> {
                 c.caption,
                 style: _small.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: c.onTime ? RhythmColors.accentText : _late,
+                  color: RhythmColors.accentText,
                 ),
               ),
-              if (_open == c.runId) _Tasks(commitment: c),
             ],
+            if (open >= 0)
+              SizeTransition(
+                sizeFactor: _unfold,
+                alignment: Alignment.topCenter,
+                child: InlinePager(
+                  key: _detail,
+                  ids: [for (final i in items) _id(i)],
+                  page: open,
+                  onPage: (i) => setState(() => _open = _id(items[i])),
+                  onMeasured: _unfoldNow,
+                  pageBuilder: (context, i) => switch (items[i]) {
+                    final DayLog log => LogDetail(log: log),
+                    final CommitmentDay c => CommitmentDetail(commitment: c),
+                    _ => const SizedBox(),
+                  },
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _track(double width) {
-    // Logs and commitments in time order, placed together.
-    final items = <Object>[...day.logs, ...day.commitments]
-      ..sort((a, b) => _hour(a).compareTo(_hour(b)));
+  Widget _track(List<Object> items, double width) {
     final places = placeLogs([for (final i in items) _hour(i)], width);
     final hasBelow = places.any((p) => p.lane == Lane.below);
     return SizedBox(
@@ -146,13 +235,16 @@ class _DayStripState extends State<DayStrip> {
               width: itemWidth,
               child: switch (item) {
                 final DayLog log => Press(
-                  onTap: () => widget.onOpenLog?.call(log.id),
+                  onTap: () => _tap(log.id),
                   label: '${log.name} at ${log.time}',
-                  child: _Log(log: log, above: places[i].lane == Lane.above),
+                  child: _Log(
+                    log: log,
+                    open: _open == log.id,
+                    above: places[i].lane == Lane.above,
+                  ),
                 ),
                 final CommitmentDay c => Press(
-                  onTap: () =>
-                      setState(() => _open = _open == c.runId ? null : c.runId),
+                  onTap: () => _tap(c.runId),
                   label:
                       '${c.caption}. ${_open == c.runId ? 'Hide' : 'Show'} tasks',
                   child: _Commitment(
@@ -170,17 +262,19 @@ class _DayStripState extends State<DayStrip> {
   }
 }
 
-/// Pale red: late.
-const _late = Color(0xFFA33B30);
-const _lateSoft = Color(0xFFF3DEDB);
-
 double _hour(Object item) => switch (item) {
   final DayLog l => l.hour,
   final CommitmentDay c => c.hour,
   _ => 0,
 };
 
-/// A commitment's tile: a flag and "3/5", teal when on time, pale red when not; its time.
+String _id(Object item) => switch (item) {
+  final DayLog l => l.id,
+  final CommitmentDay c => c.runId,
+  _ => '',
+};
+
+/// A commitment's tile: a flag and "3/5"; its time.
 class _Commitment extends StatelessWidget {
   const _Commitment({
     required this.commitment,
@@ -195,12 +289,12 @@ class _Commitment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = commitment;
-    final ink = c.onTime ? RhythmColors.onAccent : _late;
+    const ink = RhythmColors.onAccent;
     final tile = Container(
       width: 34,
       height: 34,
       decoration: BoxDecoration(
-        color: c.onTime ? RhythmColors.accentSoft : _lateSoft,
+        color: RhythmColors.accentSoft,
         borderRadius: BorderRadius.circular(9),
         border: open ? Border.all(color: ink, width: 2) : null,
       ),
@@ -281,83 +375,34 @@ class _FlagPainter extends CustomPainter {
   bool shouldRepaint(_FlagPainter old) => old.color != color;
 }
 
-/// Each task with its done time (or skipped), then the arrival.
-class _Tasks extends StatelessWidget {
-  const _Tasks({required this.commitment});
-
-  final CommitmentDay commitment;
-
-  static const _row = TextStyle(
-    fontFamily: RhythmType.family,
-    fontSize: 13,
-    fontWeight: FontWeight.w600,
-    color: RhythmColors.ink,
-    fontFeatures: RhythmType.tabular,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final arrival = commitment.arrival;
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      decoration: BoxDecoration(
-        color: RhythmColors.ground,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          for (final t in commitment.tasks)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      t.name,
-                      style: _row.copyWith(
-                        color: t.done
-                            ? RhythmColors.ink
-                            : RhythmColors.inkMuted,
-                        decoration: t.skipped
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    t.done || t.skipped ? t.trailing : 'not done',
-                    style: _row.copyWith(color: RhythmColors.inkMuted),
-                  ),
-                ],
-              ),
-            ),
-          if (arrival != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                arrival,
-                style: _row.copyWith(fontWeight: FontWeight.w800),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Log extends StatelessWidget {
-  const _Log({required this.log, required this.above});
+  const _Log({required this.log, required this.open, required this.above});
 
   final DayLog log;
+  final bool open;
   final bool above;
 
   @override
   Widget build(BuildContext context) {
-    final stack = PhotoStack(
-      photos: log.photos.take(2).toList(),
-      size: 34,
-      small: true,
+    final stack = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        PhotoStack(photos: log.photos, size: 34, small: true),
+        // Under the count badge's corner the ring would cross it, so it sits just outside.
+        if (open)
+          Positioned.fill(
+            left: -3,
+            top: -3,
+            right: -3,
+            bottom: -3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: RhythmColors.onAccent, width: 2),
+              ),
+            ),
+          ),
+      ],
     );
     final time = Text(
       log.time,

@@ -563,6 +563,14 @@ export interface WakeRun {
   rangAgain: boolean;
 }
 
+/** The commitment as it was planned when its alarm rang. */
+export interface RunPlan {
+  name: string;
+  /** The start that day (UTC ms). */
+  startAt: number;
+  tasks: { id: string; name: string; minutes: number }[];
+}
+
 export interface CommitmentRun {
   kind: "commitment";
   commitmentId: string;
@@ -576,6 +584,11 @@ export interface CommitmentRun {
   /** Swiped "no gym today". */
   skipped: boolean;
   tasks: TaskEvent[];
+  /**
+   * Kept so a later change in My rhythm (a new gym time, another task) leaves this day as it
+   * was. Missing on runs from before 2026-12-22.
+   */
+  plan?: RunPlan;
 }
 
 /** One alarm's morning, made and kept on the phone and sent with an idempotent PUT. */
@@ -771,6 +784,8 @@ export function parseRunBody(value: unknown): RunBody | null {
         at: t.at as number,
       });
     }
+    const plan = value.plan === undefined ? undefined : parseRunPlan(value.plan);
+    if (plan === null) return null;
     return {
       kind: "commitment",
       commitmentId: value.commitmentId as string,
@@ -780,9 +795,32 @@ export function parseRunBody(value: unknown): RunBody | null {
       arrivedAt: value.arrivedAt as number | null,
       skipped: value.skipped as boolean,
       tasks,
+      ...(plan && { plan }),
     };
   }
   return null;
+}
+
+function parseRunPlan(value: unknown): RunPlan | null {
+  if (
+    !isObject(value) ||
+    !NAME(value.name) ||
+    !TIME(value.startAt) ||
+    !Array.isArray(value.tasks) ||
+    value.tasks.length > LIMITS.tasks
+  ) {
+    return null;
+  }
+  const tasks: RunPlan["tasks"] = [];
+  for (const t of value.tasks) {
+    if (!isObject(t) || !TEXT(t.id) || !NAME(t.name) || !COUNT(t.minutes)) return null;
+    tasks.push({
+      id: t.id as string,
+      name: t.name as string,
+      minutes: t.minutes as number,
+    });
+  }
+  return { name: value.name as string, startAt: value.startAt as number, tasks };
 }
 
 const isBool = (v: unknown) => typeof v === "boolean";

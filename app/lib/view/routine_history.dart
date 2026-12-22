@@ -1,6 +1,7 @@
 // The wake alarm and commitments on Looking back (ADR 0031; board screen 7, locked by Didi
 // 2026-12-20). Week: each day's wake time and how each commitment went, as a tile among the
-// meal photos ("3/5", teal on time, pale red late) with a caption and, on a tap, each task.
+// meal photos ("3/5") with a caption and, on a tap, each task in the order it was done. Early or
+// late is only on Trends (Didi, 2026-12-22), and always against the start planned that day.
 // Trends: on time N of M this week, and how long getting ready really takes against the plan,
 // with the one ~time most worth changing.
 //
@@ -11,7 +12,6 @@ import '../core/local_time.dart' show addDays;
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
 import 'format.dart';
-import 'get_ready.dart' show minutesUntil;
 import 'routine_day.dart';
 
 /// One commitment on one day.
@@ -30,11 +30,10 @@ typedef CommitmentDay = ({
   /// "3/5"
   String count,
 
-  /// Arrived by the start.
-  bool onTime,
-
-  /// "Gym at 8:28 · 2 min early · 5 of 5 tasks", "No gym · 2 of 5 tasks".
+  /// "Gym at 8:28 · 5 of 5 tasks", "No gym · 2 of 5 tasks".
   String caption,
+
+  /// In the order they were done, then the skipped and open ones.
   List<ReadyLine> tasks,
 
   /// "At the gym 8:28", or null when it never got there.
@@ -90,55 +89,34 @@ CommitmentDay? _commitment(
 ) {
   final body = run.body;
   final id = body['commitmentId'];
-  final plan = routines?.commitments.where((c) => c.id == id).firstOrNull;
-  final rangAt = body['rangAt'];
-  if (rangAt is! int) return null;
-  final name = plan?.name ?? 'Commitment';
+  final plan = planOfRun(
+    run,
+    routines?.commitments.where((c) => c.id == id).firstOrNull,
+  );
+  if (plan == null) return null;
+  final name = plan.name;
   final place = inLine(name);
-  final startAt = plan == null
-      ? rangAt
-      : instantOf(day, plan.startMinutes, zone);
-  final lines = readyLines(plan?.tasks ?? const [], body, zone);
+  final lines = inDoneOrder(readyLines(plan.tasks, body, zone));
   final done = lines.where((l) => l.done).length;
-  final count = '$done/${lines.length}';
   final tasks = '$done of ${lines.length} tasks';
   final arrivedAt = body['arrivedAt'];
-  final at = arrivedAt is int ? arrivedAt : startAt;
-  final hour = (at - instantOf(day, 0, zone)) / 3600000;
-  if (arrivedAt is int) {
-    final early = minutesUntil(startAt, arrivedAt);
-    final when = early > 0
-        ? '$early min early'
-        : early < 0
-        ? '${-early} min late'
-        : 'on time';
-    final clock = clockTime(arrivedAt, zone);
-    return (
-      runId: run.id,
-      name: name,
-      hour: hour,
-      time: clock,
-      count: count,
-      onTime: early >= 0,
-      caption: '$name at $clock · $when · $tasks',
-      tasks: lines,
-      arrival: 'At the $place $clock',
-    );
-  }
+  final at = arrivedAt is int ? arrivedAt : plan.startAt;
+  final clock = clockTime(at, zone);
   return (
     runId: run.id,
     name: name,
-    hour: hour,
-    time: clockTime(startAt, zone),
-    count: count,
-    onTime: false,
-    caption: body['skipped'] == true
+    hour: (at - instantOf(day, 0, zone)) / 3600000,
+    time: clock,
+    count: '$done/${lines.length}',
+    caption: arrivedAt is int
+        ? '$name at $clock · $tasks'
+        : body['skipped'] == true
         ? 'No $place · $tasks'
         : body['startedAt'] is int
         ? '$name · not checked in · $tasks'
         : '$name · not started',
     tasks: lines,
-    arrival: null,
+    arrival: arrivedAt is int ? 'At the $place $clock' : null,
   );
 }
 
@@ -194,8 +172,10 @@ CommitmentTrend? buildCommitmentTrend(
         if (r.day.compareTo(week) >= 0 && r.day.compareTo(today) <= 0)
           () {
             final arrivedAt = r.body['arrivedAt'];
+            final plan = planOfRun(r, c);
             return arrivedAt is int &&
-                arrivedAt <= instantOf(r.day, c.startMinutes, zone);
+                plan != null &&
+                arrivedAt <= plan.startAt;
           }(),
     ];
 

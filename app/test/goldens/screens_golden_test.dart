@@ -251,7 +251,9 @@ void main() {
             {
               'taskId': taskId,
               'name': taskId,
-              'plannedMinutes': 1,
+              'plannedMinutes': defaultRoutines.commitments.single.tasks
+                  .firstWhere((t) => t.id == taskId)
+                  .minutes,
               'status': status,
               'startedAt': at('${day}T$from'),
               'at': at('${day}T$to'),
@@ -302,12 +304,12 @@ void main() {
     await expectScreen(tester, 'days-trends-gym');
   });
 
-  testWidgets('Looking back: a log opens the day sheet', (tester) async {
+  testWidgets('Looking back: a log opens inside its day', (tester) async {
     await open(tester);
     await go(tester, 'Days');
     await tester.tap(pressLabelled('Lunch at 12:10'));
     await tester.pumpAndSettle();
-    await expectScreen(tester, 'days-sheet');
+    await expectScreen(tester, 'days-log-open');
   });
 
   testWidgets('My rhythm', (tester) async {
