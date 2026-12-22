@@ -106,6 +106,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onSkip: () => _act(ReadyAction.skip),
         onPick: (id) => _act(ReadyAction.pick, taskId: id),
         onArrival: () => _act(ReadyAction.arrival),
+        onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onClose: widget.onClose,
       ),
     );

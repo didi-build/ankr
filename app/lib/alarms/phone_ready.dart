@@ -126,6 +126,9 @@ enum ReadyAction {
 
   /// Tap "I'm at the gym" early: it becomes current.
   arrival,
+
+  /// Swipe a done task left, then Not done: it is open again (the current item stays).
+  undo,
 }
 
 /// The phone's checklist (a fake in tests).

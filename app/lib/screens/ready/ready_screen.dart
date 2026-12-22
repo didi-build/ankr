@@ -4,14 +4,16 @@
 // - Top: the minutes until the commitment, big ("38 min until gym"), and its time.
 // - The rail: every task in order. Done ones are ticked and muted; skipped ones struck through;
 //   open ones show "~N min", olive-gold when you'd start but not finish them in time and red when
-//   you'd never reach them. Tap any task that isn't done to make it current.
+//   you'd never reach them. Tap any task that isn't done to make it current. Swipe a done one
+//   left for Not done, if it was ticked by mistake (Didi, 2026-12-22).
 // - The current task is a soft sea band across the rail: swipe it right for done, left to skip.
 //   DONE and SKIP show in the strips under it as it moves; it peeks right, then left, now and
 //   then, so the swipe explains itself (not with reduced motion).
 // - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
 //   arrive, left for no gym today.
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
-// - Then: "At the gym. Arrived 8:14, 16 min early." (or "No gym today.").
+// - Then, for a moment: a check that draws itself over "At the gym. Arrived 8:14, 16 min early."
+//   (or "No gym today."), and the page closes by itself: no page of its own (Didi, 2026-12-22).
 //
 // Pure presentation: the checklist and the time come in, steps go out (ReadyPage wires them).
 
@@ -24,7 +26,6 @@ import '../../alarms/phone_ready.dart';
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/press.dart';
-import '../../ui/rhythm_button.dart';
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 
@@ -51,6 +52,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onSkip,
     required this.onPick,
     required this.onArrival,
+    required this.onUndo,
     required this.onClose,
   });
 
@@ -61,6 +63,7 @@ class ReadyScreen extends StatelessWidget {
   final VoidCallback onSkip;
   final ValueChanged<String> onPick;
   final VoidCallback onArrival;
+  final ValueChanged<String> onUndo;
   final VoidCallback onClose;
 
   @override
@@ -121,9 +124,19 @@ class ReadyScreen extends StatelessWidget {
             skipLabel: 'Skip',
           )
         else
-          _padded(
-            _TaskRow(task: t, risk: view.riskOf(t), onTap: () => onPick(t.id)),
-          ),
+          t.status == ReadyStatus.done
+              ? _DoneRow(
+                  key: ValueKey('done-${t.id}'),
+                  task: t,
+                  onUndo: () => onUndo(t.id),
+                )
+              : _padded(
+                  _TaskRow(
+                    task: t,
+                    risk: view.riskOf(t),
+                    onTap: () => onPick(t.id),
+                  ),
+                ),
       if (run.current == arrival)
         _Band(
           key: const ValueKey('band-arrival'),
@@ -175,46 +188,280 @@ class ReadyScreen extends StatelessWidget {
   Widget _finished(BuildContext context) {
     final arrived = run.arrivedAt;
     final line = run.noGym || arrived == null
-        ? 'No ${run.name.toLowerCase()} today.'
+        ? null
         : GetReadyView.arrivedLine(
             clockTime(arrived, zone),
             run.startAt,
             arrived,
           );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 60, 28, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _Flag(size: 28),
-          const SizedBox(height: 16),
-          Text(
-            run.noGym ? 'Not today.' : 'At the ${run.name.toLowerCase()}.',
-            style: const TextStyle(
-              fontSize: 36,
-              fontWeight: FontWeight.w800,
-              height: 1.1,
-              color: RhythmColors.ink,
+    return _Acknowledge(
+      title: run.noGym
+          ? 'No ${run.name.toLowerCase()} today.'
+          : 'At the ${run.name.toLowerCase()}.',
+      line: line,
+      onEnd: onClose,
+    );
+  }
+}
+
+/// The arrival acknowledged: a sea circle pops in and its check draws itself, the words rise in,
+/// and a moment later the page closes. Still under reduced motion; read out by TalkBack.
+class _Acknowledge extends StatefulWidget {
+  const _Acknowledge({required this.title, this.line, required this.onEnd});
+
+  final String title;
+  final String? line;
+  final VoidCallback onEnd;
+
+  /// How long it shows before the page closes.
+  static const hold = Duration(milliseconds: 1700);
+
+  @override
+  State<_Acknowledge> createState() => _AcknowledgeState();
+}
+
+class _AcknowledgeState extends State<_Acknowledge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduced) {
+      _in.value = 1;
+    } else {
+      _in.forward();
+    }
+    final words = widget.line == null
+        ? widget.title
+        : '${widget.title} ${widget.line}';
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      words,
+      Directionality.of(context),
+    ).ignore();
+    Future<void>.delayed(_Acknowledge.hold, () {
+      if (mounted) widget.onEnd();
+    });
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  static double _part(double t, double from, double to) =>
+      ((t - from) / (to - from)).clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _in,
+      builder: (context, _) {
+        final t = Curves.easeOut.transform(_in.value);
+        final pop = _part(t, 0.1, 0.55);
+        final words = _part(t, 0.35, 0.8);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Opacity(
+              opacity: pop,
+              child: Transform.scale(
+                scale: 0.95 + 0.05 * pop,
+                child: CustomPaint(
+                  size: const Size.square(88),
+                  painter: _CheckPainter(_part(t, 0.45, 1)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Opacity(
+              opacity: words,
+              child: Transform.translate(
+                offset: Offset(0, (1 - words) * 8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(
+                    children: [
+                      Text(
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                          color: RhythmColors.ink,
+                        ),
+                      ),
+                      if (widget.line != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          widget.line!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            color: RhythmColors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A sea circle with a white check drawn up to [progress] (0 to 1).
+class _CheckPainter extends CustomPainter {
+  const _CheckPainter(this.progress);
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    canvas.drawCircle(c, size.width / 2, Paint()..color = RhythmColors.accent);
+    if (progress <= 0) return;
+    final s = size.width / 88;
+    final a = c + Offset(-17 * s, 1 * s);
+    final b = c + Offset(-5 * s, 13 * s);
+    final e = c + Offset(19 * s, -12 * s);
+    final pen = Paint()
+      ..color = RhythmColors.surface
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final first = math.min(1.0, progress / 0.4);
+    canvas.drawLine(a, Offset.lerp(a, b, first)!, pen);
+    if (progress > 0.4) {
+      canvas.drawLine(b, Offset.lerp(b, e, (progress - 0.4) / 0.6)!, pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CheckPainter old) => old.progress != progress;
+}
+
+/// A done task. Swipe it left and a Not done button shows at its end; a tap there opens it again
+/// (ticked by mistake). Swipe back, or tap the row, to hide the button.
+class _DoneRow extends StatefulWidget {
+  const _DoneRow({super.key, required this.task, required this.onUndo});
+
+  final ReadyTask task;
+  final VoidCallback onUndo;
+
+  @override
+  State<_DoneRow> createState() => _DoneRowState();
+}
+
+class _DoneRowState extends State<_DoneRow>
+    with SingleTickerProviderStateMixin {
+  static const _reveal = 112.0;
+  late final AnimationController _open = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    upperBound: _reveal,
+  );
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  void _settle({bool? open}) {
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final target = (open ?? _open.value > _reveal / 2) ? _reveal : 0.0;
+    if (reduced) {
+      _open.value = target;
+    } else {
+      _open.animateTo(target, curve: RhythmCurves.easeOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.task;
+    return Semantics(
+      label: '${task.name}, done',
+      excludeSemantics: true,
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Not done'): widget.onUndo,
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => _open.value -= d.delta.dx,
+        onHorizontalDragEnd: (d) {
+          final speed = d.velocity.pixelsPerSecond.dx;
+          _settle(open: speed < -600 ? true : (speed > 600 ? false : null));
+        },
+        onTap: () => _settle(open: false),
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: _open,
+            builder: (context, child) => Stack(
+              children: [
+                if (_open.value > 0)
+                  Positioned(
+                    right: _pagePad,
+                    top: 0,
+                    bottom: 0,
+                    child: Opacity(
+                      opacity: (_open.value / _reveal).clamp(0.0, 1.0),
+                      child: Center(
+                        child: Press(
+                          onTap: _open.value > _reveal / 2
+                              ? widget.onUndo
+                              : null,
+                          label: 'Mark ${task.name} not done',
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: RhythmColors.ink,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Not done',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: RhythmColors.surface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Transform.translate(
+                  offset: Offset(-_open.value, 0),
+                  child: child,
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _pagePad),
+              child: _TaskRow(task: task, risk: TaskRisk.fits, onTap: () {}),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            line,
-            style: const TextStyle(fontSize: 17, color: RhythmColors.inkMuted),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${run.doneCount} of ${run.tasks.length} tasks done',
-            style: const TextStyle(fontSize: 15, color: RhythmColors.inkMuted),
-          ),
-          const Spacer(),
-          RhythmButton(
-            label: 'Done',
-            full: true,
-            variant: RhythmButtonVariant.accent,
-            onPressed: onClose,
-          ),
-        ],
+        ),
       ),
     );
   }
