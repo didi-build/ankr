@@ -42,9 +42,12 @@ String spanLabel(Commitment c) {
 );
 
 /// One change from a tap, or null when it isn't allowed (it would break a limit, or ring
-/// before midnight). Every edit goes through [validRoutines], so Settings can never save
-/// something the server would refuse.
-Routines? _checked(Routines next) => validRoutines(next) ? next : null;
+/// before midnight). Every edit brings the shared routines' steps up to date ([syncShared]) and
+/// goes through [validRoutines], so Settings can never save something the server would refuse.
+Routines? _checked(Routines edited) {
+  final next = syncShared(edited);
+  return validRoutines(next) ? next : null;
+}
 
 Routines _withCommitment(
   Routines r,

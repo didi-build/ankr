@@ -16,6 +16,7 @@ class RoutineTask {
     required this.name,
     required this.minutes,
     this.items = const [],
+    this.link,
   });
 
   /// Made on the phone; stays when the task is renamed, so history can follow it.
@@ -29,20 +30,100 @@ class RoutineTask {
   /// shown under the task while it's current, with no time and no tick (Didi, 2026-12-22).
   final List<String> items;
 
-  RoutineTask copyWith({String? name, int? minutes, List<String>? items}) =>
-      RoutineTask(
-        id: id,
-        name: name ?? this.name,
-        minutes: minutes ?? this.minutes,
-        items: items ?? this.items,
-      );
+  /// Set when the step came from a shared routine (ADR 0033); null on a commitment's own.
+  final TaskLink? link;
+
+  RoutineTask copyWith({
+    String? name,
+    int? minutes,
+    List<String>? items,
+    TaskLink? link,
+  }) => RoutineTask(
+    id: id,
+    name: name ?? this.name,
+    minutes: minutes ?? this.minutes,
+    items: items ?? this.items,
+    link: link ?? this.link,
+  );
+
+  /// The same task as the commitment's own, tied to no routine.
+  RoutineTask unlinked() =>
+      RoutineTask(id: id, name: name, minutes: minutes, items: items);
 
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'minutes': minutes,
     'items': items,
+    if (link case final link?) 'link': link.toJson(),
   };
+}
+
+/// What a commitment can word differently from the shared step, just for itself. The names are
+/// the JSON values.
+enum TaskField { name, minutes, items }
+
+/// Ties a commitment's task to a shared routine's step with the same id. The task keeps a full
+/// copy of the step, so the alarm and the checklist read one plain list; [syncShared] refreshes
+/// the copy.
+class TaskLink {
+  const TaskLink({required this.routineId, this.changed = const {}});
+
+  final String routineId;
+
+  /// The fields this commitment set for itself, which the shared step no longer changes.
+  final Set<TaskField> changed;
+
+  Map<String, Object?> toJson() => {
+    'routineId': routineId,
+    'changed': [
+      for (final f in TaskField.values)
+        if (changed.contains(f)) f.name,
+    ],
+  };
+}
+
+/// A routine set up once and used by several commitments ("Getting ready", ADR 0033).
+class SharedRoutine {
+  const SharedRoutine({
+    required this.id,
+    required this.name,
+    required this.tasks,
+  });
+
+  final String id;
+  final String name;
+
+  /// Its steps in their usual order; never linked themselves.
+  final List<RoutineTask> tasks;
+
+  SharedRoutine copyWith({String? name, List<RoutineTask>? tasks}) =>
+      SharedRoutine(
+        id: id,
+        name: name ?? this.name,
+        tasks: tasks ?? this.tasks,
+      );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'tasks': [for (final t in tasks) t.toJson()],
+  };
+}
+
+/// A commitment's use of a shared routine.
+class RoutineUse {
+  const RoutineUse({required this.routineId, this.leftOut = const []});
+
+  final String routineId;
+
+  /// Ids of the steps taken off here, so they don't come back.
+  final List<String> leftOut;
+
+  RoutineUse copyWith({List<String>? leftOut}) =>
+      RoutineUse(routineId: routineId, leftOut: leftOut ?? this.leftOut);
+
+  Map<String, Object?> toJson() => {'routineId': routineId, 'leftOut': leftOut};
 }
 
 /// How a stop on the day reaches you (ADR 0032): an alarm (full screen or banner, rings until
@@ -63,6 +144,7 @@ class Commitment {
     required this.bufferMinutes,
     required this.on,
     required this.tasks,
+    this.uses = const [],
     this.style = AlertStyle.alarm,
     this.vibrate = true,
   });
@@ -82,6 +164,9 @@ class Commitment {
   /// In the order they are done.
   final List<RoutineTask> tasks;
 
+  /// The shared routines among its tasks (ADR 0033).
+  final List<RoutineUse> uses;
+
   /// How its alarm reaches you (ADR 0032).
   final AlertStyle style;
   final bool vibrate;
@@ -94,6 +179,7 @@ class Commitment {
     int? bufferMinutes,
     bool? on,
     List<RoutineTask>? tasks,
+    List<RoutineUse>? uses,
     AlertStyle? style,
     bool? vibrate,
   }) => Commitment(
@@ -105,6 +191,7 @@ class Commitment {
     bufferMinutes: bufferMinutes ?? this.bufferMinutes,
     on: on ?? this.on,
     tasks: tasks ?? this.tasks,
+    uses: uses ?? this.uses,
     style: style ?? this.style,
     vibrate: vibrate ?? this.vibrate,
   );
@@ -118,6 +205,7 @@ class Commitment {
     'bufferMinutes': bufferMinutes,
     'on': on,
     'tasks': [for (final t in tasks) t.toJson()],
+    'uses': [for (final u in uses) u.toJson()],
     'style': style.name,
     'vibrate': vibrate,
   };
@@ -179,11 +267,15 @@ class Routines {
   const Routines({
     required this.wake,
     required this.commitments,
+    this.shared = const [],
     this.paused = false,
   });
 
   final WakeAlarm wake;
   final List<Commitment> commitments;
+
+  /// Routines several commitments share (ADR 0033).
+  final List<SharedRoutine> shared;
 
   /// "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032).
   final bool paused;
@@ -191,16 +283,19 @@ class Routines {
   Routines copyWith({
     WakeAlarm? wake,
     List<Commitment>? commitments,
+    List<SharedRoutine>? shared,
     bool? paused,
   }) => Routines(
     wake: wake ?? this.wake,
     commitments: commitments ?? this.commitments,
+    shared: shared ?? this.shared,
     paused: paused ?? this.paused,
   );
 
   Map<String, Object?> toJson() => {
     'wake': wake.toJson(),
     'commitments': [for (final c in commitments) c.toJson()],
+    'shared': [for (final x in shared) x.toJson()],
     'paused': paused,
   };
 }
@@ -244,6 +339,7 @@ const nameLength = 60;
 const taskMinutesRange = (1, 120);
 const bufferMinutesRange = (0, 60);
 const maxCommitments = 10;
+const maxShared = 10;
 const maxTasks = 20;
 
 /// The most small items one task can have.
@@ -273,6 +369,86 @@ int ringMinutes(Commitment c) =>
 /// Ahead (positive) or behind (negative): minutes until the commitment, less the open tasks.
 int paceMinutes(int minutesLeft, Iterable<int> openTaskMinutes) =>
     minutesLeft - taskMinutes(openTaskMinutes);
+
+/// Brings every commitment's copies in line with the shared routines, whenever settings are saved:
+///
+/// - a linked task takes its step's name, minutes and items, except those changed just there;
+/// - a step new to the routine joins each commitment using it, after the step before it (else
+///   before the one after it), unless it was left out there; a routine just added goes first, in
+///   its order;
+/// - a step gone from the routine leaves the commitments too;
+/// - a routine that is gone leaves its steps behind as the commitment's own.
+///
+/// A commitment's own task that already has a step's id stays, and the step isn't added again.
+/// The order of a commitment's tasks is its own and is never changed. Running it twice changes
+/// nothing more.
+Routines syncShared(Routines r) {
+  final routines = {for (final x in r.shared) x.id: x};
+  return r.copyWith(
+    commitments: [for (final c in r.commitments) _syncCommitment(c, routines)],
+  );
+}
+
+Commitment _syncCommitment(Commitment c, Map<String, SharedRoutine> routines) {
+  final uses = [
+    for (final u in c.uses)
+      if (routines[u.routineId] case final routine?)
+        u.copyWith(
+          leftOut: [
+            for (final id in u.leftOut)
+              if (routine.tasks.any((t) => t.id == id)) id,
+          ],
+        ),
+  ];
+  RoutineTask? synced(RoutineTask t) {
+    final link = t.link;
+    if (link == null) return t;
+    if (!uses.any((u) => u.routineId == link.routineId)) return t.unlinked();
+    final step = routines[link.routineId]!.tasks
+        .where((s) => s.id == t.id)
+        .firstOrNull;
+    if (step == null) return null;
+    final changed = link.changed;
+    return t.copyWith(
+      name: changed.contains(TaskField.name) ? null : step.name,
+      minutes: changed.contains(TaskField.minutes) ? null : step.minutes,
+      items: changed.contains(TaskField.items) ? null : step.items,
+    );
+  }
+
+  final tasks = [for (final t in c.tasks) ?synced(t)];
+  for (final use in uses) {
+    _addNewSteps(tasks, use, routines[use.routineId]!);
+  }
+  return c.copyWith(tasks: tasks, uses: uses);
+}
+
+/// Adds to [tasks] the routine's steps that are neither there yet nor left out.
+void _addNewSteps(
+  List<RoutineTask> tasks,
+  RoutineUse use,
+  SharedRoutine routine,
+) {
+  final steps = routine.tasks;
+  int at(String id) => tasks.indexWhere((t) => t.id == id);
+  // Where a routine with none of its steps here yet starts: the top.
+  var place = 0;
+  for (var i = 0; i < steps.length; i++) {
+    final step = steps[i];
+    final here = at(step.id);
+    if (here >= 0) {
+      place = here + 1;
+      continue;
+    }
+    if (use.leftOut.contains(step.id)) continue;
+    if (!steps.take(i).any((s) => at(s.id) >= 0)) {
+      final after = steps.skip(i + 1).where((s) => at(s.id) >= 0).firstOrNull;
+      place = after == null ? 0 : at(after.id);
+    }
+    tasks.insert(place, step.copyWith(link: TaskLink(routineId: routine.id)));
+    place += 1;
+  }
+}
 
 /// How an open task looks against the time left.
 enum TaskRisk { fits, wontFinish, wontReach }
@@ -327,7 +503,8 @@ final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 
 /// Whether the settings make sense: minutes within the day, a start before the end, names of 1
 /// to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
-/// buffer of 0 to 60, unique ids, and an alarm that rings on the same day.
+/// buffer of 0 to 60, unique ids, shared routines that exist where they're used, and an alarm
+/// that rings on the same day.
 bool validRoutines(Routines r) {
   bool minuteOfDay(int n) => n >= 0 && n < 24 * 60;
   bool mask(int n) => n >= 0 && n <= everyDay;
@@ -337,9 +514,32 @@ bool validRoutines(Routines r) {
   if (r.wake.byDay.length != 7) return false;
   if (!r.wake.byDay.every((m) => m == null || minuteOfDay(m))) return false;
   if (r.commitments.length > maxCommitments) return false;
-  if (r.commitments.map((c) => c.id).toSet().length != r.commitments.length) {
+  bool unique(Iterable<String> ids) => ids.toSet().length == ids.length;
+  if (!unique(r.commitments.map((c) => c.id))) return false;
+  bool validTasks(List<RoutineTask> tasks) =>
+      tasks.length <= maxTasks &&
+      unique(tasks.map((t) => t.id)) &&
+      tasks.every(
+        (t) =>
+            _id.hasMatch(t.id) &&
+            name(t.name) &&
+            between(t.minutes, taskMinutesRange) &&
+            t.items.length <= maxTaskItems &&
+            t.items.every(name),
+      );
+  if (r.shared.length > maxShared || !unique(r.shared.map((x) => x.id))) {
     return false;
   }
+  if (!r.shared.every(
+    (x) =>
+        _id.hasMatch(x.id) &&
+        name(x.name) &&
+        validTasks(x.tasks) &&
+        x.tasks.every((t) => t.link == null),
+  )) {
+    return false;
+  }
+  final shared = {for (final x in r.shared) x.id};
   return r.commitments.every(
     (c) =>
         _id.hasMatch(c.id) &&
@@ -349,15 +549,13 @@ bool validRoutines(Routines r) {
         c.startMinutes < c.endMinutes &&
         mask(c.days) &&
         between(c.bufferMinutes, bufferMinutesRange) &&
-        c.tasks.length <= maxTasks &&
-        c.tasks.map((t) => t.id).toSet().length == c.tasks.length &&
+        validTasks(c.tasks) &&
+        unique(c.uses.map((u) => u.routineId)) &&
+        c.uses.every((u) => shared.contains(u.routineId)) &&
         c.tasks.every(
           (t) =>
-              _id.hasMatch(t.id) &&
-              name(t.name) &&
-              between(t.minutes, taskMinutesRange) &&
-              t.items.length <= maxTaskItems &&
-              t.items.every(name),
+              t.link == null ||
+              c.uses.any((u) => u.routineId == t.link!.routineId),
         ) &&
         ringMinutes(c) >= 0,
   );
@@ -395,6 +593,57 @@ Routines routinesFrom(Object? value) {
     commitments: commitments is List
         ? [for (final c in commitments) ?_commitmentFrom(c)]
         : d.commitments,
+    shared: _listOf(v['shared'], _sharedFrom),
+  );
+}
+
+/// Each entry of a list that can be read; anything but a list is none.
+List<T> _listOf<T extends Object>(Object? value, T? Function(Object?) read) =>
+    value is List ? [for (final x in value) ?read(x)] : const [];
+
+SharedRoutine? _sharedFrom(Object? value) {
+  if (value is! Map || value['id'] is! String || value['name'] is! String) {
+    return null;
+  }
+  return SharedRoutine(
+    id: value['id'] as String,
+    name: value['name'] as String,
+    tasks: _listOf(value['tasks'], _taskFrom),
+  );
+}
+
+RoutineUse? _useFrom(Object? value) =>
+    value is Map && value['routineId'] is String
+    ? RoutineUse(
+        routineId: value['routineId'] as String,
+        leftOut: _stringsFrom(value['leftOut']),
+      )
+    : null;
+
+RoutineTask? _taskFrom(Object? value) {
+  if (value is! Map || value['id'] is! String || value['name'] is! String) {
+    return null;
+  }
+  final minutes = _int(value['minutes']);
+  if (minutes == null) return null;
+  return RoutineTask(
+    id: value['id'] as String,
+    name: value['name'] as String,
+    minutes: minutes,
+    items: _stringsFrom(value['items']),
+    link: _linkFrom(value['link']),
+  );
+}
+
+TaskLink? _linkFrom(Object? value) {
+  if (value is! Map || value['routineId'] is! String) return null;
+  final changed = _stringsFrom(value['changed']);
+  return TaskLink(
+    routineId: value['routineId'] as String,
+    changed: {
+      for (final f in TaskField.values)
+        if (changed.contains(f.name)) f,
+    },
   );
 }
 
@@ -405,7 +654,6 @@ Commitment? _commitmentFrom(Object? value) {
   final start = _int(value['startMinutes']);
   final end = _int(value['endMinutes']);
   if (start == null || end == null) return null;
-  final tasks = value['tasks'];
   return Commitment(
     id: value['id'] as String,
     name: value['name'] as String,
@@ -414,28 +662,15 @@ Commitment? _commitmentFrom(Object? value) {
     days: _int(value['days']) ?? 0,
     bufferMinutes: _int(value['bufferMinutes']) ?? 0,
     on: value['on'] is bool ? value['on'] as bool : true,
-    tasks: tasks is List
-        ? [
-            for (final t in tasks)
-              if (t is Map &&
-                  t['id'] is String &&
-                  t['name'] is String &&
-                  _int(t['minutes']) != null)
-                RoutineTask(
-                  id: t['id'] as String,
-                  name: t['name'] as String,
-                  minutes: _int(t['minutes'])!,
-                  items: _itemsFrom(t['items']),
-                ),
-          ]
-        : const [],
+    tasks: _listOf(value['tasks'], _taskFrom),
+    uses: _listOf(value['uses'], _useFrom),
     style: _styleFrom(value['style']),
     vibrate: value['vibrate'] is bool ? value['vibrate'] as bool : true,
   );
 }
 
-/// A task's small items: the strings of a list; anything else is none.
-List<String> _itemsFrom(Object? value) => value is List
+/// The strings of a list (a task's small items, ids); anything else is none.
+List<String> _stringsFrom(Object? value) => value is List
     ? [
         for (final x in value)
           if (x is String) x,

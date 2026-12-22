@@ -12,6 +12,7 @@ const gym = DEFAULT_ROUTINES.commitments[0]!;
 const setUp: Routines = {
   wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 7 * 60 + 45, days: 0b1111111 },
   commitments: [{ ...gym, days: 0b0010101 }],
+  shared: [],
   paused: false,
 };
 
@@ -51,6 +52,7 @@ describe("GET and PUT /api/routines", () => {
         vibrate: false,
       },
       commitments: [{ ...gym, style: "quiet", vibrate: false }],
+      shared: [],
       paused: true,
     };
     expect(await (await call("PUT", "/api/routines", { body })).json()).toEqual(body);
@@ -79,8 +81,40 @@ describe("GET and PUT /api/routines", () => {
     expect(await put.json()).toEqual({
       wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 465, days: 31 },
       commitments: [{ ...gym, days: 21 }],
+      shared: [],
       paused: false,
     });
+  });
+
+  it("brings a shared routine's steps up to date in each commitment (ADR 0033)", async () => {
+    const { call } = setup();
+    const teeth = { id: "teeth", name: "Brush teeth", minutes: 3, items: [] };
+    const keys = { id: "keys", name: "Find my keys", minutes: 1, items: [] };
+    const link = { routineId: "ready", changed: [] };
+    const body: Routines = {
+      ...setUp,
+      shared: [{ id: "ready", name: "Getting ready", tasks: [teeth] }],
+      commitments: [
+        {
+          ...gym,
+          // An older copy of the step, as a phone that was offline might send it.
+          tasks: [{ ...teeth, minutes: 9, link }],
+          uses: [{ routineId: "ready", leftOut: [] }],
+        },
+        {
+          ...gym,
+          id: "friends",
+          tasks: [keys],
+          uses: [{ routineId: "ready", leftOut: [] }],
+        },
+      ],
+    };
+    const put = await call("PUT", "/api/routines", { body });
+    expect(put.status).toBe(200);
+    const saved = (await put.json()) as Routines;
+    expect(saved.commitments[0]!.tasks).toEqual([{ ...teeth, link }]);
+    expect(saved.commitments[1]!.tasks).toEqual([{ ...teeth, link }, keys]);
+    expect(await (await call("GET", "/api/routines")).json()).toEqual(saved);
   });
 
   it("refuses settings that are missing a field or don't make sense", async () => {
@@ -98,6 +132,20 @@ describe("GET and PUT /api/routines", () => {
       { ...setUp, wake: { ...setUp.wake, style: "loud" } },
       { ...setUp, commitments: [{ ...gym, vibrate: "no" }] },
       { ...setUp, paused: 1 },
+      { ...setUp, shared: "ready" },
+      { ...setUp, shared: [{ id: "ready", name: "Getting ready" }] },
+      { ...setUp, commitments: [{ ...gym, uses: [{ routineId: "ready" }] }] },
+      {
+        ...setUp,
+        commitments: [
+          {
+            ...gym,
+            tasks: [
+              { ...gym.tasks[0]!, link: { routineId: "ready", changed: ["colour"] } },
+            ],
+          },
+        ],
+      },
     ]) {
       const answer = await call("PUT", "/api/routines", { body });
       expect(answer.status, JSON.stringify(body)).toBe(400);

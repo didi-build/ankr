@@ -55,7 +55,11 @@ import {
   paceMinutes,
   ringMinutes,
   routinesFrom,
+  syncShared,
   type Routines,
+  type RoutineTask,
+  type SharedRoutine,
+  type TaskField,
   snoozeFor,
   taskRisks,
   validRoutines,
@@ -326,18 +330,163 @@ function routineCases() {
             items: ["Charger", "Headphones"],
           },
         ],
+        uses: [],
         style: "notification",
         vibrate: false,
       },
       { ...gym, id: "off", name: "Swim", on: false, days: 0b1111111 },
     ],
+    shared: [],
   };
+  // "Getting ready", shared by the gym and meeting friends (ADR 0033).
+  const step = (id: string, name: string, minutes: number, items: string[] = []) => ({
+    id,
+    name,
+    minutes,
+    items,
+  });
+  const gettingReady: SharedRoutine = {
+    id: "ready",
+    name: "Getting ready",
+    tasks: [
+      step("teeth", "Brush teeth", 3),
+      step("face", "Rinse face", 2),
+      step("clothes", "Put on clothes", 5, ["Watch"]),
+    ],
+  };
+  const linked = (id: string, changed: TaskField[] = []) => ({
+    ...gettingReady.tasks.find((t) => t.id === id)!,
+    link: { routineId: "ready", changed },
+  });
+  const using = (tasks: RoutineTask[], leftOut: string[] = []): Commitment => ({
+    ...gym,
+    tasks,
+    uses: [{ routineId: "ready", leftOut }],
+  });
+  const bottle = step("bottle", "Fill my water bottle", 2);
+  const bag = step("bag", "Pack my gym bag", 5, ["Towel"]);
+  const share = (
+    commitments: Commitment[],
+    shared: SharedRoutine[] = [gettingReady],
+  ): Routines => ({ ...setUp, commitments, shared });
+  const steps = (...tasks: RoutineTask[]): SharedRoutine[] => [
+    { ...gettingReady, tasks },
+  ];
+  const [teeth, face, clothes] = gettingReady.tasks as [
+    RoutineTask,
+    RoutineTask,
+    RoutineTask,
+  ];
+  const floss = step("floss", "Floss", 2);
+  // The gym's own order, with the clothes worded for the gym and its own tasks in between.
+  const mixed = [
+    linked("face"),
+    bottle,
+    { ...linked("clothes", ["name"]), name: "Put on gym clothes" },
+    linked("teeth"),
+    bag,
+  ];
+  const syncs: [string, Routines][] = [
+    ["nothing shared", setUp],
+    ["a routine just added goes first, in its order", share([using([bottle, bag])])],
+    ["an own order and wording stay", share([using(mixed)])],
+    [
+      "a changed step reaches every commitment, except what was changed just there",
+      share(
+        [
+          using(mixed),
+          { ...using([linked("clothes")], ["teeth", "face"]), id: "friends" },
+        ],
+        steps(teeth, face, step("clothes", "Get dressed", 7, ["Watch", "Belt"])),
+      ),
+    ],
+    [
+      "minutes and items changed just there stay",
+      share([
+        using([
+          linked("teeth"),
+          linked("face"),
+          { ...linked("clothes", ["minutes", "items"]), minutes: 9, items: [] },
+        ]),
+      ]),
+    ],
+    [
+      "a step left out stays out",
+      share([using([linked("teeth"), bag], ["face", "clothes"])]),
+    ],
+    [
+      "a new step lands after the step before it",
+      share([using(mixed)], steps(teeth, face, floss, clothes)),
+    ],
+    [
+      "a new first step lands before the one after it",
+      share(
+        [using([bottle, linked("teeth"), linked("face"), linked("clothes")])],
+        [{ ...gettingReady, tasks: [floss, teeth, face, clothes] }],
+      ),
+    ],
+    [
+      "a commitment's own task with a step's id stays, and the step isn't added twice",
+      share([using([bag, { ...teeth, name: "Brush my teeth" }])]),
+    ],
+    [
+      "a step gone from the routine leaves",
+      share([using(mixed)], steps(teeth, clothes)),
+    ],
+    [
+      "a left-out step gone from the routine is forgotten",
+      share(
+        [using([linked("teeth"), linked("clothes")], ["face"])],
+        steps(teeth, clothes),
+      ),
+    ],
+    [
+      "a routine gone leaves its steps as the commitment's own",
+      share([using(mixed)], []),
+    ],
+    [
+      "a routine no longer used here leaves its steps too",
+      share([{ ...using(mixed), uses: [] }]),
+    ],
+  ];
   const sent: unknown[] = [
     null,
     {},
     [],
     DEFAULT_ROUTINES,
     setUp,
+    share([using(mixed, ["floss"])]),
+    { shared: "ready" },
+    {
+      shared: [
+        {
+          id: "a",
+          name: "A",
+          tasks: [{ id: "t", name: "T", minutes: 4 }, { id: "bad" }],
+        },
+        { id: "b", name: "B" },
+        { id: 3, name: "C", tasks: [] },
+      ],
+      commitments: [
+        {
+          id: "a",
+          name: "A",
+          startMinutes: 600,
+          endMinutes: 660,
+          uses: [{ routineId: "a", leftOut: ["x", 1] }, { routineId: 2 }, "b"],
+          tasks: [
+            {
+              id: "t",
+              name: "T",
+              minutes: 4,
+              link: { routineId: "a", changed: ["items", "name", "colour"] },
+            },
+            { id: "u", name: "U", minutes: 4, link: { changed: [] } },
+            { id: "v", name: "V", minutes: 4, link: "a" },
+          ],
+        },
+      ],
+    },
     { wake: { on: true, minutes: 420.0 } },
     { wake: { on: "yes", minutes: 7.5, days: null }, commitments: "gym" },
     { wake: { byDay: [420, "8", 7.5, null], style: "loud", vibrate: 0 }, paused: true },
@@ -424,6 +573,27 @@ function routineCases() {
         wake: { ...setUp.wake, byDay: [24 * 60, null, null, null, null, null, null] },
       },
     ],
+    ["same shared routine id", share([gym], [gettingReady, gettingReady])],
+    ["blank shared routine name", share([gym], [{ ...gettingReady, name: " " }])],
+    ["same step id in a routine", share([gym], steps(teeth, teeth))],
+    ["zero-minute shared step", share([gym], steps({ ...teeth, minutes: 0 }))],
+    ["a routine inside a routine", share([gym], steps(linked("teeth")))],
+    [
+      "eleven shared routines",
+      share(
+        [gym],
+        Array.from({ length: 11 }, (_, i) => ({ ...gettingReady, id: `r${i}` })),
+      ),
+    ],
+    ["using a routine that isn't there", share([using([bag])], [])],
+    [
+      "using a routine twice",
+      share([{ ...using([bag]), uses: [...using([]).uses, ...using([]).uses] }]),
+    ],
+    [
+      "a step linked to a routine not used here",
+      share([{ ...gym, tasks: [linked("teeth")] }]),
+    ],
   ];
   return {
     routinesFrom: sent.map((value) => ({ value, out: routinesFrom(value) })),
@@ -445,6 +615,7 @@ function routineCases() {
     validRoutines: [
       ["defaults", DEFAULT_ROUTINES] as [string, Routines],
       ["set up", setUp] as [string, Routines],
+      ["sharing a routine", share([using(mixed)])] as [string, Routines],
       ...broken,
     ].map(([label, routines]) => ({ label, routines, out: validRoutines(routines) })),
     days: [
@@ -465,6 +636,10 @@ function routineCases() {
         appliesOnGym: appliesOn(setUp.commitments[0]!.days, isoWeekday(day)),
       },
     })),
+    syncShared: syncs.map(([label, routines]) => {
+      const once = syncShared(routines);
+      return { label, routines, out: { once, twice: syncShared(once) } };
+    }),
     snoozeFor: [-1, 0, 1, 2, 3, 4, 9].map((ring) => ({ ring, out: snoozeFor(ring) })),
     rings: [false, true].flatMap((paused) =>
       ALERT_STYLES.map((style) => ({

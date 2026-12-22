@@ -9,7 +9,9 @@ import {
   parseRunBody,
   ringMinutes,
   rings,
+  type Routines,
   snoozeFor,
+  syncShared,
   taskRisks,
   wakeMinutesOn,
 } from "../src/core/routines.ts";
@@ -42,6 +44,39 @@ describe("routine rules (ADR 0031)", () => {
 
   it("shorten the snooze each ring, then offer none", () => {
     expect([0, 1, 2, 3, 4].map(snoozeFor)).toEqual([9, 7, 5, 3, null]);
+  });
+});
+
+describe("shared routines (ADR 0033)", () => {
+  const step = (id: string, minutes = 2) => ({ id, name: id, minutes, items: [] });
+  const link = { routineId: "ready", changed: [] };
+  const withRoutine = (tasks: Routines["commitments"][0]["tasks"]): Routines => ({
+    ...DEFAULT_ROUTINES,
+    shared: [
+      { id: "ready", name: "Getting ready", tasks: [step("teeth"), step("face")] },
+    ],
+    commitments: [{ ...gym, tasks, uses: [{ routineId: "ready", leftOut: [] }] }],
+  });
+
+  it("move the alarm when a shared step is added, and keep the plan's own order", () => {
+    const before = withRoutine([step("bag"), { ...step("teeth"), link }]);
+    const after = syncShared(before);
+    expect(after.commitments[0]!.tasks.map((t) => t.id)).toEqual([
+      "bag",
+      "teeth",
+      "face",
+    ]);
+    expect(ringMinutes(after.commitments[0]!)).toBe(
+      ringMinutes(before.commitments[0]!) - 2,
+    );
+  });
+
+  it("refuse a step that makes a plan too long to ring the same day", () => {
+    const early = withRoutine([step("bag")]);
+    early.commitments[0] = { ...early.commitments[0]!, startMinutes: 15 };
+    expect(parseRoutines(early)).not.toBeNull();
+    early.shared[0]!.tasks.push(step("shave", 20));
+    expect(parseRoutines(early)).toBeNull();
   });
 });
 
