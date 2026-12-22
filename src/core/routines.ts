@@ -25,6 +25,37 @@ export interface RoutineTask {
    * shown under the task while it's current, with no time and no tick (Didi, 2026-12-22).
    */
   items: string[];
+  /** Set when the step came from a shared routine (ADR 0033); absent on a commitment's own. */
+  link?: TaskLink;
+}
+
+/** What a commitment can word differently from the shared step, just for itself. */
+export type TaskField = "name" | "minutes" | "items";
+export const TASK_FIELDS: readonly TaskField[] = ["name", "minutes", "items"];
+
+/**
+ * Ties a commitment's task to a shared routine's step with the same id. The task keeps a full copy
+ * of the step, so the alarm and the checklist read one plain list; `syncShared` refreshes the copy.
+ */
+export interface TaskLink {
+  routineId: string;
+  /** The fields this commitment set for itself, which the shared step no longer changes. */
+  changed: TaskField[];
+}
+
+/** A routine set up once and used by several commitments ("Getting ready", ADR 0033). */
+export interface SharedRoutine {
+  id: string;
+  name: string;
+  /** Its steps in their usual order; never linked themselves. */
+  tasks: RoutineTask[];
+}
+
+/** A commitment's use of a shared routine. */
+export interface RoutineUse {
+  routineId: string;
+  /** Ids of the steps taken off here, so they don't come back. */
+  leftOut: string[];
 }
 
 export interface Commitment {
@@ -40,6 +71,8 @@ export interface Commitment {
   on: boolean;
   /** In the order they are done. */
   tasks: RoutineTask[];
+  /** The shared routines among its tasks (ADR 0033). */
+  uses: RoutineUse[];
   /** How its alarm reaches you (ADR 0032). */
   style: AlertStyle;
   vibrate: boolean;
@@ -71,6 +104,8 @@ export interface WakeAlarm {
 export interface Routines {
   wake: WakeAlarm;
   commitments: Commitment[];
+  /** Routines several commitments share (ADR 0033). */
+  shared: SharedRoutine[];
   /** "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032). */
   paused: boolean;
 }
@@ -118,10 +153,12 @@ export const DEFAULT_ROUTINES: Routines = {
         { id: "bag", name: "Pack my gym bag", minutes: 5, items: [] },
         { id: "out", name: "Head out to the gym", minutes: 10, items: [] },
       ],
+      uses: [],
       style: "alarm",
       vibrate: true,
     },
   ],
+  shared: [],
 };
 
 /** Snooze lengths, one per ring: shorter each time, then no Snooze. */
@@ -137,6 +174,7 @@ export const LIMITS = {
   taskMinutes: [1, 120] as const,
   bufferMinutes: [0, 60] as const,
   commitments: 10,
+  shared: 10,
   tasks: 20,
   taskItems: 8,
 };
@@ -177,6 +215,90 @@ export function paceMinutes(
   openTasks: readonly { minutes: number }[],
 ): number {
   return minutesLeft - taskMinutes(openTasks);
+}
+
+/**
+ * Brings every commitment's copies in line with the shared routines, whenever settings are saved:
+ *
+ * - a linked task takes its step's name, minutes and items, except those changed just there;
+ * - a step new to the routine joins each commitment using it, after the step before it (else before
+ *   the one after it), unless it was left out there; a routine just added goes first, in its order;
+ * - a step gone from the routine leaves the commitments too;
+ * - a routine that is gone leaves its steps behind as the commitment's own.
+ *
+ * A commitment's own task that already has a step's id stays, and the step isn't added again.
+ * The order of a commitment's tasks is its own and is never changed. Running it twice changes
+ * nothing more.
+ */
+export function syncShared(r: Routines): Routines {
+  const routines = new Map(r.shared.map((x) => [x.id, x]));
+  return { ...r, commitments: r.commitments.map((c) => syncCommitment(c, routines)) };
+}
+
+function syncCommitment(
+  c: Commitment,
+  routines: ReadonlyMap<string, SharedRoutine>,
+): Commitment {
+  const uses = c.uses
+    .filter((u) => routines.has(u.routineId))
+    .map((u) => {
+      const steps = routines.get(u.routineId)!.tasks;
+      return {
+        ...u,
+        leftOut: u.leftOut.filter((id) => steps.some((t) => t.id === id)),
+      };
+    });
+  let tasks = c.tasks.flatMap((t): RoutineTask[] => {
+    if (!t.link) return [t];
+    const { routineId, changed } = t.link;
+    if (!uses.some((u) => u.routineId === routineId)) {
+      return [{ id: t.id, name: t.name, minutes: t.minutes, items: t.items }];
+    }
+    const step = routines.get(routineId)!.tasks.find((s) => s.id === t.id);
+    if (!step) return [];
+    return [
+      {
+        ...t,
+        name: changed.includes("name") ? t.name : step.name,
+        minutes: changed.includes("minutes") ? t.minutes : step.minutes,
+        items: changed.includes("items") ? t.items : step.items,
+      },
+    ];
+  });
+  for (const use of uses)
+    tasks = withNewSteps(tasks, use, routines.get(use.routineId)!);
+  return { ...c, tasks, uses };
+}
+
+/** The tasks with the routine's steps that are neither there yet nor left out. */
+function withNewSteps(
+  tasks: RoutineTask[],
+  use: RoutineUse,
+  routine: SharedRoutine,
+): RoutineTask[] {
+  const out = [...tasks];
+  const steps = routine.tasks;
+  const at = (id: string) => out.findIndex((t) => t.id === id);
+  // Where a routine with none of its steps here yet starts: the top.
+  let place = 0;
+  steps.forEach((step, i) => {
+    const here = at(step.id);
+    if (here >= 0) {
+      place = here + 1;
+      return;
+    }
+    if (use.leftOut.includes(step.id)) return;
+    if (!steps.slice(0, i).some((s) => at(s.id) >= 0)) {
+      const after = steps.slice(i + 1).find((s) => at(s.id) >= 0);
+      place = after ? at(after.id) : 0;
+    }
+    out.splice(place, 0, {
+      ...step,
+      link: { routineId: routine.id, changed: [] },
+    });
+    place += 1;
+  });
+  return out;
 }
 
 /** How an open task looks against the time left. */
@@ -226,7 +348,8 @@ export function rings(r: Routines, style: AlertStyle): boolean {
 /**
  * Whether the settings make sense: whole minutes within the day, a start before the end, names of
  * 1 to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
- * buffer of 0 to 60, unique ids, and an alarm that rings on the same day (not before midnight).
+ * buffer of 0 to 60, unique ids, shared routines that exist where they're used, and an alarm that
+ * rings on the same day (not before midnight).
  */
 export function validRoutines(r: Routines): boolean {
   const minuteOfDay = (n: number) => Number.isInteger(n) && n >= 0 && n < 24 * 60;
@@ -235,14 +358,38 @@ export function validRoutines(r: Routines): boolean {
   const id = (s: string) => /^[A-Za-z0-9_-]{1,64}$/.test(s);
   const between = (n: number, [lo, hi]: readonly [number, number]) =>
     Number.isInteger(n) && n >= lo && n <= hi;
+  const unique = (ids: string[]) => new Set(ids).size === ids.length;
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
   if (r.wake.byDay.length !== 7) return false;
   if (!r.wake.byDay.every((m) => m === null || minuteOfDay(m))) return false;
   const styles = [r.wake.style, ...r.commitments.map((c) => c.style)];
   if (!styles.every((x) => ALERT_STYLES.includes(x))) return false;
   if (r.commitments.length > LIMITS.commitments) return false;
-  if (new Set(r.commitments.map((c) => c.id)).size !== r.commitments.length)
+  if (!unique(r.commitments.map((c) => c.id))) return false;
+  const validTasks = (tasks: RoutineTask[]) =>
+    tasks.length <= LIMITS.tasks &&
+    unique(tasks.map((t) => t.id)) &&
+    tasks.every(
+      (t) =>
+        id(t.id) &&
+        name(t.name) &&
+        between(t.minutes, LIMITS.taskMinutes) &&
+        t.items.length <= LIMITS.taskItems &&
+        t.items.every(name),
+    );
+  if (r.shared.length > LIMITS.shared || !unique(r.shared.map((x) => x.id)))
     return false;
+  if (
+    !r.shared.every(
+      (x) =>
+        id(x.id) &&
+        name(x.name) &&
+        validTasks(x.tasks) &&
+        x.tasks.every((t) => !t.link),
+    )
+  )
+    return false;
+  const shared = new Set(r.shared.map((x) => x.id));
   return r.commitments.every(
     (c) =>
       id(c.id) &&
@@ -252,15 +399,11 @@ export function validRoutines(r: Routines): boolean {
       c.startMinutes < c.endMinutes &&
       mask(c.days) &&
       between(c.bufferMinutes, LIMITS.bufferMinutes) &&
-      c.tasks.length <= LIMITS.tasks &&
-      new Set(c.tasks.map((t) => t.id)).size === c.tasks.length &&
+      validTasks(c.tasks) &&
+      unique(c.uses.map((u) => u.routineId)) &&
+      c.uses.every((u) => shared.has(u.routineId)) &&
       c.tasks.every(
-        (t) =>
-          id(t.id) &&
-          name(t.name) &&
-          between(t.minutes, LIMITS.taskMinutes) &&
-          t.items.length <= LIMITS.taskItems &&
-          t.items.every(name),
+        (t) => !t.link || c.uses.some((u) => u.routineId === t.link!.routineId),
       ) &&
       ringMinutes(c) >= 0,
   );
@@ -290,6 +433,61 @@ export function routinesFrom(value: unknown): Routines {
           return parsed ? [parsed] : [];
         })
       : d.commitments,
+    shared: listOf(v.shared, sharedFrom),
+  };
+}
+
+/** Each entry of a list that can be read; anything but a list is none. */
+function listOf<T>(value: unknown, read: (x: unknown) => T | null): T[] {
+  return Array.isArray(value)
+    ? value.flatMap((x) => {
+        const parsed = read(x);
+        return parsed === null ? [] : [parsed];
+      })
+    : [];
+}
+
+function sharedFrom(value: unknown): SharedRoutine | null {
+  if (
+    !isObject(value) ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string"
+  ) {
+    return null;
+  }
+  return { id: value.id, name: value.name, tasks: listOf(value.tasks, taskFrom) };
+}
+
+function useFrom(value: unknown): RoutineUse | null {
+  if (!isObject(value) || typeof value.routineId !== "string") return null;
+  return { routineId: value.routineId, leftOut: itemsFrom(value.leftOut) };
+}
+
+function taskFrom(value: unknown): RoutineTask | null {
+  if (
+    !isObject(value) ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string" ||
+    !isInt(value.minutes)
+  ) {
+    return null;
+  }
+  const link = linkFrom(value.link);
+  return {
+    id: value.id,
+    name: value.name,
+    minutes: value.minutes,
+    items: itemsFrom(value.items),
+    ...(link && { link }),
+  };
+}
+
+function linkFrom(value: unknown): TaskLink | null {
+  if (!isObject(value) || typeof value.routineId !== "string") return null;
+  const changed = itemsFrom(value.changed);
+  return {
+    routineId: value.routineId,
+    changed: TASK_FIELDS.filter((f) => changed.includes(f)),
   };
 }
 
@@ -312,29 +510,14 @@ function commitmentFrom(value: unknown): Commitment | null {
     days: int(value.days, 0),
     bufferMinutes: int(value.bufferMinutes, 0),
     on: bool(value.on, true),
-    tasks: Array.isArray(value.tasks)
-      ? value.tasks.flatMap((t) =>
-          isObject(t) &&
-          typeof t.id === "string" &&
-          typeof t.name === "string" &&
-          isInt(t.minutes)
-            ? [
-                {
-                  id: t.id,
-                  name: t.name,
-                  minutes: t.minutes,
-                  items: itemsFrom(t.items),
-                },
-              ]
-            : [],
-        )
-      : [],
+    tasks: listOf(value.tasks, taskFrom),
+    uses: listOf(value.uses, useFrom),
     style: styleFrom(value.style),
     vibrate: bool(value.vibrate, true),
   };
 }
 
-/** A task's small items: the strings of a list; anything else is none. */
+/** The strings of a list (a task's small items, ids); anything else is none. */
 function itemsFrom(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((x): x is string => typeof x === "string")
@@ -430,7 +613,8 @@ export function arrivedOnTime(arrivedAt: number, startAt: number): boolean {
 
 /**
  * Settings as the phone sends them: every field present with the right type, and making sense
- * (`validRoutines`). Null otherwise. Unknown fields are dropped.
+ * (`validRoutines`). Null otherwise. Unknown fields are dropped, and the shared routines' steps are
+ * brought up to date in each commitment (`syncShared`).
  */
 export function parseRoutines(value: unknown): Routines | null {
   if (!isObject(value) || !isObject(value.wake) || !Array.isArray(value.commitments))
@@ -459,23 +643,10 @@ export function parseRoutines(value: unknown): Routines | null {
     ) {
       return null;
     }
-    const tasks: RoutineTask[] = [];
-    for (const t of c.tasks) {
-      if (
-        !isObject(t) ||
-        !has(t, { id: "string", name: "string", minutes: "number" }) ||
-        // Added after ADR 0031's decision 17: optional, so an older app still saves.
-        !optional(t.items, isStringList)
-      ) {
-        return null;
-      }
-      tasks.push({
-        id: t.id as string,
-        name: t.name as string,
-        minutes: t.minutes as number,
-        items: (t.items as string[] | undefined) ?? [],
-      });
-    }
+    const tasks = parseAll(c.tasks, parseTask);
+    // Added by ADR 0033: optional, so an app from before it still saves.
+    const uses = parseAll(c.uses ?? [], parseUse);
+    if (!tasks || !uses) return null;
     commitments.push({
       id: c.id as string,
       name: c.name as string,
@@ -485,13 +656,16 @@ export function parseRoutines(value: unknown): Routines | null {
       bufferMinutes: c.bufferMinutes as number,
       on: c.on as boolean,
       tasks,
+      uses,
       style: (c.style as AlertStyle | undefined) ?? "alarm",
       vibrate: (c.vibrate as boolean | undefined) ?? true,
     });
   }
   const byDay = (w.byDay as unknown[] | undefined) ?? USUAL_EVERY_DAY;
   if (!byDay.every((m) => m === null || typeof m === "number")) return null;
-  const routines: Routines = {
+  const shared = parseAll(value.shared ?? [], parseShared);
+  if (!shared) return null;
+  const routines = syncShared({
     wake: {
       on: w.on as boolean,
       minutes: w.minutes as number,
@@ -501,9 +675,49 @@ export function parseRoutines(value: unknown): Routines | null {
       vibrate: (w.vibrate as boolean | undefined) ?? true,
     },
     commitments,
+    shared,
     paused: (value.paused as boolean | undefined) ?? false,
-  };
+  });
   return validRoutines(routines) ? routines : null;
+}
+
+/** Every entry of a list, or null when it isn't one or any entry is wrong. */
+function parseAll<T>(value: unknown, parse: (x: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: T[] = [];
+  for (const x of value) {
+    const parsed = parse(x);
+    if (parsed === null) return null;
+    out.push(parsed);
+  }
+  return out;
+}
+
+function parseTask(t: unknown): RoutineTask | null {
+  if (
+    !isObject(t) ||
+    !has(t, { id: "string", name: "string", minutes: "number" }) ||
+    // Added after ADR 0031's decision 17: optional, so an older app still saves.
+    !optional(t.items, isStringList) ||
+    !optional(t.link, isLink)
+  ) {
+    return null;
+  }
+  // The checks above cover every field, so the lenient reader loses nothing but unknown ones. It
+  // refuses only minutes that aren't whole.
+  return taskFrom(t);
+}
+
+function parseUse(u: unknown): RoutineUse | null {
+  return isObject(u) && typeof u.routineId === "string" && isStringList(u.leftOut)
+    ? { routineId: u.routineId, leftOut: u.leftOut as string[] }
+    : null;
+}
+
+function parseShared(x: unknown): SharedRoutine | null {
+  if (!isObject(x) || !has(x, { id: "string", name: "string" })) return null;
+  const tasks = parseAll(x.tasks, parseTask);
+  return tasks && { id: x.id as string, name: x.name as string, tasks };
 }
 
 const TIME = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
@@ -612,6 +826,11 @@ function parseRunPlan(value: unknown): RunPlan | null {
 const isBool = (v: unknown) => typeof v === "boolean";
 const isStringList = (v: unknown) =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
+const isLink = (v: unknown) =>
+  isObject(v) &&
+  typeof v.routineId === "string" &&
+  Array.isArray(v.changed) &&
+  v.changed.every((f) => TASK_FIELDS.includes(f as TaskField));
 const isStyle = (v: unknown) => ALERT_STYLES.includes(v as AlertStyle);
 const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
 

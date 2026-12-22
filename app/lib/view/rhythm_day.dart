@@ -40,7 +40,7 @@ List<DayChipView> dayStrip(Routines r) => [
     ),
 ];
 
-/// Which page a stop opens.
+/// Which page a tap on My rhythm opens.
 sealed class StopPage {
   const StopPage();
 }
@@ -60,6 +60,16 @@ class CommitmentStop extends StopPage {
   bool operator ==(Object other) => other is CommitmentStop && other.id == id;
   @override
   int get hashCode => id.hashCode;
+}
+
+/// A shared routine's page (ADR 0033), opened from the Routines card.
+class RoutineStop extends StopPage {
+  const RoutineStop(this.id);
+  final String id;
+  @override
+  bool operator ==(Object other) => other is RoutineStop && other.id == id;
+  @override
+  int get hashCode => Object.hash(3, id);
 }
 
 class FoodStop extends StopPage {

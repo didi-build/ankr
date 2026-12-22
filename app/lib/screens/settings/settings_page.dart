@@ -36,6 +36,7 @@ import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
+import '../../ui/drag_sheet.dart';
 import '../../ui/toast.dart';
 import '../../update/app_updater.dart';
 import '../../view/rhythm.dart';
@@ -44,7 +45,10 @@ import '../../view/routine_settings.dart';
 import '../../view/update.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
+import 'routine_page.dart';
+import 'routine_sheet.dart';
 import 'stop_pages.dart';
+import 'task_sheet.dart';
 
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
 const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
@@ -205,8 +209,8 @@ class _SettingsPageState extends State<SettingsPage> {
   /// What the screen shows after this visit's taps; null shows what the phone knows.
   Routines? _routines;
 
-  /// The task the last × removed, for Undo, until the next change.
-  RemovedTask? _removed;
+  /// The task or routine just removed, for Undo, until the next change.
+  Removal? _removed;
   static const _uuid = Uuid();
 
   Routines? _knownRoutines(AppServices services) => routinesOnPhone(
@@ -216,7 +220,7 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 
   /// Shows [next] at once and saves it; null (a tap past a limit) changes nothing.
-  void _change(Routines? next, {RemovedTask? removed}) {
+  void _change(Routines? next, {Removal? removed}) {
     if (next == null) return;
     setState(() {
       _routines = next;
@@ -247,28 +251,48 @@ class _SettingsPageState extends State<SettingsPage> {
     },
     rename: (id, name) => _change(renameCommitment(current(), id, name)),
     buffer: (id, delta) => _change(stepBuffer(current(), id, delta)),
-    taskStep: (id, taskId, delta) =>
-        _change(stepTask(current(), id, taskId, delta)),
-    taskRename: (id, taskId, name) =>
-        _change(renameTask(current(), id, taskId, name)),
-    taskRemove: (id, taskId) {
-      final done = removeTask(current(), id, taskId);
-      if (done != null) _change(done.routines, removed: done.removed);
-    },
-    taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
+    taskOpen: _openTask,
+    taskAdd: (id) => _addTask(current, id),
+    routineAdd: _openRoutines,
     taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
-    itemAdd: (id, taskId, item) =>
-        _change(addTaskItem(current(), id, taskId, item)),
-    itemRename: (id, taskId, index, item) =>
-        _change(renameTaskItem(current(), id, taskId, index, item)),
-    itemRemove: (id, taskId, index) =>
-        _change(removeTaskItem(current(), id, taskId, index)),
     test: (id) =>
         _testCommitment(current().commitments.firstWhere((c) => c.id == id)),
-    undo: () {
-      final removed = _removed;
-      if (removed != null) _change(restoreTask(current(), removed));
+    undo: _undo,
+  );
+
+  void _undo() => _change(_removed?.before);
+
+  /// Adds a task to a commitment or a routine, and opens it to be named.
+  void _addTask(Routines Function() current, String ownerId) {
+    final taskId = _uuid.v4();
+    final added = addTask(current(), ownerId, taskId);
+    if (added == null) return;
+    _change(added);
+    _openTask(ownerId, taskId, isNew: true);
+  }
+
+  TaskActions _taskActions(
+    Routines Function() current,
+    String id,
+    String taskId,
+  ) => TaskActions(
+    rename: (name) => _change(renameTask(current(), id, taskId, name)),
+    step: (delta) => _change(stepTask(current(), id, taskId, delta)),
+    remove: () {
+      // Once the sheet has slid away, so it doesn't vanish from under the finger.
+      _afterTask = () {
+        final done = removeTask(current(), id, taskId);
+        if (done != null) _change(done.routines, removed: done.removal);
+      };
+      _taskSheet.currentState?.close();
     },
+    itemAdd: (item) => _change(addTaskItem(current(), id, taskId, item)),
+    itemRename: (index, item) =>
+        _change(renameTaskItem(current(), id, taskId, index, item)),
+    itemRemove: (index) =>
+        _change(removeTaskItem(current(), id, taskId, index)),
+    itemMove: (from, to) =>
+        _change(moveTaskItem(current(), id, taskId, from, to)),
   );
 
   WakeActions _wakeActions(Routines Function() current) => WakeActions(
@@ -310,9 +334,110 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  // The sheet of a task, over the page of its commitment or routine.
+  ({String ownerId, String taskId, bool isNew})? _task;
+  final _taskSheet = GlobalKey<DragSheetState>();
+
+  /// What to do once the task's sheet is gone (remove the task).
+  VoidCallback? _afterTask;
+
+  void _openTask(String id, String taskId, {bool isNew = false}) {
+    setState(() => _task = (ownerId: id, taskId: taskId, isNew: isNew));
+    ShellScope.of(context).setBack(() => _taskSheet.currentState?.close());
+  }
+
+  /// Back closes the page again.
+  void _pageSheetClosing() => ShellScope.of(context).setBack(_closeStop);
+
+  Widget? _taskSheetFor(Routines? routines, Routines Function() current) {
+    final open = _task;
+    if (open == null || routines == null) return null;
+    final task = tasksOf(
+      routines,
+      open.ownerId,
+    )?.where((t) => t.id == open.taskId).firstOrNull;
+    if (task == null) return null;
+    final commitment = routines.commitments
+        .where((c) => c.id == open.ownerId)
+        .firstOrNull;
+    final routine = routineOf(routines, task);
+    return TaskSheet(
+      sheetKey: _taskSheet,
+      task: task,
+      isNew: open.isNew,
+      actions: _taskActions(current, open.ownerId, open.taskId),
+      about: switch ((commitment, routine)) {
+        (null, _) =>
+          usersOf(routines, open.ownerId).isEmpty
+              ? null
+              : '${usedByLabel(routines, open.ownerId)}. A change here reaches '
+                    'every plan.',
+        (final c?, final x?) =>
+          '${usualName(routines, task) ?? 'From ${x.name}'}. '
+              'Changes here are just for ${c.name}.',
+        _ => null,
+      },
+      onUsual: task.link?.changed.isEmpty ?? true
+          ? null
+          : () => _change(useUsual(current(), open.ownerId, open.taskId)),
+      onRoutine: routine == null
+          ? null
+          : () {
+              _afterTask = () => _openStop(RoutineStop(routine.id));
+              _taskSheet.currentState?.close();
+            },
+      removeText: routine != null && commitment != null
+          ? 'Leave out of ${commitment.name}'
+          : 'Remove this task',
+      onClosing: _pageSheetClosing,
+      onClose: () {
+        final after = _afterTask;
+        setState(() {
+          _task = null;
+          _afterTask = null;
+        });
+        after?.call();
+      },
+    );
+  }
+
+  // The sheet that adds a routine to a commitment, over the commitment's page.
+  String? _routinesFor;
+  final _routineSheet = GlobalKey<DragSheetState>();
+
+  void _openRoutines(String commitmentId) {
+    setState(() => _routinesFor = commitmentId);
+    ShellScope.of(context).setBack(() => _routineSheet.currentState?.close());
+  }
+
+  Widget? _routineSheetFor(Routines? routines, Routines Function() current) {
+    final id = _routinesFor;
+    final commitment = routines?.commitments
+        .where((c) => c.id == id)
+        .firstOrNull;
+    if (routines == null || id == null || commitment == null) return null;
+    return RoutineSheet(
+      sheetKey: _routineSheet,
+      commitment: commitment,
+      shared: routines.shared,
+      onToggle: (routineId) {
+        if (usesRoutine(commitment, routineId)) {
+          final done = stopUsingRoutine(current(), id, routineId);
+          if (done != null) _change(done.routines, removed: done.removal);
+        } else {
+          _change(useRoutine(current(), id, routineId));
+        }
+      },
+      onMake: (taskIds, name) =>
+          _change(makeRoutine(current(), id, taskIds, name, _uuid.v4())),
+      onClosing: _pageSheetClosing,
+      onClose: () => setState(() => _routinesFor = null),
+    );
+  }
+
   // The Account sheet.
   bool _sheetOpen = false;
-  final _sheet = GlobalKey<AccountSheetState>();
+  final _sheet = GlobalKey<DragSheetState>();
   bool _exporting = false;
   bool _signingOut = false;
   bool _deleting = false;
@@ -445,7 +570,8 @@ class _SettingsPageState extends State<SettingsPage> {
         CommitmentPage(
           key: ValueKey('page:$id'),
           commitment: routines.commitments.firstWhere((c) => c.id == id),
-          removed: _removed?.commitmentId == id ? _removed : null,
+          routines: routines,
+          removed: _removed?.ownerId == id ? _removed : null,
           actions: _routineActions(current),
           sound: _sounds?[AlarmSoundKind.commitment],
           onSound: pick(AlarmSoundKind.commitment),
@@ -453,6 +579,27 @@ class _SettingsPageState extends State<SettingsPage> {
           onVibrate: (on) => _change(setCommitmentVibrate(current(), id, on)),
           onRemove: () {
             _change(removeCommitment(current(), id));
+            _closeStop();
+          },
+          onBack: _closeStop,
+          notice: notice,
+        ),
+      RoutineStop(:final id)
+          when routines != null && routines.shared.any((x) => x.id == id) =>
+        RoutinePage(
+          key: ValueKey('page:$id'),
+          routine: routines.shared.firstWhere((x) => x.id == id),
+          routines: routines,
+          removed: _removed?.ownerId == id ? _removed : null,
+          onRename: (name) => _change(renameRoutine(current(), id, name)),
+          onOpen: (taskId) => _openTask(id, taskId),
+          onMove: (from, to) => _change(moveTask(current(), id, from, to)),
+          onAdd: () => _addTask(current, id),
+          onUndo: _undo,
+          onCommitment: (commitmentId) =>
+              _openStop(CommitmentStop(commitmentId)),
+          onRemove: () {
+            _change(removeRoutine(current(), id));
             _closeStop();
           },
           onBack: _closeStop,
@@ -522,6 +669,16 @@ class _SettingsPageState extends State<SettingsPage> {
           _change(added);
           _openStop(CommitmentStop(id));
         },
+        routines: routines,
+        onNewRoutine: routines == null || routines.shared.length >= maxShared
+            ? null
+            : () {
+                final id = _uuid.v4();
+                final added = addRoutine(current(), id);
+                if (added == null) return;
+                _change(added);
+                _openStop(RoutineStop(id));
+              },
         missing: missingPermissions(routines, shownAlerts, _perms),
         onGrant: (permission) => services.phoneAlarms.ask(permission).ignore(),
         onPause: routines == null
@@ -533,9 +690,11 @@ class _SettingsPageState extends State<SettingsPage> {
       fit: StackFit.expand,
       children: [
         screen,
+        ?_taskSheetFor(routines, current),
+        ?_routineSheetFor(routines, current),
         if (_sheetOpen)
           AccountSheet(
-            key: _sheet,
+            sheetKey: _sheet,
             name: name,
             onClosing: _sheetClosing,
             onClose: () => setState(() => _sheetOpen = false),

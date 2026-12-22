@@ -301,6 +301,10 @@ void main() {
     'validRoutines',
     (c) => validRoutines(routinesFrom(c['routines'])),
   );
+  group_('routines', 'syncShared', (c) {
+    final once = syncShared(routinesFrom(c['routines']));
+    return {'once': once.toJson(), 'twice': syncShared(once).toJson()};
+  });
   group_('routines', 'days', (c) {
     final r = routinesFrom(c['routines']);
     final day = c['day'] as String;
@@ -413,6 +417,7 @@ void main() {
         'ringMinutes',
         'taskRisks',
         'validRoutines',
+        'syncShared',
         'days',
         'snoozeFor',
         'rings',

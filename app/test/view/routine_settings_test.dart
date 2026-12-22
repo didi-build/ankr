@@ -100,15 +100,8 @@ void main() {
       'bag',
       'out',
     ]);
-    expect(done.removed.index, 2);
-    final back = restoreTask(done.routines, done.removed)!;
-    expect(back.commitments.single.tasks.map((t) => t.id), [
-      'teeth',
-      'clothes',
-      'water',
-      'bag',
-      'out',
-    ]);
+    expect(done.removal.name, 'Fill my water bottle');
+    expect(done.removal.before, same(r));
     expect(removeTask(r, 'gym', 'nope'), isNull);
   });
 
@@ -129,6 +122,16 @@ void main() {
     expect(
       removeTaskItem(two, 'gym', 'out', 0)!.commitments.single.tasks.last.items,
       ['Keys'],
+    );
+    expect(
+      moveTaskItem(
+        two,
+        'gym',
+        'out',
+        0,
+        1,
+      )!.commitments.single.tasks.last.items,
+      ['Keys', 'Grab a protein bar'],
     );
     expect(addTaskItem(r, 'gym', 'out', '   '), isNull);
     var full = r;
@@ -164,6 +167,128 @@ void main() {
     );
     expect(renameCommitment(two, 'c-2', 'Swim')!.commitments.last.name, 'Swim');
     expect(removeCommitment(two, 'c-2').commitments, hasLength(1));
+  });
+
+  group('shared routines (ADR 0033)', () {
+    // The gym's teeth and clothes made into a routine, then used by meeting friends too.
+    final made = makeRoutine(
+      r,
+      'gym',
+      {'teeth', 'clothes'},
+      ' Getting ready ',
+      'ready',
+    )!;
+    final both = useRoutine(
+      addTask(addCommitment(made, 'friends')!, 'friends', 'gift')!,
+      'friends',
+      'ready',
+    )!;
+    Commitment plan(Routines x, String id) =>
+        x.commitments.firstWhere((c) => c.id == id);
+    List<String> names(Routines x, String owner) => [
+      for (final t in tasksOf(x, owner)!) t.name,
+    ];
+
+    test('are made from a plan\'s own tasks, which stay where they are', () {
+      expect(made.shared.single.name, 'Getting ready');
+      expect(names(made, 'ready'), ['Brush my teeth', 'Put on gym clothes']);
+      expect(names(made, 'gym'), names(r, 'gym'));
+      expect(ringMinutes(plan(made, 'gym')), ringMinutes(gym));
+      expect(makeRoutine(r, 'gym', {}, 'X', 'x'), isNull);
+      expect(
+        makeRoutine(made, 'gym', {'teeth'}, 'X', 'x'),
+        isNull,
+        reason: 'already shared',
+      );
+    });
+
+    test('go to the top of a plan that adds them', () {
+      expect(names(both, 'friends'), [
+        'Brush my teeth',
+        'Put on gym clothes',
+        'New task',
+      ]);
+      expect(usedByLabel(both, 'ready'), 'Used by Gym and New commitment');
+      expect(stepsLabel(both.shared.single), '2 steps · 8 min');
+    });
+
+    test('a step changed in the routine changes every plan', () {
+      final longer = stepTask(both, 'ready', 'teeth', 2)!;
+      expect(ringMinutes(plan(longer, 'gym')), ringMinutes(gym) - 2);
+      expect(plan(longer, 'friends').tasks.first.minutes, 5);
+    });
+
+    test('a step changed in one plan stays just there, until it\'s usual', () {
+      final here = renameTask(both, 'friends', 'clothes', 'Put on a shirt')!;
+      expect(names(here, 'gym')[1], 'Put on gym clothes');
+      final t = plan(here, 'friends').tasks[1];
+      expect(usualName(here, t), 'Usually: Put on gym clothes');
+      // The routine's new name reaches the gym only; its minutes reach both.
+      final after = stepTask(
+        renameTask(here, 'ready', 'clothes', 'Get dressed')!,
+        'ready',
+        'clothes',
+        1,
+      )!;
+      expect(names(after, 'gym')[1], 'Get dressed');
+      expect(names(after, 'friends')[1], 'Put on a shirt');
+      expect(plan(after, 'friends').tasks[1].minutes, 6);
+      final usual = useUsual(after, 'friends', 'clothes')!;
+      expect(names(usual, 'friends')[1], 'Get dressed');
+      expect(plan(usual, 'friends').tasks[1].link!.changed, isEmpty);
+      // Typing the usual name again does the same.
+      expect(
+        plan(
+          renameTask(here, 'friends', 'clothes', 'Put on gym clothes')!,
+          'friends',
+        ).tasks[1].link!.changed,
+        isEmpty,
+      );
+    });
+
+    test('a step left out of one plan stays out, and in the others', () {
+      final out = removeTask(both, 'gym', 'teeth')!.routines;
+      expect(plan(out, 'gym').uses.single.leftOut, ['teeth']);
+      final later = stepTask(out, 'ready', 'teeth', 1)!;
+      expect(names(later, 'gym'), isNot(contains('Brush my teeth')));
+      expect(names(later, 'friends'), contains('Brush my teeth'));
+      // The last one gone, the plan no longer uses the routine.
+      final none = removeTask(out, 'gym', 'clothes')!.routines;
+      expect(plan(none, 'gym').uses, isEmpty);
+      expect(validRoutines(none), isTrue);
+    });
+
+    test('a step removed from the routine leaves every plan', () {
+      final gone = removeTask(both, 'ready', 'teeth')!.routines;
+      expect(names(gone, 'gym'), isNot(contains('Brush my teeth')));
+      expect(names(gone, 'friends'), isNot(contains('Brush my teeth')));
+    });
+
+    test('a plan stops using one; deleting it leaves the steps', () {
+      final stopped = stopUsingRoutine(both, 'friends', 'ready')!;
+      expect(names(stopped.routines, 'friends'), ['New task']);
+      expect(stopped.removal.before, same(both));
+      final deleted = removeRoutine(both, 'ready');
+      expect(names(deleted, 'friends'), names(both, 'friends'));
+      expect(plan(deleted, 'friends').tasks.every((t) => t.link == null), true);
+      expect(validRoutines(deleted), isTrue);
+      // Made again from the gym, it takes over the copies friends kept.
+      final again = useRoutine(
+        makeRoutine(deleted, 'gym', {'teeth', 'clothes'}, 'Ready', 'r2')!,
+        'friends',
+        'r2',
+      )!;
+      expect(names(again, 'friends'), names(both, 'friends'));
+      expect(plan(again, 'friends').tasks.first.link?.routineId, 'r2');
+    });
+
+    test('a new one starts empty, and is named', () {
+      final one = addRoutine(r, 'x')!;
+      expect(stepsLabel(one.shared.single), 'No steps yet');
+      expect(usedByLabel(one, 'x'), 'Not used yet');
+      expect(renameRoutine(one, 'x', 'Night')!.shared.single.name, 'Night');
+      expect(renameRoutine(one, 'x', ' '), isNull);
+    });
   });
 
   group('the day timeline (ADR 0032)', () {
