@@ -734,6 +734,99 @@ void main() {
       expect(saved()?.commitments.single.tasks.last.name, 'Find my keys');
     });
 
+    testWidgets('a routine made from the gym changes it from its own page', (
+      tester,
+    ) async {
+      Future<void> tap(String label) async {
+        await tester.ensureVisible(pressLabelled(label));
+        await tester.pumpAndSettle();
+        await tester.tap(pressLabelled(label));
+        await tester.pumpAndSettle();
+      }
+
+      await openGym(tester);
+      await tap('Add a routine to Gym');
+      await tap('Brush my teeth, ~3 min');
+      await tap('Put on gym clothes, ~5 min');
+      await tap('Make this routine');
+      expect(saved()?.shared.single.name, 'Getting ready');
+      expect(saved()?.shared.single.tasks.map((t) => t.id), [
+        'teeth',
+        'clothes',
+      ]);
+      await tap('Close Add a routine');
+      expect(find.text('From Getting ready'), findsOneWidget);
+
+      // Changed just for the gym, then everywhere.
+      await openTask(tester, 'Put on gym clothes');
+      expect(find.textContaining('just for Gym'), findsOneWidget);
+      await tap('More: Takes about');
+      expect(saved()?.commitments.single.tasks[1].minutes, 6);
+      expect(saved()?.shared.single.tasks[1].minutes, 5);
+      await tap('Use the usual one');
+      expect(saved()?.commitments.single.tasks[1].minutes, 5);
+      await tap('Change it everywhere');
+      expect(find.text('USED BY'), findsOneWidget);
+      expect(find.text('rings 8:00 am'), findsOneWidget);
+      await openTask(tester, 'Brush my teeth');
+      await tap('More: Takes about');
+      await tap('Close Brush my teeth');
+      expect(find.text('rings 7:59 am'), findsOneWidget);
+      expect(saved()?.commitments.single.tasks.first.minutes, 4);
+
+      await tap('Back to My rhythm');
+      await show(tester, 'ROUTINES');
+      expect(find.text('2 steps · 9 min. Used by Gym'), findsOneWidget);
+    });
+
+    testWidgets('a routine turned off for a plan comes back with Undo', (
+      tester,
+    ) async {
+      await openGym(tester);
+      await tester.tap(pressLabelled('Back to My rhythm'));
+      await tester.pumpAndSettle();
+      await show(tester, '+ New routine');
+      await tester.tap(pressLabelled('New routine'));
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Add a step to New routine'));
+      await tester.pumpAndSettle();
+      tester.testTextInput.enterText('Rinse my face');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Close Rinse my face'));
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Back to My rhythm'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      Future<void> toggle() async {
+        await tester.ensureVisible(pressLabelled('Add a routine to Gym'));
+        await tester.pumpAndSettle();
+        await tester.tap(pressLabelled('Add a routine to Gym'));
+        await tester.pumpAndSettle();
+        await tester.tap(pressLabelled('New routine, 1 step · 5 min'));
+        await tester.pumpAndSettle();
+        await tester.tap(pressLabelled('Close Add a routine'));
+        await tester.pumpAndSettle();
+      }
+
+      List<String> names() => [
+        for (final t in saved()!.commitments.single.tasks) t.name,
+      ];
+      await toggle();
+      expect(names().first, 'Rinse my face');
+      await toggle();
+      expect(names(), isNot(contains('Rinse my face')));
+      expect(find.text('Removed “New routine”.'), findsOneWidget);
+      await tester.ensureVisible(pressLabelled('Undo'));
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Undo'));
+      await tester.pumpAndSettle();
+      expect(names().first, 'Rinse my face');
+    });
+
     testWidgets('a task drags by its handle to a new place', (tester) async {
       await openGym(tester);
       await show(tester, 'Pack my gym bag');

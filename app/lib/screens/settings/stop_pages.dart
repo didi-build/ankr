@@ -7,11 +7,12 @@ import 'package:flutter/widgets.dart';
 import '../../alarms/phone_alarms.dart' show PhonePermission;
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/page_button.dart';
 import '../../ui/press.dart';
 import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
-import '../../view/routine_settings.dart' show RemovedTask;
+import '../../view/routine_settings.dart' show Removal;
 import 'routine_sections.dart';
 import 'settings_screen.dart' show NoticeLine, RhythmPage;
 
@@ -255,10 +256,11 @@ class WakePage extends StatelessWidget {
 
 // --- A commitment -----------------------------------------------------------------------------
 
-class CommitmentPage extends StatefulWidget {
+class CommitmentPage extends StatelessWidget {
   const CommitmentPage({
     super.key,
     required this.commitment,
+    required this.routines,
     this.removed,
     this.actions,
     this.sound,
@@ -271,7 +273,10 @@ class CommitmentPage extends StatefulWidget {
   });
 
   final Commitment commitment;
-  final RemovedTask? removed;
+
+  /// All the settings, for the shared routines behind its tasks.
+  final Routines routines;
+  final Removal? removed;
   final RoutineActions? actions;
 
   /// The phone's sound name for commitment alarms (null off a phone: no row).
@@ -284,46 +289,33 @@ class CommitmentPage extends StatefulWidget {
   final String? notice;
 
   @override
-  State<CommitmentPage> createState() => _CommitmentPageState();
-}
-
-class _CommitmentPageState extends State<CommitmentPage> {
-  /// Remove takes two taps: the first asks.
-  bool _asking = false;
-
-  @override
   Widget build(BuildContext context) {
-    final c = widget.commitment;
-    final a = widget.actions;
+    final c = commitment;
+    final a = actions;
     return RhythmPage(
       title: c.name,
       backLabel: 'MY RHYTHM',
       backSemantics: 'Back to My rhythm',
-      onBack: widget.onBack,
+      onBack: onBack,
       children: [
-        if (widget.notice case final notice?) NoticeLine(notice),
+        if (notice case final notice?) NoticeLine(notice),
         CommitmentSection(
           key: ValueKey('commitment:${c.id}'),
           commitment: c,
-          removed: widget.removed,
+          routines: routines,
+          removed: removed,
           actions: a,
         ),
         ReachSection(
           style: c.style,
-          onStyle: widget.onStyle,
+          onStyle: onStyle,
           rows: [
-            if (widget.sound case final sound?)
-              SettingsPickRow(
-                label: 'Sound',
-                value: sound,
-                onTap: widget.onSound,
-              ),
+            if (sound case final sound?)
+              SettingsPickRow(label: 'Sound', value: sound, onTap: onSound),
             SettingsSwitchRow(
               label: 'Vibrate',
               on: c.vibrate,
-              onToggle: widget.onVibrate == null
-                  ? null
-                  : () => widget.onVibrate!(!c.vibrate),
+              onToggle: onVibrate == null ? null : () => onVibrate!(!c.vibrate),
             ),
           ],
           footnote: c.style == AlertStyle.quiet
@@ -334,75 +326,20 @@ class _CommitmentPageState extends State<CommitmentPage> {
           spacing: 10,
           children: [
             Expanded(
-              child: _PageButton(
+              child: PageButton(
                 text: 'Test alarm',
                 label: 'Test the ${c.name} alarm',
                 onTap: a == null ? null : () => a.test(c.id),
               ),
             ),
             Expanded(
-              child: _PageButton(
-                text: _asking ? 'Tap again to remove' : 'Remove ${c.name}',
-                label: _asking
-                    ? 'Tap again to remove ${c.name}'
-                    : 'Remove ${c.name}',
-                muted: true,
-                onTap: widget.onRemove == null
-                    ? null
-                    : () {
-                        if (_asking) {
-                          widget.onRemove!();
-                        } else {
-                          setState(() => _asking = true);
-                        }
-                      },
-              ),
+              child: RemoveButton(what: c.name, onRemove: onRemove),
             ),
           ],
         ),
       ],
     );
   }
-}
-
-class _PageButton extends StatelessWidget {
-  const _PageButton({
-    required this.text,
-    required this.label,
-    this.onTap,
-    this.muted = false,
-  });
-
-  final String text;
-  final String label;
-  final VoidCallback? onTap;
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) => Press(
-    onTap: onTap,
-    label: label,
-    child: Container(
-      height: 50,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: RhythmColors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontFamily: RhythmType.family,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: muted ? RhythmColors.inkMuted : RhythmColors.ink,
-        ),
-      ),
-    ),
-  );
 }
 
 // --- Food nudges ------------------------------------------------------------------------------

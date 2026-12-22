@@ -7,6 +7,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../alarms/phone_alarms.dart' show PhonePermission;
+import '../../core/routines.dart' show Routines;
 import '../../theme/rhythm.dart';
 import '../../theme/rhythm_icon.dart';
 import '../../theme/rhythm_icons.g.dart';
@@ -16,6 +17,8 @@ import '../../ui/pull_refresh.dart';
 import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart' show grantText;
 import '../../view/rhythm_day.dart';
+import '../../view/routine_settings.dart' show stepsLabel, usedByLabel;
+import 'task_list.dart' show AddLink;
 
 /// The lede under the title (moved from the old "Your day" section).
 const rhythmLede = 'A guide, not a rulebook. Plans move with you.';
@@ -39,6 +42,8 @@ class SettingsScreen extends StatelessWidget {
     this.onCopy,
     this.onAdd,
     this.onPause,
+    this.routines,
+    this.onNewRoutine,
     this.missing = const [],
     this.onGrant,
   });
@@ -72,6 +77,12 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onAdd;
   final VoidCallback? onPause;
+
+  /// For the Routines card (ADR 0033); null until known.
+  final Routines? routines;
+
+  /// "+ New routine"; null at the limit.
+  final VoidCallback? onNewRoutine;
 
   /// What Android doesn't allow yet that a ringing stop needs (after an update resets it), each
   /// with its own Grant button, above the day.
@@ -127,6 +138,30 @@ class SettingsScreen extends StatelessWidget {
             onStop: onStop,
             onCopy: onCopy,
             onAdd: onAdd,
+          ),
+        if (routines case final r?)
+          SettingsSection(
+            title: 'Routines',
+            footnote: r.shared.isEmpty
+                ? 'Steps you do before more than one thing, such as getting '
+                      'ready. Set them up once, use them in any plan.'
+                : null,
+            rows: [
+              for (final x in r.shared)
+                SettingsLinkRow(
+                  label: x.name,
+                  hint: '${stepsLabel(x)}. ${usedByLabel(r, x.id)}',
+                  onTap: onStop == null
+                      ? null
+                      : () => onStop!(RoutineStop(x.id)),
+                ),
+              if (onNewRoutine != null)
+                AddLink(
+                  text: '+ New routine',
+                  label: 'New routine',
+                  onTap: onNewRoutine,
+                ),
+            ],
           ),
         if (stops != null)
           SettingsSection(

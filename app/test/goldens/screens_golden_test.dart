@@ -365,6 +365,51 @@ void main() {
     await expectScreen(tester, 'settings-task');
   });
 
+  testWidgets('My rhythm: a routine shared from the gym', (tester) async {
+    Future<void> tap(String label) async {
+      final target = pressLabelled(label);
+      await tester.runAsync(
+        () => Scrollable.ensureVisible(tester.element(target), alignment: 0.5),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester);
+    await openStop(tester, '8:30 am, Gym');
+    await tap('Add a routine to Gym');
+    await tap('Brush my teeth, ~3 min');
+    await tap('Put on gym clothes, ~5 min');
+    await expectScreen(tester, 'settings-routine-make');
+    await tap('Make this routine');
+    await tap('Close Add a routine');
+    final row = find.byWidgetPredicate(
+      (w) =>
+          w is Press &&
+          (w.label?.startsWith('Put on gym clothes, about') ?? false),
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tap('More: Takes about');
+    await expectScreen(tester, 'settings-task-shared');
+    await tap('Close Put on gym clothes');
+    await expectScreen(tester, 'settings-commitment-shared');
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tap('Change it everywhere');
+    await expectScreen(tester, 'settings-routine');
+    await tap('Back to My rhythm');
+    await tester.runAsync(
+      () => Scrollable.ensureVisible(
+        tester.element(find.text('ROUTINES')),
+        alignment: 0.5,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-routines');
+  });
+
   testWidgets('My rhythm: the wake up page', (tester) async {
     await open(tester);
     await openStop(tester, '7:45 am, Wake up');

@@ -14,6 +14,7 @@ import '../../ui/name_field.dart';
 import '../../ui/press.dart';
 import '../../ui/reorder_handle.dart';
 import '../../ui/settings_list.dart';
+import 'task_list.dart' show AddLink;
 
 /// What the sheet asks of the page. Items go by their place in the list.
 class TaskActions {
@@ -43,6 +44,10 @@ class TaskSheet extends StatelessWidget {
     required this.task,
     required this.actions,
     this.isNew = false,
+    this.about,
+    this.onUsual,
+    this.onRoutine,
+    this.removeText = 'Remove this task',
     this.onClosing,
     this.onClose,
   });
@@ -54,6 +59,16 @@ class TaskSheet extends StatelessWidget {
 
   /// Just added: the name is ready to type over.
   final bool isNew;
+
+  /// What changing it touches, when it's shared ("Changes here are just for Gym.").
+  final String? about;
+
+  /// Goes back to the shared step's own words; null when it follows them.
+  final VoidCallback? onUsual;
+
+  /// Opens the routine it came from, to change it everywhere.
+  final VoidCallback? onRoutine;
+  final String removeText;
   final VoidCallback? onClosing;
   final VoidCallback? onClose;
 
@@ -81,6 +96,25 @@ class TaskSheet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (about case final about?) Text(about, style: _hint),
+              if (onUsual != null || onRoutine != null)
+                Wrap(
+                  spacing: 24,
+                  children: [
+                    if (onRoutine != null)
+                      AddLink(
+                        text: 'Change it everywhere',
+                        label: 'Change it everywhere',
+                        onTap: onRoutine,
+                      ),
+                    if (onUsual != null)
+                      AddLink(
+                        text: 'Use the usual one',
+                        label: 'Use the usual one',
+                        onTap: onUsual,
+                      ),
+                  ],
+                ),
               SettingsStepperRow(
                 label: 'Takes about',
                 value: '${t.minutes} min',
@@ -124,12 +158,12 @@ class TaskSheet extends StatelessWidget {
                   child: Press(
                     onTap: a.remove,
                     label: 'Remove ${t.name}',
-                    child: const SizedBox(
+                    child: SizedBox(
                       height: 48,
                       child: Align(
                         alignment: Alignment.centerLeft,
                         widthFactor: 1,
-                        child: Text('Remove this task', style: _quiet),
+                        child: Text(removeText, style: _quiet),
                       ),
                     ),
                   ),

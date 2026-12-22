@@ -9,10 +9,10 @@ import '../../theme/rhythm.dart';
 import '../../ui/chip.dart';
 import '../../ui/name_field.dart';
 import '../../ui/press.dart';
-import '../../ui/reorder_handle.dart';
 import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart' show minuteClock;
 import '../../view/routine_settings.dart';
+import 'task_list.dart';
 
 /// What the sections ask of the page. Each callback is one tap.
 class RoutineActions {
@@ -25,6 +25,7 @@ class RoutineActions {
     required this.taskOpen,
     required this.taskAdd,
     required this.taskMove,
+    required this.routineAdd,
     required this.test,
     required this.undo,
   });
@@ -44,10 +45,13 @@ class RoutineActions {
   /// A task dragged by its handle from one place to another (positions before the move).
   final void Function(String id, int from, int to) taskMove;
 
+  /// Open the sheet that adds a shared routine.
+  final ValueChanged<String> routineAdd;
+
   /// Rings this commitment's alarm in a few seconds, to try it out.
   final ValueChanged<String> test;
 
-  /// Puts the last removed task back.
+  /// Puts the last removed task or routine back.
   final VoidCallback undo;
 }
 
@@ -56,14 +60,18 @@ class CommitmentSection extends StatelessWidget {
   const CommitmentSection({
     super.key,
     required this.commitment,
+    required this.routines,
     this.removed,
     this.actions,
   });
 
   final Commitment commitment;
 
-  /// A task just removed from this commitment, offered back with Undo.
-  final RemovedTask? removed;
+  /// All the settings, for the shared routines behind its tasks.
+  final Routines routines;
+
+  /// A task or routine just removed from this commitment, offered back with Undo.
+  final Removal? removed;
   final RoutineActions? actions;
 
   @override
@@ -71,6 +79,10 @@ class CommitmentSection extends StatelessWidget {
     final c = commitment;
     final a = actions;
     final ring = ringLabel(c);
+    final from = [
+      for (final x in routines.shared)
+        if (usesRoutine(c, x.id)) x.name,
+    ].join(', ');
     return SettingsSection(
       rows: [
         Padding(
@@ -99,7 +111,7 @@ class CommitmentSection extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text('to', style: _muted),
+                child: Text('to', style: mutedText),
               ),
               _TimeChip(
                 text: minuteClock(c.endMinutes),
@@ -121,19 +133,41 @@ class CommitmentSection extends StatelessWidget {
           padding: const EdgeInsets.only(top: 10, bottom: 2),
           child: Text('GET READY', style: RhythmType.kick),
         ),
-        if (c.tasks.isNotEmpty) _TaskList(commitment: c, actions: a),
-        if (removed case final r?) _UndoLine(removed: r, actions: a),
-        Press(
-          onTap: a == null ? null : () => a.taskAdd(c.id),
-          label: 'Add a task to ${c.name}',
-          child: const SizedBox(
-            height: 44,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('+ Add a task', style: _link),
+        if (c.tasks.isNotEmpty)
+          TaskList(
+            ownerId: c.id,
+            tasks: c.tasks,
+            routines: routines,
+            onOpen: a == null ? null : (taskId) => a.taskOpen(c.id, taskId),
+            onMove: a == null ? null : (from, to) => a.taskMove(c.id, from, to),
+          ),
+        if (removed case final r?) UndoLine(name: r.name, onUndo: a?.undo),
+        Wrap(
+          spacing: 24,
+          children: [
+            AddLink(
+              text: '+ Add a task',
+              label: 'Add a task to ${c.name}',
+              onTap: a == null ? null : () => a.taskAdd(c.id),
+            ),
+            AddLink(
+              text: '+ Add a routine',
+              label: 'Add a routine to ${c.name}',
+              onTap: a == null ? null : () => a.routineAdd(c.id),
+            ),
+          ],
+        ),
+        if (from.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              spacing: 8,
+              children: [
+                const SharedMark(),
+                Expanded(child: Text('From $from', style: mutedText)),
+              ],
             ),
           ),
-        ),
         SettingsStepperRow(
           label: 'Buffer',
           value: '${c.bufferMinutes} min',
@@ -245,174 +279,6 @@ class DayChips extends StatelessWidget {
   );
 }
 
-/// The get-ready tasks in the order they're done; each drags by its handle to a new place.
-class _TaskList extends StatelessWidget {
-  const _TaskList({required this.commitment, this.actions});
-
-  final Commitment commitment;
-  final RoutineActions? actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = commitment;
-    final a = actions;
-    return ReorderableList(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: c.tasks.length,
-      onReorderItem: (from, to) => a?.taskMove(c.id, from, to),
-      proxyDecorator: liftedRow,
-      itemBuilder: (context, i) {
-        final t = c.tasks[i];
-        return DecoratedBox(
-          key: ValueKey('task-row:${c.id}:${t.id}'),
-          decoration: BoxDecoration(
-            border: i == 0
-                ? null
-                : const Border(top: BorderSide(color: RhythmColors.lineSoft)),
-          ),
-          child: _TaskRow(
-            commitmentId: c.id,
-            task: t,
-            index: i,
-            count: c.tasks.length,
-            actions: a,
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// One task: its name with its small items under it, its rough minutes and the handle. A tap opens
-/// its sheet, where all of them are changed.
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
-    required this.commitmentId,
-    required this.task,
-    required this.index,
-    required this.count,
-    this.actions,
-  });
-
-  final String commitmentId;
-  final RoutineTask task;
-  final int index;
-  final int count;
-  final RoutineActions? actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = actions;
-    final t = task;
-    final items = t.items.join(' · ');
-    return Row(
-      children: [
-        Expanded(
-          child: Press(
-            onTap: a == null ? null : () => a.taskOpen(commitmentId, t.id),
-            label: [
-              '${t.name}, about ${t.minutes} min',
-              if (t.items.isNotEmpty) 'Don’t forget ${t.items.join(', ')}',
-              'Change',
-            ].join('. '),
-            child: ExcludeSemantics(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 2,
-                          children: [
-                            Text(t.name, style: _taskName),
-                            if (items.isNotEmpty) Text(items, style: _items),
-                          ],
-                        ),
-                      ),
-                      Text('~${t.minutes} min', style: _minutes),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        ReorderHandle(
-          index: index,
-          what: t.name,
-          onUp: a == null || index == 0
-              ? null
-              : () => a.taskMove(commitmentId, index, index - 1),
-          onDown: a == null || index == count - 1
-              ? null
-              : () => a.taskMove(commitmentId, index, index + 1),
-        ),
-      ],
-    );
-  }
-}
-
-const _taskName = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 16,
-  fontWeight: FontWeight.w600,
-  color: RhythmColors.ink,
-);
-
-const _items = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-  color: RhythmColors.inkMuted,
-);
-
-const _minutes = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-  color: RhythmColors.ink,
-  fontFeatures: RhythmType.tabular,
-);
-
-class _UndoLine extends StatelessWidget {
-  const _UndoLine({required this.removed, this.actions});
-
-  final RemovedTask removed;
-  final RoutineActions? actions;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 44,
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              'Removed “${removed.task.name}”.',
-              style: _muted,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-        Press(
-          onTap: actions?.undo,
-          label: 'Undo',
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Text('Undo', style: _link),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _TimeChip extends StatelessWidget {
   const _TimeChip({required this.text, required this.label, this.onTap});
 
@@ -427,20 +293,6 @@ class _TimeChip extends StatelessWidget {
     child: RhythmChip(text, size: ChipSize.value),
   );
 }
-
-const _muted = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-  color: RhythmColors.inkMuted,
-);
-
-const _link = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w700,
-  color: RhythmColors.accentText,
-);
 
 const _onSoft = TextStyle(
   fontFamily: RhythmType.family,
