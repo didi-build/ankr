@@ -5,6 +5,7 @@
 // and My rhythm. How each row looks is the timeline's business; the words come from
 // lib/view/today.dart, unit-tested in test/view/today_test.dart.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ankr/app_services.dart';
@@ -15,6 +16,8 @@ import 'package:ankr/core/types.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/outbox.dart';
 import 'package:ankr/main.dart';
+import 'package:ankr/update/apk_downloads.dart';
+import 'package:ankr/update/phone_updates.dart';
 import 'package:ankr/ui/timeline.dart';
 import 'package:ankr/ui/press.dart';
 import 'package:ankr/ui/pull_refresh.dart';
@@ -107,7 +110,12 @@ void main() {
     answers = MemoryAnswerStore();
   });
 
-  Future<AppServices> open(WidgetTester tester, {OutboxStore? outbox}) async {
+  Future<AppServices> open(
+    WidgetTester tester, {
+    OutboxStore? outbox,
+    PhoneUpdates updates = const NoPhoneUpdates(),
+    FetchApk? fetchApk,
+  }) async {
     tester.view
       ..physicalSize = const Size(400, 860)
       ..devicePixelRatio = 1;
@@ -128,6 +136,8 @@ void main() {
       // No phone here: no nudge link to take.
       takeLink: () async => null,
       listenLinks: (_) {},
+      phoneUpdates: updates,
+      fetchApk: fetchApk,
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -163,6 +173,37 @@ void main() {
     await open(tester);
     expect(find.text('Next: snack'), findsOneWidget);
     expect(find.text('Can’t reach Ankr'), findsNothing);
+  });
+
+  testWidgets('a newer build shows as a toast: download, then install', (
+    tester,
+  ) async {
+    server.routes[releasesPath] = [release(140, bytes: 62718842)];
+    final phone = FakePhoneUpdates(build: 139);
+    final apk = Completer<String>();
+    await open(
+      tester,
+      updates: phone,
+      fetchApk: (_, onProgress) {
+        onProgress(0.42);
+        return apk.future;
+      },
+    );
+    expect(find.text('New update'), findsOneWidget);
+    expect(find.text('Next: snack'), findsOneWidget);
+    await tester.tap(find.text('Download'));
+    await tester.pump();
+    expect(find.text('Downloading 42%'), findsOneWidget);
+    apk.complete('/updates/ankr-140.apk');
+    await tester.pumpAndSettle();
+    expect(phone.opened, ['/updates/ankr-140.apk']);
+    expect(find.text('Install'), findsOneWidget);
+    await tester.tap(find.text('Install'));
+    await tester.pumpAndSettle();
+    expect(phone.opened, hasLength(2));
+    await tester.fling(find.text('Update ready'), const Offset(0, -40), 600);
+    await tester.pumpAndSettle();
+    expect(find.text('Update ready'), findsNothing);
   });
 
   testWidgets('moves the countdown every minute', (tester) async {

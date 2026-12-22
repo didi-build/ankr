@@ -34,8 +34,10 @@ void main() {
   late List<(String, String, int)> saved;
   late List<Uri> opened;
   late FakePhoneAlarms phone;
+  late FakePhoneUpdates updates;
 
   setUp(() {
+    updates = FakePhoneUpdates();
     phone = FakePhoneAlarms();
     server = FakeServer()
       ..routes['/api/settings'] = {
@@ -95,6 +97,7 @@ void main() {
       takeLink: () async => null,
       listenLinks: (_) {},
       phoneAlarms: phone,
+      phoneUpdates: updates,
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -371,6 +374,21 @@ void main() {
     await tester.tap(pressLabelled('Developer log'));
     await tester.pumpAndSettle();
     expect(phone.devLogs, 1);
+  });
+
+  testWidgets('Developer checks for updates, then offers the one found', (
+    tester,
+  ) async {
+    phone.appVersion = 'v0.30.0 (139)';
+    updates.build = 139;
+    server.routes[releasesPath] = [release(139)];
+    await openAccount(tester);
+    expect(find.text('Up to date'), findsOneWidget);
+    server.routes[releasesPath] = [release(140), release(139)];
+    await tester.tap(pressLabelled('Check for updates'));
+    await tester.pumpAndSettle();
+    expect(pressLabelled('Download update'), findsOneWidget);
+    expect(find.text('Build 140'), findsOneWidget);
   });
 
   testWidgets('a failed export says so', (tester) async {

@@ -1,0 +1,19 @@
+<!-- Merged only into a build that updates itself (ANKR_SELF_UPDATE=true, build.gradle.kts; ADR 0034):
+     the permission to open Android's installer, and the provider that hands it the downloaded APK.
+     A Play Store build leaves both out, because Play doesn't allow this permission for self-updates;
+     without the permission the app never looks for updates (UpdatesChannel.kt). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+    </application>
+</manifest>
