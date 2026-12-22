@@ -318,7 +318,14 @@ function routineCases() {
         days: weekdays,
         bufferMinutes: 0,
         on: true,
-        tasks: [{ id: "laptop", name: "Open my laptop", minutes: 2 }],
+        tasks: [
+          {
+            id: "laptop",
+            name: "Open my laptop",
+            minutes: 2,
+            items: ["Charger", "Headphones"],
+          },
+        ],
         style: "notification",
         vibrate: false,
       },
@@ -342,7 +349,12 @@ function routineCases() {
           name: "A",
           startMinutes: 600,
           endMinutes: 660,
-          tasks: [{ id: "t", name: "T", minutes: 4 }, { id: "bad" }],
+          tasks: [
+            { id: "t", name: "T", minutes: 4 },
+            { id: "u", name: "U", minutes: 2, items: ["Keys", 7, "Bar"] },
+            { id: "v", name: "V", minutes: 2, items: "keys" },
+            { id: "bad" },
+          ],
         },
         { id: "b", name: "B", startMinutes: 1.5, endMinutes: 660 },
         { id: 3, name: "C", startMinutes: 600, endMinutes: 660 },
@@ -352,7 +364,12 @@ function routineCases() {
   const tasks = gym.tasks; // 3, 5, 2, 5, 10 = 25
   const withTasks = (minutes: number[]): Commitment => ({
     ...gym,
-    tasks: minutes.map((m, i) => ({ id: `t${i}`, name: `Task ${i}`, minutes: m })),
+    tasks: minutes.map((m, i) => ({
+      id: `t${i}`,
+      name: `Task ${i}`,
+      minutes: m,
+      items: [],
+    })),
   });
   const broken: [string, Routines][] = [
     ["wake past midnight", { ...setUp, wake: { ...setUp.wake, minutes: 24 * 60 } }],
@@ -379,6 +396,27 @@ function routineCases() {
       { ...setUp, commitments: [{ ...gym, tasks: [tasks[0]!, tasks[0]!] }] },
     ],
     ["bad id", { ...setUp, commitments: [{ ...gym, id: "has space" }] }],
+    [
+      "nine items on a task",
+      {
+        ...setUp,
+        commitments: [
+          {
+            ...gym,
+            tasks: [
+              { ...tasks[0]!, items: Array.from({ length: 9 }, (_, i) => `I${i}`) },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "blank item",
+      {
+        ...setUp,
+        commitments: [{ ...gym, tasks: [{ ...tasks[0]!, items: ["Keys", " "] }] }],
+      },
+    ],
     [
       "day time past midnight",
       {

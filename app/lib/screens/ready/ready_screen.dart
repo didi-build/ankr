@@ -117,6 +117,7 @@ class ReadyScreen extends StatelessWidget {
             key: ValueKey('band-${t.id}'),
             kick: _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
             title: t.name,
+            items: t.items,
             marker: const _Ring(),
             onDone: onDone,
             onSkip: onSkip,
@@ -696,6 +697,7 @@ class _Band extends StatefulWidget {
     super.key,
     required this.kick,
     required this.title,
+    this.items = const [],
     required this.marker,
     required this.onDone,
     required this.onSkip,
@@ -705,6 +707,9 @@ class _Band extends StatefulWidget {
 
   final Widget kick;
   final String title;
+
+  /// The task's small items, one a line under its name.
+  final List<String> items;
   final Widget marker;
   final VoidCallback onDone;
   final VoidCallback onSkip;
@@ -823,7 +828,9 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Semantics(
       label:
-          '${widget.title}, now. Swipe right for ${widget.doneLabel.toLowerCase()}, '
+          '${widget.title}, now.'
+          '${widget.items.isEmpty ? '' : ' Also: ${widget.items.join(', ')}.'}'
+          ' Swipe right for ${widget.doneLabel.toLowerCase()}, '
           'left for ${widget.skipLabel.toLowerCase()}.',
       customSemanticsActions: {
         CustomSemanticsAction(label: widget.doneLabel): widget.onDone,
@@ -885,6 +892,18 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
                     color: RhythmColors.ink,
                   ),
                 ),
+                for (final item in widget.items)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '· $item',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.25,
+                        color: RhythmColors.accentSoftText,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

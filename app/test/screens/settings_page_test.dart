@@ -632,14 +632,39 @@ void main() {
       expect(find.textContaining('Removed'), findsNothing);
     });
 
+    testWidgets('a reminder is added under a task and taken off with ×', (
+      tester,
+    ) async {
+      await openGym(tester);
+      final add = pressLabelled('Add a reminder to Head out to the gym');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is EditableText && w.controller.text.isEmpty,
+        ),
+        'Grab a protein bar',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.tasks.last.items, [
+        'Grab a protein bar',
+      ]);
+      await tester.tap(pressLabelled('Remove Grab a protein bar'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.tasks.last.items, isEmpty);
+    });
+
     testWidgets('a task drags by its handle to a new place', (tester) async {
       await openGym(tester);
       await show(tester, 'Pack my gym bag');
       final handle = find.bySemanticsLabel('Reorder Pack my gym bag');
       final gesture = await tester.startGesture(tester.getCenter(handle));
       await tester.pump(const Duration(milliseconds: 100));
-      // Up two rows and a bit: above "Put on gym clothes".
-      for (var i = 0; i < 6; i++) {
+      // Up two rows and a bit (each with its "+ Reminder" line): above "Put on gym clothes".
+      for (var i = 0; i < 9; i++) {
         await gesture.moveBy(const Offset(0, -20));
         await tester.pump(const Duration(milliseconds: 50));
       }

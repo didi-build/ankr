@@ -97,9 +97,7 @@ Routines? stepTask(Routines r, String id, String taskId, int delta) => _checked(
     (c) => c.copyWith(
       tasks: [
         for (final t in c.tasks)
-          t.id == taskId
-              ? RoutineTask(id: t.id, name: t.name, minutes: t.minutes + delta)
-              : t,
+          t.id == taskId ? t.copyWith(minutes: t.minutes + delta) : t,
       ],
     ),
   ),
@@ -113,13 +111,62 @@ Routines? renameTask(Routines r, String id, String taskId, String name) =>
         (c) => c.copyWith(
           tasks: [
             for (final t in c.tasks)
-              t.id == taskId
-                  ? RoutineTask(id: t.id, name: name.trim(), minutes: t.minutes)
-                  : t,
+              t.id == taskId ? t.copyWith(name: name.trim()) : t,
           ],
         ),
       ),
     );
+
+/// A small item ("Grab a protein bar") added at the end of a task's; null when it can't be
+/// (blank, too long, or the task already has [maxTaskItems]).
+Routines? addTaskItem(Routines r, String id, String taskId, String item) =>
+    _withItems(r, id, taskId, (items) => [...items, item.trim()]);
+
+/// A task's item [index] renamed.
+Routines? renameTaskItem(
+  Routines r,
+  String id,
+  String taskId,
+  int index,
+  String item,
+) => _withItems(
+  r,
+  id,
+  taskId,
+  (items) => [
+    for (var i = 0; i < items.length; i++) i == index ? item.trim() : items[i],
+  ],
+);
+
+/// A task's item [index] taken off.
+Routines? removeTaskItem(Routines r, String id, String taskId, int index) =>
+    _withItems(
+      r,
+      id,
+      taskId,
+      (items) => [
+        for (var i = 0; i < items.length; i++)
+          if (i != index) items[i],
+      ],
+    );
+
+Routines? _withItems(
+  Routines r,
+  String id,
+  String taskId,
+  List<String> Function(List<String>) change,
+) => _checked(
+  _withCommitment(
+    r,
+    id,
+    (c) => c.copyWith(
+      tasks: [
+        for (final t in c.tasks)
+          t.id == taskId ? t.copyWith(items: change(t.items)) : t,
+      ],
+    ),
+  ),
+);
 
 /// A removed task and where it was, for Undo.
 typedef RemovedTask = ({String commitmentId, int index, RoutineTask task});

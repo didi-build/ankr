@@ -20,6 +20,11 @@ export interface RoutineTask {
   name: string;
   /** Rough minutes it takes ("~5 min"). */
   minutes: number;
+  /**
+   * Small things that go with it, too quick for a line of their own ("Grab a protein bar"):
+   * shown under the task while it's current, with no time and no tick (Didi, 2026-12-22).
+   */
+  items: string[];
 }
 
 export interface Commitment {
@@ -107,11 +112,11 @@ export const DEFAULT_ROUTINES: Routines = {
       bufferMinutes: 5,
       on: true,
       tasks: [
-        { id: "teeth", name: "Brush my teeth", minutes: 3 },
-        { id: "clothes", name: "Put on gym clothes", minutes: 5 },
-        { id: "water", name: "Fill my water bottle", minutes: 2 },
-        { id: "bag", name: "Pack my gym bag", minutes: 5 },
-        { id: "out", name: "Head out to the gym", minutes: 10 },
+        { id: "teeth", name: "Brush my teeth", minutes: 3, items: [] },
+        { id: "clothes", name: "Put on gym clothes", minutes: 5, items: [] },
+        { id: "water", name: "Fill my water bottle", minutes: 2, items: [] },
+        { id: "bag", name: "Pack my gym bag", minutes: 5, items: [] },
+        { id: "out", name: "Head out to the gym", minutes: 10, items: [] },
       ],
       style: "alarm",
       vibrate: true,
@@ -133,6 +138,7 @@ export const LIMITS = {
   bufferMinutes: [0, 60] as const,
   commitments: 10,
   tasks: 20,
+  taskItems: 8,
 };
 
 /** The snooze offered at ring `ring` (0 = the first ring); null once the ladder runs out. */
@@ -219,8 +225,8 @@ export function rings(r: Routines, style: AlertStyle): boolean {
 
 /**
  * Whether the settings make sense: whole minutes within the day, a start before the end, names of
- * 1 to 60 characters, tasks of 1 to 120 minutes, a buffer of 0 to 60, unique ids, and an alarm
- * that rings on the same day (not before midnight).
+ * 1 to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
+ * buffer of 0 to 60, unique ids, and an alarm that rings on the same day (not before midnight).
  */
 export function validRoutines(r: Routines): boolean {
   const minuteOfDay = (n: number) => Number.isInteger(n) && n >= 0 && n < 24 * 60;
@@ -249,7 +255,12 @@ export function validRoutines(r: Routines): boolean {
       c.tasks.length <= LIMITS.tasks &&
       new Set(c.tasks.map((t) => t.id)).size === c.tasks.length &&
       c.tasks.every(
-        (t) => id(t.id) && name(t.name) && between(t.minutes, LIMITS.taskMinutes),
+        (t) =>
+          id(t.id) &&
+          name(t.name) &&
+          between(t.minutes, LIMITS.taskMinutes) &&
+          t.items.length <= LIMITS.taskItems &&
+          t.items.every(name),
       ) &&
       ringMinutes(c) >= 0,
   );
@@ -307,13 +318,27 @@ function commitmentFrom(value: unknown): Commitment | null {
           typeof t.id === "string" &&
           typeof t.name === "string" &&
           isInt(t.minutes)
-            ? [{ id: t.id, name: t.name, minutes: t.minutes }]
+            ? [
+                {
+                  id: t.id,
+                  name: t.name,
+                  minutes: t.minutes,
+                  items: itemsFrom(t.items),
+                },
+              ]
             : [],
         )
       : [],
     style: styleFrom(value.style),
     vibrate: bool(value.vibrate, true),
   };
+}
+
+/** A task's small items: the strings of a list; anything else is none. */
+function itemsFrom(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((x): x is string => typeof x === "string")
+    : [];
 }
 
 /** Seven weekday times, each a whole minute or null; anything else is the usual time. */
@@ -425,7 +450,9 @@ export function parseRoutines(value: unknown): Routines | null {
     for (const t of c.tasks) {
       if (
         !isObject(t) ||
-        !has(t, { id: "string", name: "string", minutes: "number" })
+        !has(t, { id: "string", name: "string", minutes: "number" }) ||
+        // Added after ADR 0031's decision 17: optional, so an older app still saves.
+        !optional(t.items, isStringList)
       ) {
         return null;
       }
@@ -433,6 +460,7 @@ export function parseRoutines(value: unknown): Routines | null {
         id: t.id as string,
         name: t.name as string,
         minutes: t.minutes as number,
+        items: (t.items as string[] | undefined) ?? [],
       });
     }
     commitments.push({
@@ -544,6 +572,8 @@ export function parseRunBody(value: unknown): RunBody | null {
 }
 
 const isBool = (v: unknown) => typeof v === "boolean";
+const isStringList = (v: unknown) =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
 const isStyle = (v: unknown) => ALERT_STYLES.includes(v as AlertStyle);
 const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
 

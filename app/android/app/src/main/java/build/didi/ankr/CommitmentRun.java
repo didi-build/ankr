@@ -35,6 +35,8 @@ final class CommitmentRun {
         final String id;
         final String name;
         final int minutes;
+        /** Small things that go with it ("Grab a protein bar"), shown while it's current. */
+        final List<String> items = new ArrayList<>();
         /** "open", "done" or "skipped". */
         String status = "open";
         long startedAt;
@@ -84,8 +86,10 @@ final class CommitmentRun {
         JSONArray planned = alarm.optJSONArray("tasks");
         for (int i = 0; planned != null && i < planned.length(); i++) {
             JSONObject t = planned.optJSONObject(i);
-            if (t != null) run.tasks.add(new Task(t.optString("id"), t.optString("name"),
-                    t.optInt("minutes")));
+            if (t == null) continue;
+            Task task = new Task(t.optString("id"), t.optString("name"), t.optInt("minutes"));
+            readItems(t, task);
+            run.tasks.add(task);
         }
         return run;
     }
@@ -276,11 +280,20 @@ final class CommitmentRun {
                 .put("tasks", list);
     }
 
+    private static void readItems(JSONObject json, Task task) {
+        JSONArray items = json.optJSONArray("items");
+        for (int i = 0; items != null && i < items.length(); i++) {
+            String item = items.optString(i, null);
+            if (item != null) task.items.add(item);
+        }
+    }
+
     private static JSONObject taskJson(Task t) throws JSONException {
         return new JSONObject()
                 .put("id", t.id)
                 .put("name", t.name)
                 .put("minutes", t.minutes)
+                .put("items", new JSONArray(t.items))
                 .put("status", t.status)
                 .put("startedAt", t.startedAt)
                 .put("at", t.at);
@@ -331,6 +344,7 @@ final class CommitmentRun {
             for (int i = 0; list != null && i < list.length(); i++) {
                 JSONObject t = list.getJSONObject(i);
                 Task task = new Task(t.getString("id"), t.getString("name"), t.getInt("minutes"));
+                readItems(t, task);
                 task.status = t.optString("status", "open");
                 task.startedAt = t.optLong("startedAt");
                 task.at = t.optLong("at");

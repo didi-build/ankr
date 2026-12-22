@@ -256,9 +256,7 @@ Routines withTaskMinutes(
           : c.copyWith(
               tasks: [
                 for (final t in c.tasks)
-                  t.id == taskId
-                      ? RoutineTask(id: t.id, name: t.name, minutes: minutes)
-                      : t,
+                  t.id == taskId ? t.copyWith(minutes: minutes) : t,
               ],
             ),
   ],

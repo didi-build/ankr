@@ -247,6 +247,12 @@ class _SettingsPageState extends State<SettingsPage> {
     },
     taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
     taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
+    itemAdd: (id, taskId, item) =>
+        _change(addTaskItem(current(), id, taskId, item)),
+    itemRename: (id, taskId, index, item) =>
+        _change(renameTaskItem(current(), id, taskId, index, item)),
+    itemRemove: (id, taskId, index) =>
+        _change(removeTaskItem(current(), id, taskId, index)),
     test: (id) =>
         _testCommitment(current().commitments.firstWhere((c) => c.id == id)),
     undo: () {

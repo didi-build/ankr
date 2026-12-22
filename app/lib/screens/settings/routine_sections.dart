@@ -29,6 +29,9 @@ class RoutineActions {
     required this.taskRemove,
     required this.taskAdd,
     required this.taskMove,
+    this.itemAdd,
+    this.itemRename,
+    this.itemRemove,
     required this.test,
     required this.undo,
   });
@@ -47,6 +50,12 @@ class RoutineActions {
 
   /// A task dragged by its handle from one place to another (positions before the move).
   final void Function(String id, int from, int to) taskMove;
+
+  /// A task's small items ("Grab a protein bar"): added, renamed, taken off by position.
+  final void Function(String id, String taskId, String item)? itemAdd;
+  final void Function(String id, String taskId, int index, String item)?
+  itemRename;
+  final void Function(String id, String taskId, int index)? itemRemove;
 
   /// Rings this commitment's alarm in a few seconds, to try it out.
   final ValueChanged<String> test;
@@ -320,6 +329,34 @@ class _TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = actions;
     final t = task;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _main(a, t),
+        for (var i = 0; i < t.items.length; i++)
+          _ItemRow(
+            key: ValueKey('item:$commitmentId:${t.id}:$i:${t.items[i]}'),
+            item: t.items[i],
+            onRename: a?.itemRename == null
+                ? null
+                : (name) => a!.itemRename!(commitmentId, t.id, i, name),
+            onRemove: a?.itemRemove == null
+                ? null
+                : () => a!.itemRemove!(commitmentId, t.id, i),
+          ),
+        if (t.items.length < maxTaskItems)
+          _AddItem(
+            key: ValueKey('add-item:$commitmentId:${t.id}'),
+            task: t.name,
+            onAdd: a?.itemAdd == null
+                ? null
+                : (item) => a!.itemAdd!(commitmentId, t.id, item),
+          ),
+      ],
+    );
+  }
+
+  Widget _main(RoutineActions? a, RoutineTask t) {
     return SizedBox(
       height: 52,
       child: Row(
@@ -385,6 +422,161 @@ class _TaskRow extends StatelessWidget {
     );
   }
 }
+
+/// A small item under its task: "·", its name to edit, and × to take it off.
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({super.key, required this.item, this.onRename, this.onRemove});
+
+  final String item;
+  final ValueChanged<String>? onRename;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 36,
+    child: Row(
+      children: [
+        const SizedBox(
+          width: 30,
+          child: Text('·', textAlign: TextAlign.right, style: _muted),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _NameField(
+            name: item,
+            label: 'Reminder',
+            style: _item,
+            onDone: onRename,
+          ),
+        ),
+        Press(
+          onTap: onRemove,
+          label: 'Remove $item',
+          child: const SizedBox(
+            width: 36,
+            height: 36,
+            child: Center(child: Text('×', style: _muted)),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// "+ Add a reminder" under a task; a tap turns it into an empty field, and what's typed is
+/// added when done (nothing if left empty).
+class _AddItem extends StatefulWidget {
+  const _AddItem({super.key, required this.task, this.onAdd});
+
+  final String task;
+  final ValueChanged<String>? onAdd;
+
+  @override
+  State<_AddItem> createState() => _AddItemState();
+}
+
+class _AddItemState extends State<_AddItem> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  bool _typing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _done();
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    final item = _text.text.trim();
+    _text.clear();
+    setState(() => _typing = false);
+    if (item.isNotEmpty) widget.onAdd?.call(item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_typing) {
+      return Press(
+        onTap: widget.onAdd == null
+            ? null
+            : () {
+                setState(() => _typing = true);
+                _focus.requestFocus();
+              },
+        label: 'Add a reminder to ${widget.task}',
+        child: const SizedBox(
+          height: 28,
+          child: Padding(
+            padding: EdgeInsets.only(left: 36),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Text('+ Reminder', style: _small),
+            ),
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 30,
+            child: Text('·', textAlign: TextAlign.right, style: _muted),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Semantics(
+              label: 'New reminder for ${widget.task}',
+              child: Material(
+                type: MaterialType.transparency,
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  maxLength: nameLength,
+                  style: _item,
+                  cursorColor: RhythmColors.accentText,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _focus.unfocus(),
+                  decoration: const InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    counterText: '',
+                    hintText: 'Grab a protein bar',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _item = TextStyle(
+  fontFamily: RhythmType.family,
+  fontSize: 14,
+  fontWeight: FontWeight.w500,
+  color: RhythmColors.ink,
+);
+
+const _small = TextStyle(
+  fontFamily: RhythmType.family,
+  fontSize: 12.5,
+  fontWeight: FontWeight.w600,
+  color: RhythmColors.inkMuted,
+);
 
 /// Three lines to drag a task by; with TalkBack, "Move up" and "Move down".
 class _Handle extends StatelessWidget {
