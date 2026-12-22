@@ -32,11 +32,12 @@ The alarm, the checklist, the floating card and Looking back all read a commitme
 4. **A change that breaks a commitment is refused**, for example a longer step that would make an alarm ring before midnight, or a commitment going over 20 tasks. The rules are `validRoutines`, run after the refresh.
 5. **Routines don't hold other routines** for now: a routine's steps can't be linked.
 6. **A commitment's page shows its tasks as one plain list** (name, small items under it, rough minutes, a handle to drag). A tap on a task opens a sheet with its name, "Takes about", its small items under "Don't forget" and "Remove this task". This replaces editing everything on the row (ADR 0031), which cut off names and had no room for what a shared step needs.
+7. **A Routines card on My rhythm** lists the routines; each has a page with its steps and "Used by". "+ Add a routine" on a commitment turns one on or off there, or makes one from tasks the commitment already has: they keep their ids, their place and so their history. Shared steps carry a small mark. A shared step's sheet says a change is just for this commitment; it counts as changed while it differs from the routine's step, and "Use the usual one" or typing the same words makes it follow again.
 
 ## Consequences
 
 - The alarm plan, the native checklist and Looking back need no change to ring for and show shared steps.
 - `PUT /api/routines` accepts the new fields as optional, so an app from before this can still save. It doesn't know them, so a save from it drops the shared routines; every commitment keeps its steps, as its own.
-- Changing a shared step moves the alarm of every commitment using it. The settings page has to show that before saving (a later change).
+- Changing a shared step moves the alarm of every commitment using it. The routine's page lists those commitments with their ring times, which move as the step changes.
 - A past run keeps the tasks it ran with, so editing a routine doesn't rewrite history.
 - Export carries the new fields with the routines.
