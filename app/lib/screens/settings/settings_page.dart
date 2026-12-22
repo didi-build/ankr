@@ -36,6 +36,7 @@ import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
+import '../../ui/drag_sheet.dart';
 import '../../ui/toast.dart';
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
@@ -43,6 +44,7 @@ import '../../view/routine_settings.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
 import 'stop_pages.dart';
+import 'task_sheet.dart';
 
 const couldNotSave = 'Couldn’t save that just now. Please try again.';
 const notDeleted = 'That didn’t finish. Please try again to remove the rest.';
@@ -237,28 +239,45 @@ class _SettingsPageState extends State<SettingsPage> {
     },
     rename: (id, name) => _change(renameCommitment(current(), id, name)),
     buffer: (id, delta) => _change(stepBuffer(current(), id, delta)),
-    taskStep: (id, taskId, delta) =>
-        _change(stepTask(current(), id, taskId, delta)),
-    taskRename: (id, taskId, name) =>
-        _change(renameTask(current(), id, taskId, name)),
-    taskRemove: (id, taskId) {
-      final done = removeTask(current(), id, taskId);
-      if (done != null) _change(done.routines, removed: done.removed);
+    taskOpen: _openTask,
+    taskAdd: (id) {
+      final taskId = _uuid.v4();
+      final added = addTask(current(), id, taskId);
+      if (added == null) return;
+      _change(added);
+      _openTask(id, taskId, isNew: true);
     },
-    taskAdd: (id) => _change(addTask(current(), id, _uuid.v4())),
     taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
-    itemAdd: (id, taskId, item) =>
-        _change(addTaskItem(current(), id, taskId, item)),
-    itemRename: (id, taskId, index, item) =>
-        _change(renameTaskItem(current(), id, taskId, index, item)),
-    itemRemove: (id, taskId, index) =>
-        _change(removeTaskItem(current(), id, taskId, index)),
     test: (id) =>
         _testCommitment(current().commitments.firstWhere((c) => c.id == id)),
     undo: () {
       final removed = _removed;
       if (removed != null) _change(restoreTask(current(), removed));
     },
+  );
+
+  TaskActions _taskActions(
+    Routines Function() current,
+    String id,
+    String taskId,
+  ) => TaskActions(
+    rename: (name) => _change(renameTask(current(), id, taskId, name)),
+    step: (delta) => _change(stepTask(current(), id, taskId, delta)),
+    remove: () {
+      // Once the sheet has slid away, so it doesn't vanish from under the finger.
+      _afterTask = () {
+        final done = removeTask(current(), id, taskId);
+        if (done != null) _change(done.routines, removed: done.removed);
+      };
+      _taskSheet.currentState?.close();
+    },
+    itemAdd: (item) => _change(addTaskItem(current(), id, taskId, item)),
+    itemRename: (index, item) =>
+        _change(renameTaskItem(current(), id, taskId, index, item)),
+    itemRemove: (index) =>
+        _change(removeTaskItem(current(), id, taskId, index)),
+    itemMove: (from, to) =>
+        _change(moveTaskItem(current(), id, taskId, from, to)),
   );
 
   WakeActions _wakeActions(Routines Function() current) => WakeActions(
@@ -300,9 +319,51 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  // The sheet of a commitment's task, over the commitment's page.
+  ({String commitmentId, String taskId, bool isNew})? _task;
+  final _taskSheet = GlobalKey<DragSheetState>();
+
+  /// What to do once the task's sheet is gone (remove the task).
+  VoidCallback? _afterTask;
+
+  void _openTask(String id, String taskId, {bool isNew = false}) {
+    setState(() => _task = (commitmentId: id, taskId: taskId, isNew: isNew));
+    ShellScope.of(context).setBack(() => _taskSheet.currentState?.close());
+  }
+
+  /// Back closes the commitment's page again.
+  void _taskClosing() => ShellScope.of(context).setBack(_closeStop);
+
+  Widget? _taskSheetFor(Routines? routines, Routines Function() current) {
+    final open = _task;
+    if (open == null) return null;
+    final task = routines?.commitments
+        .where((c) => c.id == open.commitmentId)
+        .firstOrNull
+        ?.tasks
+        .where((t) => t.id == open.taskId)
+        .firstOrNull;
+    if (task == null) return null;
+    return TaskSheet(
+      sheetKey: _taskSheet,
+      task: task,
+      isNew: open.isNew,
+      actions: _taskActions(current, open.commitmentId, open.taskId),
+      onClosing: _taskClosing,
+      onClose: () {
+        final after = _afterTask;
+        setState(() {
+          _task = null;
+          _afterTask = null;
+        });
+        after?.call();
+      },
+    );
+  }
+
   // The Account sheet.
   bool _sheetOpen = false;
-  final _sheet = GlobalKey<AccountSheetState>();
+  final _sheet = GlobalKey<DragSheetState>();
   bool _exporting = false;
   bool _signingOut = false;
   bool _deleting = false;
@@ -523,9 +584,10 @@ class _SettingsPageState extends State<SettingsPage> {
       fit: StackFit.expand,
       children: [
         screen,
+        ?_taskSheetFor(routines, current),
         if (_sheetOpen)
           AccountSheet(
-            key: _sheet,
+            sheetKey: _sheet,
             name: name,
             onClosing: _sheetClosing,
             onClose: () => setState(() => _sheetOpen = false),

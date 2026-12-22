@@ -153,6 +153,20 @@ Routines? removeTaskItem(Routines r, String id, String taskId, int index) =>
       ],
     );
 
+/// A task's item dragged from [from] to [to] (both positions in the list before the move).
+Routines? moveTaskItem(
+  Routines r,
+  String id,
+  String taskId,
+  int from,
+  int to,
+) => _withItems(r, id, taskId, (items) {
+  if (from < 0 || from >= items.length) return items;
+  final moved = [...items];
+  final item = moved.removeAt(from);
+  return moved..insert(to.clamp(0, moved.length), item);
+});
+
 Routines? _withItems(
   Routines r,
   String id,

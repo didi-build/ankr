@@ -2,16 +2,14 @@
 // days, time and get ready tasks; its ring time works itself out and shows live. Draws what it is given; SettingsPage
 // makes each change (lib/view/routine_settings.dart) and saves it.
 
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
-import 'package:flutter/services.dart' show TextCapitalization, TextInputAction;
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/chip.dart';
+import '../../ui/name_field.dart';
 import '../../ui/press.dart';
+import '../../ui/reorder_handle.dart';
 import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart' show minuteClock;
 import '../../view/routine_settings.dart';
@@ -24,14 +22,9 @@ class RoutineActions {
     required this.end,
     required this.rename,
     required this.buffer,
-    required this.taskStep,
-    required this.taskRename,
-    required this.taskRemove,
+    required this.taskOpen,
     required this.taskAdd,
     required this.taskMove,
-    this.itemAdd,
-    this.itemRename,
-    this.itemRemove,
     required this.test,
     required this.undo,
   });
@@ -43,19 +36,13 @@ class RoutineActions {
   final ValueChanged<String> end;
   final void Function(String id, String name) rename;
   final void Function(String id, int delta) buffer;
-  final void Function(String id, String taskId, int delta) taskStep;
-  final void Function(String id, String taskId, String name) taskRename;
-  final void Function(String id, String taskId) taskRemove;
+
+  /// Open a task's own sheet (task_sheet.dart).
+  final void Function(String id, String taskId) taskOpen;
   final ValueChanged<String> taskAdd;
 
   /// A task dragged by its handle from one place to another (positions before the move).
   final void Function(String id, int from, int to) taskMove;
-
-  /// A task's small items ("Grab a protein bar"): added, renamed, taken off by position.
-  final void Function(String id, String taskId, String item)? itemAdd;
-  final void Function(String id, String taskId, int index, String item)?
-  itemRename;
-  final void Function(String id, String taskId, int index)? itemRemove;
 
   /// Rings this commitment's alarm in a few seconds, to try it out.
   final ValueChanged<String> test;
@@ -92,7 +79,7 @@ class CommitmentSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: _NameField(
+                child: NameField(
                   key: ValueKey('name:${c.id}'),
                   name: c.name,
                   label: 'Commitment name',
@@ -274,20 +261,7 @@ class _TaskList extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       itemCount: c.tasks.length,
       onReorderItem: (from, to) => a?.taskMove(c.id, from, to),
-      proxyDecorator: (child, index, animation) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: RhythmColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x26000000),
-              offset: Offset(0, 4),
-              blurRadius: 12,
-            ),
-          ],
-        ),
-        child: child,
-      ),
+      proxyDecorator: liftedRow,
       itemBuilder: (context, i) {
         final t = c.tasks[i];
         return DecoratedBox(
@@ -310,6 +284,8 @@ class _TaskList extends StatelessWidget {
   }
 }
 
+/// One task: its name with its small items under it, its rough minutes and the handle. A tap opens
+/// its sheet, where all of them are changed.
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.commitmentId,
@@ -329,312 +305,79 @@ class _TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = actions;
     final t = task;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final items = t.items.join(' · ');
+    return Row(
       children: [
-        _main(a, t),
-        for (var i = 0; i < t.items.length; i++)
-          _ItemRow(
-            key: ValueKey('item:$commitmentId:${t.id}:$i:${t.items[i]}'),
-            item: t.items[i],
-            onRename: a?.itemRename == null
-                ? null
-                : (name) => a!.itemRename!(commitmentId, t.id, i, name),
-            onRemove: a?.itemRemove == null
-                ? null
-                : () => a!.itemRemove!(commitmentId, t.id, i),
-          ),
-        if (t.items.length < maxTaskItems)
-          _AddItem(
-            key: ValueKey('add-item:$commitmentId:${t.id}'),
-            task: t.name,
-            onAdd: a?.itemAdd == null
-                ? null
-                : (item) => a!.itemAdd!(commitmentId, t.id, item),
-          ),
-      ],
-    );
-  }
-
-  Widget _main(RoutineActions? a, RoutineTask t) {
-    return SizedBox(
-      height: 52,
-      child: Row(
-        children: [
-          Transform.translate(
-            offset: const Offset(-8, 0),
-            child: Press(
-              onTap: a == null ? null : () => a.taskRemove(commitmentId, t.id),
-              label: 'Remove ${t.name}',
-              child: const SizedBox(
-                width: 36,
-                height: 44,
-                child: Center(
-                  child: Text(
-                    '×',
-                    style: TextStyle(
-                      fontFamily: RhythmType.family,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w500,
-                      color: RhythmColors.inkMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: _NameField(
-              key: ValueKey('task:$commitmentId:${t.id}'),
-              name: t.name,
-              label: 'Task name',
-              style: const TextStyle(
-                fontFamily: RhythmType.family,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: RhythmColors.ink,
-              ),
-              onDone: a == null
-                  ? null
-                  : (name) => a.taskRename(commitmentId, t.id, name),
-            ),
-          ),
-          _MiniStepper(
-            value: '~${t.minutes} min',
-            what: t.name,
-            atLeast: t.minutes <= 1,
-            atMost: t.minutes >= 120,
-            onLess: a == null ? null : () => a.taskStep(commitmentId, t.id, -1),
-            onMore: a == null ? null : () => a.taskStep(commitmentId, t.id, 1),
-          ),
-          _Handle(
-            index: index,
-            what: t.name,
-            onUp: a == null || index == 0
-                ? null
-                : () => a.taskMove(commitmentId, index, index - 1),
-            onDown: a == null || index == count - 1
-                ? null
-                : () => a.taskMove(commitmentId, index, index + 1),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A small item under its task: "·", its name to edit, and × to take it off.
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({super.key, required this.item, this.onRename, this.onRemove});
-
-  final String item;
-  final ValueChanged<String>? onRename;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 36,
-    child: Row(
-      children: [
-        const SizedBox(
-          width: 30,
-          child: Text('·', textAlign: TextAlign.right, style: _muted),
-        ),
-        const SizedBox(width: 6),
         Expanded(
-          child: _NameField(
-            name: item,
-            label: 'Reminder',
-            style: _item,
-            onDone: onRename,
-          ),
-        ),
-        Press(
-          onTap: onRemove,
-          label: 'Remove $item',
-          child: const SizedBox(
-            width: 36,
-            height: 36,
-            child: Center(child: Text('×', style: _muted)),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// "+ Add a reminder" under a task; a tap turns it into an empty field, and what's typed is
-/// added when done (nothing if left empty).
-class _AddItem extends StatefulWidget {
-  const _AddItem({super.key, required this.task, this.onAdd});
-
-  final String task;
-  final ValueChanged<String>? onAdd;
-
-  @override
-  State<_AddItem> createState() => _AddItemState();
-}
-
-class _AddItemState extends State<_AddItem> {
-  final _text = TextEditingController();
-  final _focus = FocusNode();
-  bool _typing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (!_focus.hasFocus) _done();
-    });
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _done() {
-    final item = _text.text.trim();
-    _text.clear();
-    setState(() => _typing = false);
-    if (item.isNotEmpty) widget.onAdd?.call(item);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_typing) {
-      return Press(
-        onTap: widget.onAdd == null
-            ? null
-            : () {
-                setState(() => _typing = true);
-                _focus.requestFocus();
-              },
-        label: 'Add a reminder to ${widget.task}',
-        child: const SizedBox(
-          height: 28,
-          child: Padding(
-            padding: EdgeInsets.only(left: 36),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Text('+ Reminder', style: _small),
-            ),
-          ),
-        ),
-      );
-    }
-    return SizedBox(
-      height: 36,
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 30,
-            child: Text('·', textAlign: TextAlign.right, style: _muted),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Semantics(
-              label: 'New reminder for ${widget.task}',
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: _text,
-                  focusNode: _focus,
-                  maxLength: nameLength,
-                  style: _item,
-                  cursorColor: RhythmColors.accentText,
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _focus.unfocus(),
-                  decoration: const InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    counterText: '',
-                    hintText: 'Grab a protein bar',
+          child: Press(
+            onTap: a == null ? null : () => a.taskOpen(commitmentId, t.id),
+            label: [
+              '${t.name}, about ${t.minutes} min',
+              if (t.items.isNotEmpty) 'Don’t forget ${t.items.join(', ')}',
+              'Change',
+            ].join('. '),
+            child: ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(t.name, style: _taskName),
+                            if (items.isNotEmpty) Text(items, style: _items),
+                          ],
+                        ),
+                      ),
+                      Text('~${t.minutes} min', style: _minutes),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        ReorderHandle(
+          index: index,
+          what: t.name,
+          onUp: a == null || index == 0
+              ? null
+              : () => a.taskMove(commitmentId, index, index - 1),
+          onDown: a == null || index == count - 1
+              ? null
+              : () => a.taskMove(commitmentId, index, index + 1),
+        ),
+      ],
     );
   }
 }
 
-const _item = TextStyle(
+const _taskName = TextStyle(
   fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
+  fontSize: 16,
+  fontWeight: FontWeight.w600,
   color: RhythmColors.ink,
 );
 
-const _small = TextStyle(
+const _items = TextStyle(
   fontFamily: RhythmType.family,
-  fontSize: 12.5,
-  fontWeight: FontWeight.w600,
+  fontSize: 14,
+  fontWeight: FontWeight.w500,
   color: RhythmColors.inkMuted,
 );
 
-/// Three lines to drag a task by; with TalkBack, "Move up" and "Move down".
-class _Handle extends StatelessWidget {
-  const _Handle({
-    required this.index,
-    required this.what,
-    this.onUp,
-    this.onDown,
-  });
-
-  final int index;
-  final String what;
-  final VoidCallback? onUp;
-  final VoidCallback? onDown;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Reorder $what',
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Move up'): ?onUp,
-        const CustomSemanticsAction(label: 'Move down'): ?onDown,
-      },
-      child: ReorderableDragStartListener(
-        index: index,
-        child: const SizedBox(
-          width: 36,
-          height: 44,
-          child: Center(
-            child: SizedBox(
-              width: 16,
-              height: 12,
-              child: CustomPaint(painter: _HandlePainter()),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HandlePainter extends CustomPainter {
-  const _HandlePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..color = RhythmColors.inkMuted
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    for (final y in [1.0, size.height / 2, size.height - 1]) {
-      canvas.drawLine(Offset(1, y), Offset(size.width - 1, y), pen);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_HandlePainter oldDelegate) => false;
-}
+const _minutes = TextStyle(
+  fontFamily: RhythmType.family,
+  fontSize: 14,
+  fontWeight: FontWeight.w600,
+  color: RhythmColors.ink,
+  fontFeatures: RhythmType.tabular,
+);
 
 class _UndoLine extends StatelessWidget {
   const _UndoLine({required this.removed, this.actions});
@@ -670,74 +413,6 @@ class _UndoLine extends StatelessWidget {
   );
 }
 
-/// The − value + of a task row, smaller than a settings stepper so the name has room.
-class _MiniStepper extends StatelessWidget {
-  const _MiniStepper({
-    required this.value,
-    required this.what,
-    this.atLeast = false,
-    this.atMost = false,
-    this.onLess,
-    this.onMore,
-  });
-
-  final String value;
-  final String what;
-  final bool atLeast;
-  final bool atMost;
-  final VoidCallback? onLess;
-  final VoidCallback? onMore;
-
-  Widget _button(String sign, String label, VoidCallback? onTap) => Semantics(
-    enabled: onTap != null,
-    child: Press(
-      onTap: onTap,
-      label: label,
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: RhythmColors.ground,
-          shape: BoxShape.circle,
-        ),
-        child: Text(
-          sign,
-          style: TextStyle(
-            fontFamily: RhythmType.family,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: onTap == null ? RhythmColors.rail : RhythmColors.ink,
-          ),
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      _button('−', 'Less: $what', atLeast ? null : onLess),
-      SizedBox(
-        width: 64,
-        child: Text(
-          value,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: RhythmType.family,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: RhythmColors.ink,
-            fontFeatures: RhythmType.tabular,
-          ),
-        ),
-      ),
-      _button('+', 'More: $what', atMost ? null : onMore),
-    ],
-  );
-}
-
 class _TimeChip extends StatelessWidget {
   const _TimeChip({required this.text, required this.label, this.onTap});
 
@@ -750,85 +425,6 @@ class _TimeChip extends StatelessWidget {
     onTap: onTap,
     label: label,
     child: RhythmChip(text, size: ChipSize.value),
-  );
-}
-
-/// A name edited in place: it saves when the keyboard's Done is pressed or focus leaves. An empty
-/// name goes back to what it was.
-class _NameField extends StatefulWidget {
-  const _NameField({
-    super.key,
-    required this.name,
-    required this.label,
-    required this.style,
-    this.onDone,
-  });
-
-  final String name;
-  final String label;
-  final TextStyle style;
-  final ValueChanged<String>? onDone;
-
-  @override
-  State<_NameField> createState() => _NameFieldState();
-}
-
-class _NameFieldState extends State<_NameField> {
-  late final _text = TextEditingController(text: widget.name);
-  final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (!_focus.hasFocus) _done();
-    });
-  }
-
-  @override
-  void didUpdateWidget(_NameField old) {
-    super.didUpdateWidget(old);
-    if (!_focus.hasFocus && widget.name != _text.text) _text.text = widget.name;
-  }
-
-  void _done() {
-    final name = _text.text.trim();
-    if (name.isEmpty || name == widget.name) {
-      _text.text = widget.name;
-      return;
-    }
-    widget.onDone?.call(name);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: widget.label,
-    child: Material(
-      type: MaterialType.transparency,
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        enabled: widget.onDone != null,
-        maxLength: nameLength,
-        style: widget.style,
-        cursorColor: RhythmColors.accentText,
-        textCapitalization: TextCapitalization.sentences,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _focus.unfocus(),
-        decoration: const InputDecoration(
-          isCollapsed: true,
-          border: InputBorder.none,
-          counterText: '',
-        ),
-      ),
-    ),
   );
 }
 

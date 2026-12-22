@@ -346,6 +346,25 @@ void main() {
     await expectScreen(tester, 'settings-commitment');
   });
 
+  testWidgets('My rhythm: a task of the gym, with its small items', (
+    tester,
+  ) async {
+    await open(tester);
+    await openStop(tester, '8:30 am, Gym');
+    final row = find.byWidgetPredicate(
+      (w) =>
+          w is Press &&
+          (w.label?.startsWith('Head out to the gym, about') ?? false),
+    );
+    await tester.runAsync(
+      () => Scrollable.ensureVisible(tester.element(row), alignment: 0.5),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-task');
+  });
+
   testWidgets('My rhythm: the wake up page', (tester) async {
     await open(tester);
     await openStop(tester, '7:45 am, Wake up');

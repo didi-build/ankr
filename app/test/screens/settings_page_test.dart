@@ -14,8 +14,10 @@ import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/screens/settings/settings_page.dart';
+import 'package:ankr/screens/settings/task_sheet.dart';
 import 'package:ankr/ui/account_sheet.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:ankr/ui/person_button.dart';
 import 'package:ankr/ui/press.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -604,57 +606,132 @@ void main() {
       expect(saved()?.commitments.single.days, 0x17);
     });
 
-    testWidgets('a task\'s minutes move the ring time live', (tester) async {
+    Finder taskRow(String name) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith('$name, about ') ?? false),
+    );
+
+    Future<void> openTask(WidgetTester tester, String name) async {
+      await tester.ensureVisible(taskRow(name));
+      await tester.pumpAndSettle();
+      await tester.tap(taskRow(name));
+      await tester.pumpAndSettle();
+    }
+
+    final adding = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'Add something small',
+    );
+
+    Future<void> addItem(WidgetTester tester, String item) async {
+      await tester.enterText(adding, item);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    List<String>? lastItems() => saved()?.commitments.single.tasks.last.items;
+
+    testWidgets('a task opens its sheet, and its minutes move the ring time', (
+      tester,
+    ) async {
       await openGym(tester);
       await show(tester, 'Alarm rings at');
       expect(find.text('8:00 am'), findsOneWidget);
-      await show(tester, '~10 min');
-      await tester.tap(pressLabelled('More: Head out to the gym'));
+      await openTask(tester, 'Head out to the gym');
+      await tester.tap(pressLabelled('More: Takes about'));
       await tester.pumpAndSettle();
+      expect(find.text('11 min'), findsOneWidget);
+      await tester.tap(pressLabelled('Close Head out to the gym'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsNothing);
       await show(tester, 'Alarm rings at');
       expect(find.text('7:59 am'), findsOneWidget);
       expect(find.text('26 min of tasks + 5 min buffer'), findsOneWidget);
     });
 
-    testWidgets('× removes a task and Undo puts it back', (tester) async {
+    testWidgets('Remove this task closes the sheet, and Undo puts it back', (
+      tester,
+    ) async {
       await openGym(tester);
-      await show(tester, 'Fill my water bottle');
+      await openTask(tester, 'Fill my water bottle');
       await tester.tap(pressLabelled('Remove Fill my water bottle'));
       await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsNothing);
       expect(find.text('Removed “Fill my water bottle”.'), findsOneWidget);
       expect(
         saved()?.commitments.single.tasks.map((t) => t.id),
         isNot(contains('water')),
       );
+      await tester.ensureVisible(pressLabelled('Undo'));
+      await tester.pumpAndSettle();
       await tester.tap(pressLabelled('Undo'));
       await tester.pumpAndSettle();
       expect(saved()?.commitments.single.tasks[2].id, 'water');
       expect(find.textContaining('Removed'), findsNothing);
     });
 
-    testWidgets('a reminder is added under a task and taken off with ×', (
+    testWidgets('small items are added one after another, and taken off', (
       tester,
     ) async {
       await openGym(tester);
-      final add = pressLabelled('Add a reminder to Head out to the gym');
-      await tester.ensureVisible(add);
+      await openTask(tester, 'Head out to the gym');
+      await addItem(tester, 'Protein bar');
+      // The keyboard stays up for the next one.
+      expect(tester.testTextInput.isVisible, isTrue);
+      await addItem(tester, 'Headphones');
+      expect(lastItems(), ['Protein bar', 'Headphones']);
+      await tester.tap(pressLabelled('Remove Protein bar'));
       await tester.pumpAndSettle();
-      await tester.tap(add);
+      expect(lastItems(), ['Headphones']);
+      await tester.tap(pressLabelled('Close Head out to the gym'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) => w is EditableText && w.controller.text.isEmpty,
-        ),
-        'Grab a protein bar',
+      expect(find.text('Headphones'), findsOneWidget);
+    });
+
+    testWidgets('closing the sheet keeps what was being typed', (tester) async {
+      await openGym(tester);
+      await openTask(tester, 'Head out to the gym');
+      await tester.enterText(adding, 'Keys');
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsNothing);
+      expect(lastItems(), ['Keys']);
+    });
+
+    testWidgets('a small item drags to a new place without moving the sheet', (
+      tester,
+    ) async {
+      await openGym(tester);
+      await openTask(tester, 'Head out to the gym');
+      await addItem(tester, 'Protein bar');
+      await addItem(tester, 'Headphones');
+      await addItem(tester, 'Lock');
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.bySemanticsLabel('Reorder Protein bar')),
       );
+      await tester.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 7; i++) {
+        await gesture.moveBy(const Offset(0, 20));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsOneWidget);
+      expect(lastItems(), ['Headphones', 'Lock', 'Protein bar']);
+    });
+
+    testWidgets('+ Add a task opens the new task, its name ready to type', (
+      tester,
+    ) async {
+      await openGym(tester);
+      await tester.ensureVisible(pressLabelled('Add a task to Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Add a task to Gym'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      tester.testTextInput.enterText('Find my keys');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(saved()?.commitments.single.tasks.last.items, [
-        'Grab a protein bar',
-      ]);
-      await tester.tap(pressLabelled('Remove Grab a protein bar'));
-      await tester.pumpAndSettle();
-      expect(saved()?.commitments.single.tasks.last.items, isEmpty);
+      expect(saved()?.commitments.single.tasks.last.name, 'Find my keys');
     });
 
     testWidgets('a task drags by its handle to a new place', (tester) async {
@@ -663,8 +740,8 @@ void main() {
       final handle = find.bySemanticsLabel('Reorder Pack my gym bag');
       final gesture = await tester.startGesture(tester.getCenter(handle));
       await tester.pump(const Duration(milliseconds: 100));
-      // Up two rows and a bit (each with its "+ Reminder" line): above "Put on gym clothes".
-      for (var i = 0; i < 9; i++) {
+      // Up two rows and a bit : above "Put on gym clothes".
+      for (var i = 0; i < 6; i++) {
         await gesture.moveBy(const Offset(0, -20));
         await tester.pump(const Duration(milliseconds: 50));
       }

@@ -31,6 +31,7 @@ The alarm, the checklist, the floating card and Looking back all read a commitme
 3. **A commitment's order is its own.** The routine's order is only where its steps start; `syncShared` never moves a task.
 4. **A change that breaks a commitment is refused**, for example a longer step that would make an alarm ring before midnight, or a commitment going over 20 tasks. The rules are `validRoutines`, run after the refresh.
 5. **Routines don't hold other routines** for now: a routine's steps can't be linked.
+6. **A commitment's page shows its tasks as one plain list** (name, small items under it, rough minutes, a handle to drag). A tap on a task opens a sheet with its name, "Takes about", its small items under "Don't forget" and "Remove this task". This replaces editing everything on the row (ADR 0031), which cut off names and had no room for what a shared step needs.
 
 ## Consequences
 

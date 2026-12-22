@@ -130,6 +130,16 @@ void main() {
       removeTaskItem(two, 'gym', 'out', 0)!.commitments.single.tasks.last.items,
       ['Keys'],
     );
+    expect(
+      moveTaskItem(
+        two,
+        'gym',
+        'out',
+        0,
+        1,
+      )!.commitments.single.tasks.last.items,
+      ['Keys', 'Grab a protein bar'],
+    );
     expect(addTaskItem(r, 'gym', 'out', '   '), isNull);
     var full = r;
     for (var i = 0; i < 8; i++) {
