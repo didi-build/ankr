@@ -164,11 +164,11 @@ class FakePhoneReady implements PhoneReady {
     String runId,
     ReadyAction action, {
     String? taskId,
-    int? item,
+    int? at,
   }) async {
     final r = run;
     if (r == null || r.id != runId) return null;
-    steps.add([action.name, ?taskId, ?item].join(' '));
+    steps.add([action.name, ?taskId, ?at].join(' '));
     final tasks = [...r.tasks];
     var current = r.current;
     var done = r.done;
@@ -213,11 +213,13 @@ class FakePhoneReady implements PhoneReady {
         final i = tasks.indexWhere((t) => t.id == taskId);
         tasks[i] = with_(tasks[i], ReadyStatus.open);
         current = taskId;
+      case ReadyAction.move:
+        return run = r.moved(taskId!, at!);
       case ReadyAction.itemDone || ReadyAction.itemSkip || ReadyAction.itemOpen:
         final i = tasks.indexWhere((t) => t.id == taskId);
         tasks[i] = with_(tasks[i], tasks[i].status, [
           for (final (n, x) in tasks[i].items.indexed)
-            n != item
+            n != at
                 ? x
                 : ReadyItem(x.name, switch (action) {
                     ReadyAction.itemDone => ReadyStatus.done,

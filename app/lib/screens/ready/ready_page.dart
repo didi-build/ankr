@@ -99,7 +99,20 @@ class _ReadyPageState extends State<ReadyPage> {
       widget.runId,
       ReadyAction.item(status),
       taskId: taskId,
-      item: item,
+      at: item,
+    );
+    if (mounted && run != null) setState(() => _run = run);
+  }
+
+  /// A task dragged to another place: shown there at once, then as the phone has it.
+  Future<void> _move(String taskId, int to) async {
+    final phone = AppScope.of(context).phoneReady;
+    setState(() => _run = _run?.moved(taskId, to));
+    final run = await phone.act(
+      widget.runId,
+      ReadyAction.move,
+      taskId: taskId,
+      at: to,
     );
     if (mounted && run != null) setState(() => _run = run);
   }
@@ -121,6 +134,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onArrival: () => _act(ReadyAction.arrival),
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
+        onMove: _move,
         onClose: widget.onClose,
       ),
     );

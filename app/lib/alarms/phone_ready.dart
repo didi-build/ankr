@@ -98,6 +98,37 @@ class ReadyRun {
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
 
+  /// With open task [taskId] dragged to place [to] (counted without it), as CommitmentRun.move does
+  /// it: above the current one it becomes current, just before it; the current one dragged down
+  /// gives way to the first open task. Shown until the phone answers.
+  ReadyRun moved(String taskId, int to) {
+    final task = tasks.where((t) => t.id == taskId && t.open).firstOrNull;
+    if (done || task == null) return this;
+    final next = [
+      for (final t in tasks)
+        if (t.id != taskId) t,
+    ];
+    final currentAt = next.indexWhere((t) => t.id == current);
+    var at = to.clamp(0, next.length);
+    var now = current;
+    if (currentAt >= 0 && at <= currentAt) {
+      at = currentAt;
+      now = taskId;
+    }
+    next.insert(at, task);
+    if (current == taskId) now = next.firstWhere((t) => t.open).id;
+    return ReadyRun(
+      id: id,
+      name: name,
+      startAt: startAt,
+      tasks: next,
+      current: now,
+      done: done,
+      arrivedAt: arrivedAt,
+      noGym: noGym,
+    );
+  }
+
   /// The snapshot CommitmentRun.snapshot() writes, or null if it can't be read.
   static ReadyRun? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -169,7 +200,10 @@ enum ReadyAction {
   /// A small item is ticked, skipped, or open again.
   itemDone,
   itemSkip,
-  itemOpen;
+  itemOpen,
+
+  /// A task is dragged to another place, in this checklist only.
+  move;
 
   /// The step that leaves a small item [status].
   static ReadyAction item(ReadyStatus status) => switch (status) {
@@ -184,13 +218,13 @@ abstract interface class PhoneReady {
   /// Run [runId]'s checklist, or null when the phone has no such run.
   Future<ReadyRun?> load(String runId);
 
-  /// Takes one step (on small item [item] of [taskId], for those); answers the checklist after
-  /// it, or null.
+  /// Takes one step; answers the checklist after it, or null. [at] is the small item's place in
+  /// [taskId], or where [taskId] is dragged to.
   Future<ReadyRun?> act(
     String runId,
     ReadyAction action, {
     String? taskId,
-    int? item,
+    int? at,
   });
 
   /// The app went to the background with the checklist open: it floats over other apps.
@@ -214,12 +248,12 @@ class DevicePhoneReady implements PhoneReady {
     String runId,
     ReadyAction action, {
     String? taskId,
-    int? item,
+    int? at,
   }) => _call('readyAct', {
     'run': runId,
     'action': action.name,
     'task': taskId,
-    'item': item,
+    'at': at,
   });
 
   @override

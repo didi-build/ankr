@@ -221,6 +221,65 @@ void main() {
     });
   });
 
+  group('hold and drag', () {
+    // Holds [title], then drags it by [dy].
+    Future<void> drag(WidgetTester tester, String title, double dy) async {
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text(title)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await hold.moveBy(Offset(0, dy / 2));
+      await tester.pump();
+      await hold.moveBy(Offset(0, dy / 2));
+      await tester.pumpAndSettle();
+      await hold.up();
+      await tester.pumpAndSettle();
+    }
+
+    List<String> order() => [for (final t in phone.run!.tasks) t.id];
+
+    testWidgets('moves a later task, for this checklist only', (tester) async {
+      await open(tester);
+      await drag(tester, 'Pack my gym bag', -50);
+      expect(phone.steps, ['move bag 2']);
+      expect(order(), ['teeth', 'clothes', 'bag', 'water', 'out']);
+      expect(phone.run!.current, 'teeth');
+      expect(
+        tester.getTopLeft(find.text('Pack my gym bag')).dy,
+        lessThan(tester.getTopLeft(find.text('Fill my water bottle')).dy),
+      );
+      expect(services.outbox.latestRoutines, isNull, reason: 'My rhythm stays');
+    });
+
+    testWidgets('above the current task, it is the one to do now', (
+      tester,
+    ) async {
+      await open(tester);
+      await drag(tester, 'Fill my water bottle', -250);
+      expect(order().first, 'water');
+      expect(phone.run!.current, 'water');
+    });
+
+    testWidgets('the current task dragged down gives way to the next', (
+      tester,
+    ) async {
+      await open(tester);
+      await drag(tester, 'Brush my teeth', 90);
+      expect(phone.run!.current, 'clothes');
+      expect(order().first, 'clothes');
+      // Still swiped as before.
+      await swipe(tester, 'Put on gym clothes', 300);
+      expect(phone.steps.last, 'done');
+    });
+
+    testWidgets('a done task stays where it is', (tester) async {
+      await open(tester);
+      await swipe(tester, 'Brush my teeth', 300);
+      await drag(tester, 'Brush my teeth', 200);
+      expect(phone.steps, ['done']);
+    });
+  });
+
   test('a snapshot reads each small item with its state', () {
     ReadyRun? read(Object? statuses) => ReadyRun.fromJson({
       'id': 'r1',
