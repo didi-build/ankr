@@ -171,8 +171,13 @@ class FakePhoneReady implements PhoneReady {
     var done = r.done;
     int? arrivedAt = r.arrivedAt;
     var noGym = r.noGym;
-    ReadyTask with_(ReadyTask t, ReadyStatus s) =>
-        ReadyTask(id: t.id, name: t.name, minutes: t.minutes, status: s);
+    ReadyTask with_(ReadyTask t, ReadyStatus s) => ReadyTask(
+      id: t.id,
+      name: t.name,
+      minutes: t.minutes,
+      status: s,
+      items: t.items,
+    );
     String? firstOpen() => tasks.where((t) => t.open).firstOrNull?.id;
     switch (action) {
       case ReadyAction.done || ReadyAction.skip:

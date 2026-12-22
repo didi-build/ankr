@@ -264,6 +264,15 @@ final class ReadyFloat {
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
+        if (task != null) {
+            // Its small items, one a line: "· Grab a protein bar".
+            for (String item : task.items) {
+                TextView line = AlarmViews.text(c, "· " + item, 14, 400, AlarmViews.MUTED);
+                line.setMaxLines(1);
+                line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                words.addView(line);
+            }
+        }
         front.addView(words, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         if (task != null) {
@@ -275,7 +284,8 @@ final class ReadyFloat {
                             : AlarmViews.MUTED);
             front.addView(mins);
         }
-        band.setFront(front, name, arriving);
+        band.setFront(front, task == null || task.items.isEmpty() ? name
+                : name + ". Also: " + String.join(", ", task.items), arriving);
         band.onDone = () -> step(c, run, "done");
         band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,

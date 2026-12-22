@@ -108,6 +108,34 @@ void main() {
     expect(find.text('8 min ahead'), findsOneWidget);
   });
 
+  testWidgets('the current task shows its small items under its name', (
+    tester,
+  ) async {
+    final r = phone.run!;
+    phone.run = ReadyRun(
+      id: r.id,
+      name: r.name,
+      startAt: r.startAt,
+      tasks: [
+        ReadyTask(
+          id: r.tasks.first.id,
+          name: r.tasks.first.name,
+          minutes: r.tasks.first.minutes,
+          status: ReadyStatus.open,
+          items: const ['Floss', 'Mouthwash'],
+        ),
+        ...r.tasks.skip(1),
+      ],
+      current: r.current,
+      done: false,
+      arrivedAt: null,
+      noGym: false,
+    );
+    await open(tester);
+    expect(find.text('· Floss'), findsOneWidget);
+    expect(find.text('· Mouthwash'), findsOneWidget);
+  });
+
   testWidgets('a done task swiped left shows Not done, which opens it again', (
     tester,
   ) async {

@@ -15,6 +15,7 @@ class RoutineTask {
     required this.id,
     required this.name,
     required this.minutes,
+    this.items = const [],
   });
 
   /// Made on the phone; stays when the task is renamed, so history can follow it.
@@ -24,7 +25,24 @@ class RoutineTask {
   /// Rough minutes it takes ("~5 min").
   final int minutes;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'minutes': minutes};
+  /// Small things that go with it, too quick for a line of their own ("Grab a protein bar"):
+  /// shown under the task while it's current, with no time and no tick (Didi, 2026-12-22).
+  final List<String> items;
+
+  RoutineTask copyWith({String? name, int? minutes, List<String>? items}) =>
+      RoutineTask(
+        id: id,
+        name: name ?? this.name,
+        minutes: minutes ?? this.minutes,
+        items: items ?? this.items,
+      );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'minutes': minutes,
+    'items': items,
+  };
 }
 
 /// How a stop on the day reaches you (ADR 0032): an alarm (full screen or banner, rings until
@@ -228,6 +246,9 @@ const bufferMinutesRange = (0, 60);
 const maxCommitments = 10;
 const maxTasks = 20;
 
+/// The most small items one task can have.
+const maxTaskItems = 8;
+
 /// The snooze offered at ring [ring] (0 = the first); null once the ladder runs out.
 int? snoozeFor(int ring) =>
     ring >= 0 && ring < snoozeLadder.length ? snoozeLadder[ring] : null;
@@ -305,8 +326,8 @@ bool rings(Routines r, AlertStyle style) =>
 final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 
 /// Whether the settings make sense: minutes within the day, a start before the end, names of 1
-/// to 60 characters, tasks of 1 to 120 minutes, a buffer of 0 to 60, unique ids, and an alarm
-/// that rings on the same day.
+/// to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
+/// buffer of 0 to 60, unique ids, and an alarm that rings on the same day.
 bool validRoutines(Routines r) {
   bool minuteOfDay(int n) => n >= 0 && n < 24 * 60;
   bool mask(int n) => n >= 0 && n <= everyDay;
@@ -334,7 +355,9 @@ bool validRoutines(Routines r) {
           (t) =>
               _id.hasMatch(t.id) &&
               name(t.name) &&
-              between(t.minutes, taskMinutesRange),
+              between(t.minutes, taskMinutesRange) &&
+              t.items.length <= maxTaskItems &&
+              t.items.every(name),
         ) &&
         ringMinutes(c) >= 0,
   );
@@ -402,6 +425,7 @@ Commitment? _commitmentFrom(Object? value) {
                   id: t['id'] as String,
                   name: t['name'] as String,
                   minutes: _int(t['minutes'])!,
+                  items: _itemsFrom(t['items']),
                 ),
           ]
         : const [],
@@ -409,3 +433,11 @@ Commitment? _commitmentFrom(Object? value) {
     vibrate: value['vibrate'] is bool ? value['vibrate'] as bool : true,
   );
 }
+
+/// A task's small items: the strings of a list; anything else is none.
+List<String> _itemsFrom(Object? value) => value is List
+    ? [
+        for (final x in value)
+          if (x is String) x,
+      ]
+    : const [];

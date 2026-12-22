@@ -16,6 +16,7 @@ class ReadyTask {
     required this.name,
     required this.minutes,
     required this.status,
+    this.items = const [],
   });
 
   final String id;
@@ -24,6 +25,9 @@ class ReadyTask {
   /// Its rough minutes ("~5 min").
   final int minutes;
   final ReadyStatus status;
+
+  /// Small things that go with it ("Grab a protein bar"), shown while it's current.
+  final List<String> items;
 
   bool get open => status == ReadyStatus.open;
 }
@@ -102,6 +106,11 @@ class ReadyRun {
               id: t['id'] as String,
               name: t['name'] as String,
               minutes: t['minutes'] as int,
+              items: [
+                if (t['items'] case final List<Object?> items)
+                  for (final x in items)
+                    if (x is String) x,
+              ],
               status: switch (t['status']) {
                 'done' => ReadyStatus.done,
                 'skipped' => ReadyStatus.skipped,

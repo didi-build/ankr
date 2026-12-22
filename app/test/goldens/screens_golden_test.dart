@@ -68,7 +68,16 @@ void main() {
           .copyWith(
             wake: defaultRoutines.wake.copyWith(on: true, days: 0x1f),
             commitments: [
-              defaultRoutines.commitments.single.copyWith(days: 0x15),
+              defaultRoutines.commitments.single.copyWith(
+                days: 0x15,
+                // A small item under the last task (Didi, 2026-12-22).
+                tasks: [
+                  for (final t in defaultRoutines.commitments.single.tasks)
+                    t.id == 'out'
+                        ? t.copyWith(items: const ['Grab a protein bar'])
+                        : t,
+                ],
+              ),
             ],
           )
           .toJson();

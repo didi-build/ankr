@@ -112,6 +112,36 @@ void main() {
     expect(removeTask(r, 'gym', 'nope'), isNull);
   });
 
+  test('a task gets small items: added, renamed, taken off, at most 8', () {
+    final one = addTaskItem(r, 'gym', 'out', '  Grab a protein bar ')!;
+    expect(one.commitments.single.tasks.last.items, ['Grab a protein bar']);
+    final two = addTaskItem(one, 'gym', 'out', 'Keys')!;
+    expect(
+      renameTaskItem(
+        two,
+        'gym',
+        'out',
+        1,
+        'House keys',
+      )!.commitments.single.tasks.last.items,
+      ['Grab a protein bar', 'House keys'],
+    );
+    expect(
+      removeTaskItem(two, 'gym', 'out', 0)!.commitments.single.tasks.last.items,
+      ['Keys'],
+    );
+    expect(addTaskItem(r, 'gym', 'out', '   '), isNull);
+    var full = r;
+    for (var i = 0; i < 8; i++) {
+      full = addTaskItem(full, 'gym', 'out', 'Item $i')!;
+    }
+    expect(addTaskItem(full, 'gym', 'out', 'One more'), isNull);
+    expect(two.commitments.single.tasks.last.toJson()['items'], [
+      'Grab a protein bar',
+      'Keys',
+    ]);
+  });
+
   test('adds and renames tasks and commitments; an empty name is refused', () {
     final added = addTask(r, 'gym', 'new-1')!.commitments.single.tasks.last;
     expect((added.name, added.minutes), ('New task', 5));
