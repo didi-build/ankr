@@ -113,10 +113,14 @@ jobs:
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
           flutter --disable-analytics
+          # The version people read: pubspec's first two numbers, then the build number ("0.30.145").
+          VERSION="$(sed -nE 's/^version: ([0-9]+\.[0-9]+)\..*/\1/p' pubspec.yaml).$BUILD"
+          echo "$VERSION" > "$RUNNER_TEMP/version.txt"
           out=build/app/outputs/flutter-apk/app-release.apk
-          flutter build apk --release --build-number="$BUILD"
+          flutter build apk --release --build-name="$VERSION" --build-number="$BUILD"
           cp "$out" "$RUNNER_TEMP/ankr-next.apk"
-          ANKR_RELEASE=true ANKR_SELF_UPDATE=true flutter build apk --release --build-number="$BUILD"
+          ANKR_RELEASE=true ANKR_SELF_UPDATE=true \
+            flutter build apk --release --build-name="$VERSION" --build-number="$BUILD"
           cp "$out" "$RUNNER_TEMP/ankr.apk"
       - name: Check each APK's package and signing key
         env:
@@ -133,8 +137,8 @@ jobs:
             exit 1
           }
           # An installed Ankr finds updates by this number (ADR 0034).
-          "$tools/aapt2" dump badging "$apk" | grep -q "versionCode='$BUILD'" || {
-            echo "::error::$file must have versionCode $BUILD"
+          "$tools/aapt2" dump badging "$apk" | grep -q "versionCode='$BUILD' versionName='$(cat "$RUNNER_TEMP/version.txt")'" || {
+            echo "::error::$file must be version $(cat "$RUNNER_TEMP/version.txt"), versionCode $BUILD"
             exit 1
           }
           actual=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
@@ -175,6 +179,7 @@ jobs:
           path: |
             ${{ runner.temp }}/ankr-next.apk
             ${{ runner.temp }}/ankr.apk
+            ${{ runner.temp }}/version.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -199,7 +204,8 @@ jobs:
           RUN: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          # The app reads the version from this title and the build from the tag (ADR 0034).
           gh release create "flutter-next-$RUN" apk/ankr-next.apk apk/ankr.apk \
             --repo "$REPO" --target "$SHA" --prerelease --latest=false \
-            --title "Ankr, Flutter build $RUN" \
+            --title "Ankr $(cat apk/version.txt)" \
             --notes "Flutter app (ADR 0029). ankr.apk is the app itself, \"Ankr\" (build.didi.ankr); ankr-next.apk is the test build \"Ankr next\", which installs beside it. Built from $SHA."

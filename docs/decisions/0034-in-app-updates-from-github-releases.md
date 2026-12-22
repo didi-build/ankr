@@ -10,7 +10,7 @@ Every new build reached Didi's phone as a link in a chat. Didi asked (2026-12-22
 
 ## Decision
 
-1. **The build number is the CI run number.** `flutter.yml` passes it as the versionCode, and the same number is in the release's tag (`flutter-next-<n>`). CI checks the APK carries it.
+1. **The build number is the CI run number.** `flutter.yml` passes it as the versionCode, and the same number is in the release's tag (`flutter-next-<n>`). CI checks the APK carries it. The version people read is semver with that number last, `0.30.145` (Didi, 2026-12-22): `pubspec.yaml` gives the first two numbers, and the release's title (`Ankr 0.30.145`) tells the app a newer build's version.
 2. **The app reads GitHub's release list** (`lib/update/release_feed.dart`), without a token: when it opens, when it comes back after 10 minutes or more, and from Account > Developer > **Check for updates**. It takes the highest build whose release has an asset named exactly `ankr.apk`; `ankr-next.apk`, a different app, never counts.
 3. **Nothing downloads without a tap.** A newer build shows as a slim toast over the top of Today (**Download**, closed with × or a swipe up; Didi, 2026-12-22, in place of a tile in the page) and in Account. The tap downloads the APK into the app's cache, checks its size, and opens Android's own installer, where the person confirms. Closing the toast hides that build on Today until the app is opened fresh.
 4. **Android guards what gets installed**: it only replaces Ankr with an APK signed with the same key.

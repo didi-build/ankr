@@ -101,8 +101,7 @@ public class DevLogActivity extends Activity {
         StringBuilder r = new StringBuilder();
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            r.append("Ankr ").append(info.versionName)
-                    .append(" (").append(info.versionCode).append(")\n");
+            r.append("Ankr ").append(info.versionName).append('\n');
         } catch (Exception e) {
             r.append("Ankr (version unknown)\n");
         }

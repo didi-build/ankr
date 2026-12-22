@@ -36,7 +36,7 @@ UpdateToastView? updateToast(AppUpdater updater) {
 typedef UpdateRowView = ({String label, String? value});
 
 UpdateRowView? updateRow(AppUpdater updater) {
-  final build = 'Build ${updater.release?.build}';
+  final version = 'v${updater.release?.version}';
   return switch (updater.step) {
     UpdateStep.off => null,
     UpdateStep.none => (
@@ -48,13 +48,13 @@ UpdateRowView? updateRow(AppUpdater updater) {
         UpdateCheck.failed => 'Couldn’t check',
       },
     ),
-    UpdateStep.available => (label: 'Download update', value: build),
+    UpdateStep.available => (label: 'Download update', value: version),
     UpdateStep.downloading => (
       label: 'Downloading update',
       value: _percent(updater),
     ),
-    UpdateStep.ready => (label: 'Install update', value: build),
-    UpdateStep.failed => (label: 'Try the update again', value: build),
+    UpdateStep.ready => (label: 'Install update', value: version),
+    UpdateStep.failed => (label: 'Try the update again', value: version),
   };
 }
 

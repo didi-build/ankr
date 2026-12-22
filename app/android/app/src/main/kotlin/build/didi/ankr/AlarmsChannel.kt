@@ -13,7 +13,6 @@ package build.didi.ankr
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import io.flutter.plugin.common.BinaryMessenger
@@ -184,16 +183,9 @@ class AlarmsChannel(
 
     private fun clock(): String = SimpleDateFormat("MMM d HH:mm:ss", Locale.US).format(Date())
 
-    /** "v1.0.0 (24)": the app's version name and code. */
+    /** "v0.30.145": the version name, whose last part is the build number (ADR 0034). */
     private fun version(): String? = try {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            info.versionCode.toLong()
-        }
-        "v${info.versionName} ($code)"
+        "v${context.packageManager.getPackageInfo(context.packageName, 0).versionName}"
     } catch (e: Exception) {
         null
     }

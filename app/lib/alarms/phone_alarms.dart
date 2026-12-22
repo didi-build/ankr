@@ -58,7 +58,7 @@ abstract class PhoneAlarms {
   /// Opens the Developer log.
   Future<void> openDevLog();
 
-  /// "v1.0.0 (24)", or null off a phone.
+  /// "v0.30.139", or null off a phone.
   Future<String?> version();
 
   /// The first screen is in view: the phone notes how long the app took to open.

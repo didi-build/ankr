@@ -4,6 +4,8 @@
 name: ankr
 description: "Photo food log for routine eating: snap a meal, see the day's rhythm and the gaps between meals."
 publish_to: "none"
+# CI keeps the first two numbers and puts its build number last, "0.30.145" (ADR 0034). Bump the
+# middle one here for a bigger step; the last one never restarts.
 version: 0.30.0+30
 
 environment:
