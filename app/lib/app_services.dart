@@ -37,6 +37,9 @@ import 'data/today_planner.dart';
 import 'device.dart';
 import 'home_widget/widget_planner.dart';
 import 'startup_log.dart';
+import 'update/apk_downloads.dart';
+import 'update/app_updater.dart';
+import 'update/phone_updates.dart';
 
 class AppServices {
   AppServices({
@@ -63,13 +66,21 @@ class AppServices {
     this.phoneAlarms = const DevicePhoneAlarms(),
     PhoneRuns phoneRuns = const DevicePhoneRuns(),
     this.phoneReady = const DevicePhoneReady(),
+    PhoneUpdates phoneUpdates = const DevicePhoneUpdates(),
+    FetchApk? fetchApk,
   }) : zone = ValueNotifier(zone),
        signIn = SignInFlow(
          client: AuthClient(client, baseUrl),
          credentials: credentials,
          tokens: tokens,
        ),
-       cache = DataCache(store: answers, clock: clock) {
+       cache = DataCache(store: answers, clock: clock),
+       updater = AppUpdater(
+         client: client,
+         phone: phoneUpdates,
+         clock: clock,
+         fetchApk: fetchApk,
+       ) {
     initTimeZones();
     api = AnkrApi(
       client: client,
@@ -184,6 +195,9 @@ class AppServices {
   /// The mornings the phone's alarms kept, taken into the outbox (ADR 0031).
   late final PhoneRunInbox runInbox;
 
+  /// Finds, downloads and installs newer builds of Ankr (ADR 0034).
+  final AppUpdater updater;
+
   /// The get-ready checklists the phone keeps (ADR 0031; a fake in tests).
   final PhoneReady phoneReady;
 
@@ -224,6 +238,7 @@ class AppServices {
     alarms.start();
     homeWidget.start();
     routineAlarms.start();
+    updater.start().ignore();
   }
 
   /// Pages a nudge asked for, waiting for the shell (lib/links/app_links.dart).
@@ -270,6 +285,7 @@ class AppServices {
 
   void resumed() {
     _refreshZone().ignore();
+    updater.resumed();
     if (signIn.step != SignInStep.signedIn) return;
     _sendRuns().ignore();
     cache.invalidateAll();

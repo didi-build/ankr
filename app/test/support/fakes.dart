@@ -7,6 +7,7 @@ import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/alarms/speed_meter.dart';
 import 'package:ankr/auth/auth_client.dart';
 import 'package:ankr/auth/credentials.dart';
+import 'package:ankr/update/phone_updates.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -251,4 +252,41 @@ ReadyRun gymRun({
     current: current ?? tasks.where((t) => t.open).firstOrNull?.id ?? arrival,
     done: false,
   );
+}
+
+/// Where the updater reads GitHub's releases, for [FakeServer.routes].
+const releasesPath = '/repos/didi-build/ankr/releases';
+
+/// One of GitHub's releases as CI publishes them: the test app's APK, then Ankr's.
+Map<String, Object> release(int build, {int bytes = 1000}) => {
+  'tag_name': 'flutter-next-$build',
+  'assets': [
+    for (final name in ['ankr-next.apk', 'ankr.apk'])
+      {
+        'name': name,
+        'size': bytes,
+        'browser_download_url':
+            'https://github.com/didi-build/ankr/releases/download/flutter-next-$build/$name',
+      },
+  ],
+};
+
+/// The phone's side of app updates (UpdatesChannel.kt).
+class FakePhoneUpdates implements PhoneUpdates {
+  FakePhoneUpdates({this.build});
+
+  /// The installed build; null plays a build that doesn't update itself.
+  int? build;
+
+  /// The APKs Android's installer was opened with.
+  final opened = <String>[];
+
+  @override
+  Future<InstalledApp?> installed() async => switch (build) {
+    null => null,
+    final build => (build: build, folder: '/updates'),
+  };
+
+  @override
+  Future<void> install(String path) async => opened.add(path);
 }

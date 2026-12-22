@@ -66,6 +66,14 @@ The server works out the nudges; the app only rings them ([ADR 0022](../decision
 - **Only a banner while using the phone:** turn on **Display over other apps** for Ankr (from app version 19, turning on **Alarms** in My rhythm asks for it; a "Grant permission" line shows when it is missing).
 - **Fetches say `fetch failed`:** no signal or the server is down. The alarms already armed still ring.
 
+## Updates (Flutter app)
+
+Each merge to main that changes `app/` publishes `flutter-next-<build>`. Ankr on the phone finds it when opened (or from Account > Developer > **Check for updates**), and **Download** on Today's toast gets it and opens Android's installer ([ADR 0034](../decisions/0034-in-app-updates-from-github-releases.md)).
+
+- **First time:** Android asks to allow installs from Ankr. Allow it, go back, and tap **Install** if the installer closed.
+- **No toast for a build that is out:** Account shows the installed build number; builds before this feature say `(30)` and need one install by hand from the [releases page](https://github.com/didi-build/ankr/releases) (`ankr.apk`, not `ankr-next.apk`).
+- **"Couldn't check":** no signal, or GitHub's hourly limit for the network. Try again later.
+
 ## Install on the phone
 
 1. On the phone, open https://github.com/didi-build/ankr/releases/latest/download/ankr.apk (every merge to main that changes `android/` publishes a new release).

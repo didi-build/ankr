@@ -37,9 +37,11 @@ import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
 import '../../ui/toast.dart';
+import '../../update/app_updater.dart';
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart';
+import '../../view/update.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
 import 'stop_pages.dart';
@@ -147,6 +149,14 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     services.phoneAlarms.testCommitment(alarm).ignore();
     setState(() => _toast = testCommitmentSet(c.name));
+  }
+
+  /// The update row: gets the newer build once one is known, else looks for one.
+  void _update(AppUpdater updater) {
+    final act = updater.step == UpdateStep.none
+        ? updater.check
+        : updater.update;
+    act().ignore();
   }
 
   void _testNudge() {
@@ -388,7 +398,7 @@ class _SettingsPageState extends State<SettingsPage> {
           cache: services.cache,
           query: routinesQuery(services.api),
           builder: (context, _) => ListenableBuilder(
-            listenable: services.outbox,
+            listenable: Listenable.merge([services.outbox, services.updater]),
             builder: (context, _) => _build(context, account, settings),
           ),
         ),
@@ -539,6 +549,8 @@ class _SettingsPageState extends State<SettingsPage> {
             deleteNotice: _deleteNotice,
             onDelete: _delete,
             appVersion: _version,
+            update: updateRow(services.updater),
+            onUpdate: () => _update(services.updater),
             onTestNudge: _testNudge,
             onDevLog: () => services.phoneAlarms.openDevLog().ignore(),
           ),

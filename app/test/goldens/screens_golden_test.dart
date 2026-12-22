@@ -7,6 +7,8 @@
 // After a deliberate change to how a screen looks: `flutter test --update-goldens test/goldens`,
 // look at the new PNGs, and commit them with the change.
 
+import 'dart:async';
+
 import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/view/rhythm.dart';
@@ -20,6 +22,8 @@ import 'package:ankr/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ankr/ui/press.dart';
+import 'package:ankr/update/apk_downloads.dart';
+import 'package:ankr/update/phone_updates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../screens/today_page_test.dart'
@@ -89,6 +93,8 @@ void main() {
     PhoneAlarms phone = const NoPhoneAlarms(),
     String? link,
     PhoneReady? ready,
+    PhoneUpdates updates = const NoPhoneUpdates(),
+    FetchApk? fetchApk,
     String now = '2026-12-14T14:22',
   }) async {
     tester.view
@@ -115,6 +121,8 @@ void main() {
       listenLinks: (_) {},
       phoneAlarms: phone,
       phoneReady: ready ?? FakePhoneReady(null),
+      phoneUpdates: updates,
+      fetchApk: fetchApk,
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -141,6 +149,25 @@ void main() {
   testWidgets('Today with two logs', (tester) async {
     await open(tester);
     await expectScreen(tester, 'today');
+  });
+
+  testWidgets('Today with an app update, offered and downloading', (
+    tester,
+  ) async {
+    server.routes[releasesPath] = [release(140, bytes: 62718842)];
+    final apk = Completer<String>();
+    await open(
+      tester,
+      updates: FakePhoneUpdates(build: 139),
+      fetchApk: (_, onProgress) {
+        onProgress(0.42);
+        return apk.future;
+      },
+    );
+    await expectScreen(tester, 'today-update');
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'today-update-downloading');
   });
 
   testWidgets('Today while getting ready for the gym', (tester) async {

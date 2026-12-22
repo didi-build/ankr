@@ -9,6 +9,10 @@ plugins {
 val isRelease = (project.findProperty("ankr.release") as String?) == "true" ||
     System.getenv("ANKR_RELEASE") == "true"
 
+// A build that finds, downloads and installs its own updates from the GitHub releases (ADR 0034).
+// Off unless asked for, so a Play Store build never carries the install permission by accident.
+val updatesItself = System.getenv("ANKR_SELF_UPDATE") == "true"
+
 android {
     namespace = "build.didi.ankr"
     compileSdk = flutter.compileSdkVersion
@@ -28,12 +32,17 @@ android {
         // Same floor as the Trusted Web Activity (Android 7).
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+        // CI passes its run number as the build number (flutter.yml, ADR 0034); a build made by hand
+        // uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    if (updatesItself) {
+        sourceSets.getByName("release").manifest.srcFile("src/selfUpdate/AndroidManifest.xml")
     }
 
     // Release signing reads the key from the environment, never from the repo (ADR 0021): CI sets
@@ -79,6 +88,8 @@ flutter {
 }
 
 dependencies {
+    // FileProvider, which hands Android's installer a downloaded update (UpdatesChannel.kt).
+    implementation("androidx.core:core:1.16.0")
     // Android's account sheet: Google sign-in and passkeys (CredentialsChannel.kt).
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
