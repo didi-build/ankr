@@ -197,6 +197,10 @@ class FakePhoneReady implements PhoneReady {
         current = picked.id;
       case ReadyAction.arrival:
         current = arrival;
+      case ReadyAction.undo:
+        final i = tasks.indexWhere((t) => t.id == taskId);
+        tasks[i] = with_(tasks[i], ReadyStatus.open);
+        if (current == arrival) current = firstOpen();
     }
     return run = ReadyRun(
       id: r.id,

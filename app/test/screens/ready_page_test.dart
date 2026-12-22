@@ -108,7 +108,24 @@ void main() {
     expect(find.text('8 min ahead'), findsOneWidget);
   });
 
-  testWidgets('the arrival ends it, and Done closes it', (tester) async {
+  testWidgets('a done task swiped left shows Not done, which opens it again', (
+    tester,
+  ) async {
+    await open(tester);
+    await swipe(tester, 'Brush my teeth', 300);
+    expect(phone.steps, ['done']);
+    expect(find.text('Not done'), findsNothing);
+    await swipe(tester, 'Brush my teeth', -200);
+    await tester.tap(find.text('Not done'));
+    await tester.pumpAndSettle();
+    expect(phone.steps, ['done', 'undo teeth']);
+    expect(find.text('5 min ahead'), findsOneWidget);
+    expect(find.text('Not done'), findsNothing);
+  });
+
+  testWidgets('the arrival is acknowledged, then the page closes itself', (
+    tester,
+  ) async {
     phone.run = gymRun(
       startAt: at('2026-12-14T08:30'),
       statuses: {
@@ -122,7 +139,8 @@ void main() {
     expect(phone.steps, ['done']);
     expect(find.text('At the gym.'), findsOneWidget);
     expect(find.text('Arrived 8:14, 16 min early.'), findsOneWidget);
-    await tester.tap(find.text('Done'));
+    expect(find.text('Done'), findsNothing, reason: 'no page to close');
+    await tester.pump(const Duration(milliseconds: 1800));
     await tester.pumpAndSettle();
     expect(find.text('At the gym.'), findsNothing);
     expect(services.readyRun.value, isNull);

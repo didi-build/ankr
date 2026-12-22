@@ -199,6 +199,20 @@ final class CommitmentRun {
         markStarted(now);
     }
 
+    /**
+     * Swipe left on a done task, then Not done: it is open again where it stands. The current
+     * item stays current, so the list doesn't jump; the task is next in order after it.
+     */
+    void undo(String taskId) {
+        if (phase == Phase.DONE) return;
+        Task t = task(taskId);
+        if (t == null || !"done".equals(t.status)) return;
+        String current = current();
+        t.status = "open";
+        t.at = 0;
+        if (current != null && !ARRIVAL.equals(current)) currentId = current;
+    }
+
     /** Where a tapped task goes when the arrival is current: after the done and skipped ones. */
     private int indexAfterLastClosed() {
         int at = 0;

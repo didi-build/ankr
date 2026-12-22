@@ -30,7 +30,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -40,8 +39,10 @@ import java.util.Date;
  * The wake alarm's screen, "First light" (board screen 1, locked by Didi 2026-12-20). Light sky,
  * the time, and cards for what's coming up today (min until the gym, time until breakfast), each
  * with a bar that drains from the planned ring. Slide the sun up over the horizon to stop it; a
- * full-width Snooze while the ladder lasts. After the slide, "Good morning"; five minutes later,
- * "Still up?". Over the lock screen through the full-screen intent, and over other apps.
+ * slide it down into the sea to snooze while the ladder lasts. Each answer is acknowledged on the
+ * spot (a check that draws itself, a line, then the screen closes): no page of its own (Didi,
+ * 2026-12-22). Five minutes after the slide, "Still up?". Over the lock screen through the
+ * full-screen intent, and over other apps.
  *
  * Shows whatever the morning's run is at ({@link WakeRun.Phase}), and follows it: Snooze from the
  * notification closes it, "Still up?" brings it back.
@@ -63,6 +64,8 @@ public class WakeActivity extends Activity {
     /** Live parts of the ringing screen, brought up to date each tick. */
     private TextView time;
     private LinearLayout cards;
+    /** An answer is being acknowledged: the screen closes when it ends, whatever the run does. */
+    private boolean acknowledging;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -142,9 +145,11 @@ public class WakeActivity extends Activity {
 
     /** Shows the run's phase; brings the ringing screen's time and cards up to date. */
     private void follow() {
+        if (acknowledging) return;
         WakeRun run = WakeAlarms.run(this);
         WakeRun.Phase phase = run == null ? WakeRun.Phase.DONE : run.phase;
-        if (phase == WakeRun.Phase.SNOOZED || phase == WakeRun.Phase.DONE) {
+        if (phase == WakeRun.Phase.SNOOZED || phase == WakeRun.Phase.DONE
+                || phase == WakeRun.Phase.UP) {
             finish();
             return;
         }
@@ -166,8 +171,6 @@ public class WakeActivity extends Activity {
             if (phase == WakeRun.Phase.RINGING) {
                 root.addView(ringing(run), match());
                 update(run);
-            } else if (phase == WakeRun.Phase.UP) {
-                root.addView(morning(run), match());
             } else if (phase == WakeRun.Phase.ASKING) {
                 root.addView(check(), match());
             }
@@ -187,10 +190,14 @@ public class WakeActivity extends Activity {
         int snooze = run.snoozeMinutes();
         SunSky sky = new SunSky(this, snooze, () -> {
             WakeAlarms.up(this);
-            follow();
+            acknowledgeUp();
         }, () -> {
             WakeAlarms.snooze(this);
-            finish();
+            WakeRun after = WakeAlarms.run(this);
+            acknowledge(false, "Snoozed",
+                    after != null && after.nextAt > 0
+                            ? "Rings again at " + WakeAlarms.clock(this, after.nextAt) + "."
+                            : null);
         });
         screen.addView(sky, match());
 
@@ -263,19 +270,31 @@ public class WakeActivity extends Activity {
 
     // --- After the slide ---------------------------------------------------------------------
 
-    private View morning(WakeRun run) {
-        LinearLayout page = page(Color.WHITE, Color.parseColor("#E9FAF7"));
-        page.addView(text("GOOD MORNING", 12, 700, SEA_TEXT, 0.12f));
-        page.addView(title("You're up at " + WakeAlarms.clock(this, run.upAt) + "."));
-        JSONObject commitment = WakeAlarms.commitmentOn(this, run.day);
-        String body = "In " + run.stillUpAfterMinutes + " min Ankr checks you're still up.";
-        if (commitment != null && commitment.optLong("at") > System.currentTimeMillis()) {
-            body = commitment.optString("name") + " alarm rings at "
-                    + WakeAlarms.clock(this, commitment.optLong("at")) + ". " + body;
+    /** The sun is up: "You're up", and when Ankr checks in. */
+    private void acknowledgeUp() {
+        WakeRun run = WakeAlarms.run(this);
+        String line = null;
+        if (run != null && run.upAt > 0) {
+            line = "Up at " + WakeAlarms.clock(this, run.upAt) + ".";
+            if (run.phase == WakeRun.Phase.UP && run.nextAt > 0) {
+                line += " Ankr checks in at " + WakeAlarms.clock(this, run.nextAt) + ".";
+            }
         }
-        page.addView(text(body, 16, 400, MUTED, 0));
-        addBottom(page, cta("Done", v -> finish()));
-        return page;
+        acknowledge(true, "You're up", line);
+    }
+
+    /**
+     * Acknowledges an answer over whatever shows (a check that draws itself when {@code check},
+     * a title, a line), then closes the screen. Read out by TalkBack.
+     */
+    private void acknowledge(boolean check, String title, String line) {
+        acknowledging = true;
+        handler.removeCallbacks(tick);
+        boolean still = AnchorDrop.reduceMotion(this);
+        Ack ack = new Ack(this, check, title, line, still);
+        root.addView(ack, match());
+        ack.announceForAccessibility(line == null ? title : title + ". " + line);
+        handler.postDelayed(this::finish, still ? 1_400 : 1_700);
     }
 
     private View check() {
@@ -289,11 +308,8 @@ public class WakeActivity extends Activity {
         addBottom(page, cta("I'm up", v -> {
             WakeAlarms.stillUp(this);
             WakeRun done = WakeAlarms.run(this);
-            if (done != null && done.upAt > 0) {
-                Toast.makeText(this, "Day started. Up at " + WakeAlarms.clock(this, done.upAt)
-                        + ".", Toast.LENGTH_LONG).show();
-            }
-            finish();
+            acknowledge(true, "Day started", done != null && done.upAt > 0
+                    ? "Up at " + WakeAlarms.clock(this, done.upAt) + "." : null);
         }));
         return page;
     }
@@ -491,6 +507,120 @@ public class WakeActivity extends Activity {
      * The sun on the horizon, moved only by swiping (Didi, 2026-12-21: no buttons): up over the
      * horizon to stop the alarm, down into the sea to snooze while the ladder lasts.
      */
+    /**
+     * The acknowledgement: the screen fades to white, a sea circle pops in and its check draws
+     * itself, then the title and line. Still under reduced motion.
+     */
+    static final class Ack extends View {
+        private final Paint scrim = new Paint();
+        private final Paint circle = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean check;
+        private final String title;
+        private final String line;
+        private final float density;
+        private float t;
+
+        Ack(Context context, boolean check, String title, String line, boolean still) {
+            super(context);
+            this.check = check;
+            this.title = title;
+            this.line = line;
+            density = context.getResources().getDisplayMetrics().density;
+            scrim.setColor(Color.WHITE);
+            circle.setColor(SEA);
+            tick.setColor(Color.WHITE);
+            tick.setStyle(Paint.Style.STROKE);
+            tick.setStrokeWidth(5 * density);
+            tick.setStrokeCap(Paint.Cap.ROUND);
+            tick.setStrokeJoin(Paint.Join.ROUND);
+            float sp = context.getResources().getDisplayMetrics().scaledDensity;
+            big.setColor(ON);
+            big.setTextAlign(Paint.Align.CENTER);
+            big.setTypeface(AlarmActivity.weight(800));
+            big.setTextSize(30 * sp);
+            small.setColor(MUTED);
+            small.setTextAlign(Paint.Align.CENTER);
+            small.setTypeface(AlarmActivity.weight(400));
+            small.setTextSize(16 * sp);
+            setClickable(true); // The screen under it takes no more touches.
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (still) {
+                t = 1;
+                return;
+            }
+            ValueAnimator a = ValueAnimator.ofFloat(0, 1);
+            a.setDuration(700);
+            a.setInterpolator(new DecelerateInterpolator(1.5f));
+            a.addUpdateListener(v -> {
+                t = (float) v.getAnimatedValue();
+                invalidate();
+            });
+            a.start();
+        }
+
+        private static float part(float t, float from, float to) {
+            return Math.max(0, Math.min(1, (t - from) / (to - from)));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float cx = w / 2f;
+            float cy = getHeight() * 0.42f;
+            scrim.setAlpha(Math.round(240 * part(t, 0, 0.35f)));
+            canvas.drawRect(0, 0, w, getHeight(), scrim);
+            float textTop = cy;
+            if (check) {
+                float pop = part(t, 0.1f, 0.55f);
+                float r = 44 * density * (0.95f + 0.05f * pop);
+                circle.setAlpha(Math.round(255 * pop));
+                canvas.drawCircle(cx, cy, r, circle);
+                float draw = part(t, 0.45f, 1f);
+                if (draw > 0) {
+                    float s = density;
+                    float x0 = cx - 17 * s, y0 = cy + 1 * s;
+                    float x1 = cx - 5 * s, y1 = cy + 13 * s;
+                    float x2 = cx + 19 * s, y2 = cy - 12 * s;
+                    float first = Math.min(1, draw / 0.4f);
+                    canvas.drawLine(x0, y0, x0 + (x1 - x0) * first, y0 + (y1 - y0) * first, tick);
+                    if (draw > 0.4f) {
+                        float second = (draw - 0.4f) / 0.6f;
+                        canvas.drawLine(x1, y1, x1 + (x2 - x1) * second,
+                                y1 + (y2 - y1) * second, tick);
+                    }
+                }
+                textTop = cy + r + 52 * density;
+            }
+            float words = part(t, check ? 0.35f : 0.15f, check ? 0.8f : 0.6f);
+            big.setAlpha(Math.round(255 * words));
+            small.setAlpha(Math.round(255 * words));
+            float rise = (1 - words) * 8 * density;
+            canvas.drawText(title, cx, textTop + rise, big);
+            if (line != null) {
+                drawWrapped(canvas, line, cx, textTop + rise + 34 * density, w - 56 * density);
+            }
+        }
+
+        /** The line, wrapped on words to fit {@code width}. */
+        private void drawWrapped(Canvas canvas, String text, float cx, float y, float width) {
+            StringBuilder row = new StringBuilder();
+            for (String word : text.split(" ")) {
+                String next = row.length() == 0 ? word : row + " " + word;
+                if (small.measureText(next) > width && row.length() > 0) {
+                    canvas.drawText(row.toString(), cx, y, small);
+                    y += 22 * density;
+                    row = new StringBuilder(word);
+                } else {
+                    row = new StringBuilder(next);
+                }
+            }
+            if (row.length() > 0) canvas.drawText(row.toString(), cx, y, small);
+        }
+    }
+
     static final class SunSky extends View {
         private final Runnable onUp;
         private final Runnable onSnooze;
@@ -542,9 +672,14 @@ public class WakeActivity extends Activity {
                     : "Sun on the horizon. Slide it up to stop the alarm.");
         }
 
-        /** How far the sun can sink: until it's under the sea. 0 once snoozing is over. */
+        /** How far the sun can sink: well under the sea. 0 once snoozing is over. */
         private float sink() {
-            return snoozeMinutes > 0 ? radius() + 15 * density : 0;
+            return snoozeMinutes > 0 ? 2 * radius() + 40 * density : 0;
+        }
+
+        /** How far down a slide has to go to snooze: the sun's top at the horizon. */
+        private float snoozeAt() {
+            return radius() - 15 * density;
         }
 
         private float horizon() {
@@ -640,7 +775,7 @@ public class WakeActivity extends Activity {
                     downY = -1;
                     if (lift >= path() * 0.9f) {
                         rise();
-                    } else if (snooze() && lift <= -sink() * 0.75f) {
+                    } else if (snooze() && lift <= -snoozeAt()) {
                         set();
                     } else {
                         animateTo(0, 350, null);
@@ -687,10 +822,10 @@ public class WakeActivity extends Activity {
             animateTo(path(), 250, onUp);
         }
 
-        /** Down into the sea: snooze. */
+        /** Down into the sea, slowly enough to watch it go and the sky dim: snooze. */
         private void set() {
             done = true;
-            animateTo(-sink(), 250, onSnooze);
+            animateTo(-sink(), 650, onSnooze);
         }
 
         private void animateTo(float target, long ms, Runnable then) {
