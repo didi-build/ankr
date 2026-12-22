@@ -175,7 +175,7 @@ void main() {
     expect(find.text('Can’t reach Ankr'), findsNothing);
   });
 
-  testWidgets('a newer build shows above the day: download, then install', (
+  testWidgets('a newer build shows as a toast: download, then install', (
     tester,
   ) async {
     server.routes[releasesPath] = [release(140, bytes: 62718842)];
@@ -190,18 +190,20 @@ void main() {
       },
     );
     expect(find.text('New update'), findsOneWidget);
-    expect(find.text('Build 140 · 63 MB'), findsOneWidget);
     expect(find.text('Next: snack'), findsOneWidget);
     await tester.tap(find.text('Download'));
     await tester.pump();
-    expect(find.text('Build 140 · 42%'), findsOneWidget);
+    expect(find.text('Downloading 42%'), findsOneWidget);
     apk.complete('/updates/ankr-140.apk');
     await tester.pumpAndSettle();
     expect(phone.opened, ['/updates/ankr-140.apk']);
     expect(find.text('Install'), findsOneWidget);
-    await tester.tap(pressLabelled('Not now'));
+    await tester.tap(find.text('Install'));
     await tester.pumpAndSettle();
-    expect(find.text('Ready to install'), findsNothing);
+    expect(phone.opened, hasLength(2));
+    await tester.fling(find.text('Update ready'), const Offset(0, -40), 600);
+    await tester.pumpAndSettle();
+    expect(find.text('Update ready'), findsNothing);
   });
 
   testWidgets('moves the countdown every minute', (tester) async {

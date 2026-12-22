@@ -1,43 +1,31 @@
-// The words for an app update (ADR 0034), shared by Today's card and the Account sheet's row.
+// The words for an app update (ADR 0034), shared by Today's toast and the Account sheet's row.
 
 import '../update/app_updater.dart';
 
-/// Today's card: what is going on, a quiet line under it, and the button (none while downloading).
-typedef UpdateCardView = ({
-  String title,
-  String detail,
-  String? action,
-  double? progress,
-});
+/// Today's toast: a few words, the button (none while downloading) and how far a download is.
+typedef UpdateToastView = ({String text, String? action, double? progress});
 
-UpdateCardView? updateCard(AppUpdater updater) {
-  final release = updater.release;
-  if (release == null || !updater.showOnToday) return null;
-  final build = 'Build ${release.build}';
-  final size = '${(release.bytes / 1000000).round()} MB';
+UpdateToastView? updateToast(AppUpdater updater) {
+  if (!updater.showOnToday) return null;
   return switch (updater.step) {
     UpdateStep.off || UpdateStep.none => null,
     UpdateStep.available => (
-      title: 'New update',
-      detail: '$build · $size',
+      text: 'New update',
       action: 'Download',
       progress: null,
     ),
     UpdateStep.downloading => (
-      title: 'Downloading',
-      detail: '$build · ${_percent(updater)}',
+      text: 'Downloading ${_percent(updater)}',
       action: null,
       progress: updater.progress,
     ),
     UpdateStep.ready => (
-      title: 'Ready to install',
-      detail: build,
+      text: 'Update ready',
       action: 'Install',
       progress: null,
     ),
     UpdateStep.failed => (
-      title: 'The update didn’t finish',
-      detail: build,
+      text: 'Update didn’t finish',
       action: 'Try again',
       progress: null,
     ),

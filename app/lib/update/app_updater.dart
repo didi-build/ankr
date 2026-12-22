@@ -70,7 +70,7 @@ class AppUpdater extends ChangeNotifier {
   /// How much of the download is in, 0 to 1.
   double get progress => _progress;
 
-  /// Whether Today shows the update: one is known and Not now wasn't tapped for it.
+  /// Whether Today shows the update: one is known and it wasn't closed for that build.
   bool get showOnToday => switch (_step) {
     UpdateStep.off || UpdateStep.none => false,
     _ => _release?.build != _hidden,
@@ -155,7 +155,7 @@ class AppUpdater extends ChangeNotifier {
     if ((done * 100).floor() != before) notifyListeners();
   }
 
-  /// Not now: Today stops showing this build until the app is opened fresh. Account still does.
+  /// Closed on Today: it stops showing this build until the app is opened fresh. Account still does.
   void hide() {
     _hidden = _release?.build;
     notifyListeners();

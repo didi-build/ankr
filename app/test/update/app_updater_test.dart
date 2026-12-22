@@ -113,7 +113,7 @@ void main() {
     expect(u.step, UpdateStep.ready);
   });
 
-  test('Not now hides this build on Today, not the next one', () async {
+  test('closing hides this build on Today, not the next one', () async {
     final u = updater();
     await u.start();
     u.hide();

@@ -37,7 +37,7 @@ class TodayScreen extends StatefulWidget {
     this.onGoingToBed,
     this.onSettings,
     this.onRefresh,
-    this.notice,
+    this.toast,
   });
 
   /// "Monday, Dec 14"
@@ -80,8 +80,8 @@ class TodayScreen extends StatefulWidget {
   final VoidCallback? onGoingToBed;
   final VoidCallback? onSettings;
 
-  /// A card above the day (an app update), if any.
-  final Widget? notice;
+  /// A slim toast over the top of the page (an app update), above the date.
+  final Widget? toast;
 
   /// Pull to refresh.
   final Future<void> Function()? onRefresh;
@@ -163,7 +163,7 @@ class TodayScreenState extends State<TodayScreen> {
         ? null
         : pages[(_pagerAt ?? start).clamp(0, pages.length - 1)].id;
     final top = MediaQuery.paddingOf(context).top;
-    final screen = ColoredBox(
+    final page = ColoredBox(
       color: RhythmColors.ground,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -252,10 +252,6 @@ class TodayScreenState extends State<TodayScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (widget.notice case final notice?) ...[
-                            notice,
-                            const SizedBox(height: 16),
-                          ],
                           if (routine.isNotEmpty) ...[
                             RoutineTimeline(
                               rows: routine,
@@ -278,6 +274,18 @@ class TodayScreenState extends State<TodayScreen> {
           const SizedBox(height: navBarHeight),
         ],
       ),
+    );
+    final screen = Stack(
+      children: [
+        page,
+        if (widget.toast case final toast?)
+          Positioned(
+            top: top + 6,
+            left: 16,
+            right: 16,
+            child: Center(child: toast),
+          ),
+      ],
     );
     if (start < 0) return screen;
     return PopScope(

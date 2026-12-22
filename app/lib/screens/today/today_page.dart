@@ -28,7 +28,7 @@ import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/minute_tick.dart';
-import '../../ui/update_card.dart';
+import '../../ui/update_toast.dart';
 import '../../view/format.dart';
 import '../../view/local_logs.dart';
 import '../../view/routine_day.dart';
@@ -102,7 +102,7 @@ class _TodayPageState extends State<TodayPage> {
                       dateLabel: dayLabel(day),
                       headline: 'Can’t reach Ankr',
                       sub: 'Check your connection. Ankr tries again when you come back to it.',
-                      notice: _updateCard(services),
+                      toast: _updateToast(services),
                       onSettings: () => shell.go(AppPage.settings),
                       onRefresh: services.refresh,
                     ),
@@ -127,15 +127,11 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   /// The newer Ankr to download, if one is out.
-  Widget? _updateCard(AppServices services) {
-    final view = updateCard(services.updater);
-    if (view == null) return null;
-    return UpdateCard(
-      view: view,
-      onAction: () => services.updater.update().ignore(),
-      onNotNow: services.updater.hide,
-    );
-  }
+  Widget _updateToast(AppServices services) => UpdateToast(
+    view: updateToast(services.updater),
+    onAction: () => services.updater.update().ignore(),
+    onClose: services.updater.hide,
+  );
 
   /// Whether this phone holds logs of [day] that the server hasn't answered with.
   bool _savedHere(AppServices services, String day, String zone, int cutoff) =>
@@ -188,7 +184,7 @@ class _TodayPageState extends State<TodayPage> {
     void openReady(String runId) => services.readyRun.value = runId;
     return TodayScreen(
       dateLabel: view.dateLabel,
-      notice: _updateCard(services),
+      toast: _updateToast(services),
       headline: head?.headline ?? view.headline,
       countdown: head == null ? view.countdown : null,
       sub: head?.sub ?? view.sub,
