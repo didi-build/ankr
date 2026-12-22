@@ -258,6 +258,30 @@ final class CommitmentRun {
         t.items.get(index).status = status;
     }
 
+    /**
+     * A task dragged to place {@code to} (counted without it), in this checklist only: My rhythm
+     * keeps its order (ADR 0037). Dropped above the current one, it goes just before it and is
+     * current; the current one dragged down gives way to the first open task. A done or skipped
+     * task doesn't move.
+     */
+    void move(String taskId, int to, long now) {
+        if (phase == Phase.DONE) return;
+        Task t = task(taskId);
+        if (t == null || !t.open()) return;
+        String current = current();
+        tasks.remove(t);
+        int at = Math.max(0, Math.min(to, tasks.size()));
+        if (t.id.equals(current)) {
+            currentId = null;
+        } else if (!ARRIVAL.equals(current)) {
+            int currentAt = tasks.indexOf(task(current));
+            currentId = at <= currentAt ? t.id : current;
+            at = Math.max(at, currentAt);
+        }
+        tasks.add(at, t);
+        markStarted(now);
+    }
+
     /** Where a tapped task goes when the arrival is current: after the done and skipped ones. */
     private int indexAfterLastClosed() {
         int at = 0;

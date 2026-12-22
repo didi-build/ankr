@@ -501,6 +501,25 @@ void main() {
     await expectScreen(tester, 'ready-items-left');
   });
 
+  testWidgets('Get ready checklist, a task held and dragged', (tester) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(gymRun(startAt: at('2026-12-14T14:50'))),
+    );
+    final hold = await tester.startGesture(
+      tester.getCenter(find.text('Pack my gym bag')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await hold.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await hold.moveBy(const Offset(0, -22));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-drag');
+    await hold.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
     await open(
       tester,

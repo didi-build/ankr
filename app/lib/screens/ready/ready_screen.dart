@@ -5,7 +5,8 @@
 // - The rail: every task in order. Done ones are ticked and muted; skipped ones struck through;
 //   open ones show "~N min", olive-gold when you'd start but not finish them in time and red when
 //   you'd never reach them. Tap any task that isn't done to make it current. Swipe a done one
-//   left for Not done, if it was ticked by mistake (Didi, 2026-12-22).
+//   left for Not done, if it was ticked by mistake (Didi, 2026-12-22). Hold an open one and drag it
+//   to change the order for this time only (ADR 0037).
 // - The current task is a soft sea band across the rail: swipe it right for done, left to skip.
 //   DONE and SKIP show in the strips under it as it moves; it peeks right, then left, now and
 //   then, so the swipe explains itself (not with reduced motion). Its small items sit under its
@@ -22,6 +23,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../../alarms/phone_ready.dart';
@@ -29,6 +31,7 @@ import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/not_done_swipe.dart';
 import '../../ui/press.dart';
+import '../../ui/reorder_handle.dart' show liftedRow;
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 import 'ready_items.dart';
@@ -57,6 +60,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onArrival,
     required this.onUndo,
     required this.onItem,
+    required this.onMove,
     required this.onClose,
   });
 
@@ -71,6 +75,9 @@ class ReadyScreen extends StatelessWidget {
 
   /// Task [taskId]'s small item [index] is now [status].
   final void Function(String taskId, int index, ReadyStatus status) onItem;
+
+  /// Task [taskId] is dragged to place [to], counted without it.
+  final void Function(String taskId, int to) onMove;
   final VoidCallback onClose;
 
   @override
@@ -117,10 +124,8 @@ class ReadyScreen extends StatelessWidget {
   }
 
   Widget _rail(GetReadyView view) {
-    final rows = <Widget>[
-      for (final t in run.tasks)
-        if (t.id == run.current)
-          _Band(
+    Widget row(ReadyTask t) => t.id == run.current
+        ? _Band(
             key: ValueKey('band-${t.id}'),
             kick: _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
             title: t.name,
@@ -132,48 +137,41 @@ class ReadyScreen extends StatelessWidget {
             doneLabel: 'Done',
             skipLabel: 'Skip',
           )
-        else
-          t.status == ReadyStatus.done
-              ? NotDoneSwipe(
-                  key: ValueKey('done-${t.id}'),
-                  name: t.name,
-                  end: _pagePad,
-                  onUndo: () => onUndo(t.id),
-                  child: _padded(
-                    _TaskRow(task: t, risk: TaskRisk.fits, onTap: () {}),
-                  ),
-                )
-              : _padded(
-                  _TaskRow(
-                    task: t,
-                    risk: view.riskOf(t),
-                    onTap: () => onPick(t.id),
-                  ),
-                ),
-      if (run.current == arrival)
-        _Band(
-          key: const ValueKey('band-arrival'),
-          kick: Text(
-            '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)} · '
-            '${view.arrivalLeft()}',
-            style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
-          ),
-          title: _arrivalTitle,
-          marker: const _Flag(size: 20),
-          onDone: onDone,
-          onSkip: onSkip,
-          doneLabel: 'Arrived',
-          skipLabel: 'No ${run.name.toLowerCase()} today',
-        )
-      else
-        _padded(
-          _ArrivalRow(
+        : t.status == ReadyStatus.done
+        ? NotDoneSwipe(
+            key: ValueKey('done-${t.id}'),
+            name: t.name,
+            end: _pagePad,
+            onUndo: () => onUndo(t.id),
+            child: _padded(
+              _TaskRow(task: t, risk: TaskRisk.fits, onTap: () {}),
+            ),
+          )
+        : _padded(
+            _TaskRow(task: t, risk: view.riskOf(t), onTap: () => onPick(t.id)),
+          );
+    final last = run.current == arrival
+        ? _Band(
+            key: const ValueKey('band-arrival'),
+            kick: Text(
+              '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)} · '
+              '${view.arrivalLeft()}',
+              style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
+            ),
             title: _arrivalTitle,
-            at: clockTime(run.startAt, zone),
-            onTap: onArrival,
-          ),
-        ),
-    ];
+            marker: const _Flag(size: 20),
+            onDone: onDone,
+            onSkip: onSkip,
+            doneLabel: 'Arrived',
+            skipLabel: 'No ${run.name.toLowerCase()} today',
+          )
+        : _padded(
+            _ArrivalRow(
+              title: _arrivalTitle,
+              at: clockTime(run.startAt, zone),
+              onTap: onArrival,
+            ),
+          );
     return Stack(
       children: [
         // The rail line, behind the dots.
@@ -186,7 +184,27 @@ class ReadyScreen extends StatelessWidget {
             child: ColoredBox(color: RhythmColors.line),
           ),
         ),
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ReorderableList(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: run.tasks.length,
+              onReorderStart: (_) => HapticFeedback.mediumImpact().ignore(),
+              onReorderItem: (from, to) => onMove(run.tasks[from].id, to),
+              proxyDecorator: liftedRow,
+              itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+                key: ValueKey('row-${run.tasks[i].id}'),
+                index: i,
+                enabled: run.tasks[i].open,
+                child: row(run.tasks[i]),
+              ),
+            ),
+            last,
+          ],
+        ),
       ],
     );
   }
