@@ -354,7 +354,7 @@ void main() {
   ) async {
     phone
       ..allowed = {'notifications', 'overlay', 'fullscreen', 'exact'}
-      ..appVersion = 'v1.0.0 (24)';
+      ..appVersion = 'v0.30.139';
     await openAccount(tester);
     await tester.scrollUntilVisible(
       find.text('Developer log'),
@@ -366,7 +366,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('v1.0.0 (24)'), findsOneWidget);
+    expect(find.text('v0.30.139'), findsOneWidget);
     await tester.tap(pressLabelled('Test nudge'));
     await tester.pumpAndSettle();
     expect(phone.testNudges, 1);
@@ -379,7 +379,7 @@ void main() {
   testWidgets('Developer checks for updates, then offers the one found', (
     tester,
   ) async {
-    phone.appVersion = 'v0.30.0 (139)';
+    phone.appVersion = 'v0.30.139';
     updates.build = 139;
     server.routes[releasesPath] = [release(139)];
     await openAccount(tester);
@@ -388,7 +388,7 @@ void main() {
     await tester.tap(pressLabelled('Check for updates'));
     await tester.pumpAndSettle();
     expect(pressLabelled('Download update'), findsOneWidget);
-    expect(find.text('Build 140'), findsOneWidget);
+    expect(find.text('v0.30.140'), findsOneWidget);
   });
 
   testWidgets('a failed export says so', (tester) async {

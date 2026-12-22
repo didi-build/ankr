@@ -33,8 +33,12 @@ void main() {
         }),
       );
 
-  AppRelease build(int n) =>
-      AppRelease(build: n, apk: Uri.parse('https://x.test/a'), bytes: 4);
+  AppRelease build(int n) => AppRelease(
+    build: n,
+    version: '0.30.$n',
+    apk: Uri.parse('https://x.test/a'),
+    bytes: 4,
+  );
 
   List<String> files() => [
     if (folder.existsSync())

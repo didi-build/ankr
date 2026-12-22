@@ -260,6 +260,7 @@ const releasesPath = '/repos/didi-build/ankr/releases';
 /// One of GitHub's releases as CI publishes them: the test app's APK, then Ankr's.
 Map<String, Object> release(int build, {int bytes = 1000}) => {
   'tag_name': 'flutter-next-$build',
+  'name': 'Ankr 0.30.$build',
   'assets': [
     for (final name in ['ankr-next.apk', 'ankr.apk'])
       {

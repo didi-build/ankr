@@ -500,7 +500,7 @@ void main() {
   testWidgets('Account sheet inside the app', (tester) async {
     await open(
       tester,
-      phone: FakePhoneAlarms(allowed: _all, appVersion: 'v1.0.0 (24)'),
+      phone: FakePhoneAlarms(allowed: _all, appVersion: 'v0.30.139'),
     );
     await tester.tap(pressLabelled('My rhythm settings'));
     await tester.pumpAndSettle();

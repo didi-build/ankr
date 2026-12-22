@@ -12,6 +12,7 @@ void main() {
   test('picks the highest build, whatever the order', () {
     final newest = newestOf([release(134), release(139), release(99)]);
     expect(newest?.build, 139);
+    expect(newest?.version, '0.30.139');
     expect(newest?.bytes, 1000);
     expect(newest?.apk.path, endsWith('/flutter-next-139/ankr.apk'));
   });
@@ -29,6 +30,7 @@ void main() {
       onlyNext,
       release(160)..['tag_name'] = 'android-build-160',
       {'tag_name': 'flutter-next-170'},
+      release(180)..['name'] = 'Ankr, Flutter build 180',
       'nonsense',
       release(139),
     ]);

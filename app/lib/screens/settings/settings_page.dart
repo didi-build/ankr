@@ -71,7 +71,7 @@ class _SettingsPageState extends State<SettingsPage> {
   /// What Android allows (null off a phone, or until known).
   PhonePerms? _perms;
 
-  /// "v1.0.0 (24)" inside the Android app.
+  /// "v0.30.139" inside the Android app.
   String? _version;
 
   /// Each alarm's sound name, from the phone (null off a phone).

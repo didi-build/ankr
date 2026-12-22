@@ -55,7 +55,7 @@ class AccountSheet extends StatelessWidget {
   final String? deleteNotice;
   final VoidCallback? onDelete;
 
-  /// Inside the Android app: "v1.0.0 (24)". With it comes the Developer section and the version in
+  /// Inside the Android app: "v0.30.139". With it comes the Developer section and the version in
   /// the footer.
   final String? appVersion;
 
