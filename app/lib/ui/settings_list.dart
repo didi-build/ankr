@@ -107,6 +107,7 @@ class _Row extends StatelessWidget {
     required this.label,
     required this.trailing,
     this.hint,
+    this.mark,
     this.minHeight = 48,
     this.title = false,
     this.nested = false,
@@ -114,6 +115,7 @@ class _Row extends StatelessWidget {
 
   final String label;
   final String? hint;
+  final Widget? mark;
   final Widget trailing;
   final double minHeight;
   final bool title;
@@ -125,6 +127,16 @@ class _Row extends StatelessWidget {
         ? _label.copyWith(fontSize: 17, fontWeight: FontWeight.w800)
         : _label;
     final hint = this.hint;
+    final name = Text(label, style: labelStyle);
+    final head = mark == null
+        ? name
+        : Row(
+            spacing: 8,
+            children: [
+              Flexible(child: name),
+              ?mark,
+            ],
+          );
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
@@ -137,12 +149,12 @@ class _Row extends StatelessWidget {
           children: [
             Expanded(
               child: hint == null
-                  ? Text(label, style: labelStyle)
+                  ? head
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(label, style: labelStyle),
+                        head,
                         const SizedBox(height: 2),
                         Text(
                           hint,
@@ -320,6 +332,7 @@ class SettingsLinkRow extends StatelessWidget {
     required this.label,
     this.value,
     this.hint,
+    this.mark,
     this.onTap,
   });
 
@@ -328,6 +341,9 @@ class SettingsLinkRow extends StatelessWidget {
   /// Quiet text before the chevron.
   final String? value;
   final String? hint;
+
+  /// A small sign after the label.
+  final Widget? mark;
   final VoidCallback? onTap;
 
   @override
@@ -337,6 +353,7 @@ class SettingsLinkRow extends StatelessWidget {
     child: _Row(
       label: label,
       hint: hint,
+      mark: mark,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,

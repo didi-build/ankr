@@ -106,6 +106,11 @@ export interface Routines {
   commitments: Commitment[];
   /** Routines several commitments share (ADR 0033). */
   shared: SharedRoutine[];
+  /**
+   * The starter routine has been handed over (ADR 0036), so deleting it is for good. False on
+   * settings saved before it existed; reading those adds it (`withStarter`).
+   */
+  starterGiven: boolean;
   /** "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032). */
   paused: boolean;
 }
@@ -123,9 +128,23 @@ export const USUAL_EVERY_DAY: (number | null)[] = [
 
 export const EVERY_DAY = 0b1111111;
 
+/** The starter routine, "Getting ready" (ADR 0036). */
+export const STARTER_ID = "getting-ready";
+const STARTER: SharedRoutine = {
+  id: STARTER_ID,
+  name: "Getting ready",
+  tasks: [
+    { id: "teeth", name: "Brush my teeth", minutes: 3, items: [] },
+    { id: "clothes", name: "Put on clothes", minutes: 5, items: [] },
+  ],
+};
+/** The starter gym's own words for "Put on clothes". */
+const GYM_CLOTHES = "Put on gym clothes";
+
 /**
- * Before anything is set up: no alarm rings. The gym is there with the prototype's tasks so
- * Settings has something to start from, but on no days until Didi picks them.
+ * Before anything is set up: no alarm rings. The gym is there with the prototype's tasks, two of
+ * them from the starter routine, so Settings shows how the pieces fit, but on no days until
+ * they're picked.
  */
 export const DEFAULT_ROUTINES: Routines = {
   wake: {
@@ -147,18 +166,23 @@ export const DEFAULT_ROUTINES: Routines = {
       bufferMinutes: 5,
       on: true,
       tasks: [
-        { id: "teeth", name: "Brush my teeth", minutes: 3, items: [] },
-        { id: "clothes", name: "Put on gym clothes", minutes: 5, items: [] },
+        { ...STARTER.tasks[0]!, link: { routineId: STARTER_ID, changed: [] } },
+        {
+          ...STARTER.tasks[1]!,
+          name: GYM_CLOTHES,
+          link: { routineId: STARTER_ID, changed: ["name"] },
+        },
         { id: "water", name: "Fill my water bottle", minutes: 2, items: [] },
         { id: "bag", name: "Pack my gym bag", minutes: 5, items: [] },
         { id: "out", name: "Head out to the gym", minutes: 10, items: [] },
       ],
-      uses: [],
+      uses: [{ routineId: STARTER_ID, leftOut: [] }],
       style: "alarm",
       vibrate: true,
     },
   ],
-  shared: [],
+  shared: [STARTER],
+  starterGiven: true,
 };
 
 /** Snooze lengths, one per ring: shorter each time, then no Snooze. */
@@ -301,6 +325,45 @@ function withNewSteps(
   return out;
 }
 
+/**
+ * Hands settings from before the starter routine theirs, once (ADR 0036). It is made from the
+ * gym's own teeth and clothes steps, as they are named and timed there, and those now follow it:
+ * no task is added, moved, reworded or retimed, so every alarm stays put. Without those steps it
+ * is there to look at, used by nothing. Anyone who has made a routine already gets none.
+ */
+export function withStarter(r: Routines): Routines {
+  if (r.starterGiven) return r;
+  const given = { ...r, starterGiven: true };
+  if (r.shared.length > 0) return given;
+  const isStep = (t: RoutineTask) =>
+    !t.link && STARTER.tasks.some((step) => step.id === t.id);
+  const gym = r.commitments.find((c) => c.id === "gym");
+  const steps = gym?.tasks.filter(isStep) ?? [];
+  if (!gym || steps.length === 0) return { ...given, shared: [STARTER] };
+  const usual = (t: RoutineTask) =>
+    t.name === GYM_CLOTHES ? "Put on clothes" : t.name;
+  const linked: Commitment = {
+    ...gym,
+    uses: [...gym.uses, { routineId: STARTER_ID, leftOut: [] }],
+    tasks: gym.tasks.map((t) =>
+      isStep(t)
+        ? {
+            ...t,
+            link: {
+              routineId: STARTER_ID,
+              changed: usual(t) === t.name ? [] : ["name"],
+            },
+          }
+        : t,
+    ),
+  };
+  return {
+    ...given,
+    commitments: r.commitments.map((c) => (c === gym ? linked : c)),
+    shared: [{ ...STARTER, tasks: steps.map((t) => ({ ...t, name: usual(t) })) }],
+  };
+}
+
 /** How an open task looks against the time left. */
 export type TaskRisk = "fits" | "wontFinish" | "wontReach";
 
@@ -412,12 +475,15 @@ export function validRoutines(r: Routines): boolean {
 /**
  * Reads a saved value, field by field: anything missing or of the wrong kind takes the default,
  * so a newer field never breaks an older row. A commitment or task that can't be read is dropped.
+ * Settings from before the starter routine get it here (`withStarter`).
  */
 export function routinesFrom(value: unknown): Routines {
   const v = isObject(value) ? value : {};
   const w = isObject(v.wake) ? v.wake : {};
   const d = DEFAULT_ROUTINES;
-  return {
+  // Never set up: the starter gym, and the routine it uses.
+  const setUp = Array.isArray(v.commitments);
+  return withStarter({
     wake: {
       on: bool(w.on, d.wake.on),
       minutes: int(w.minutes, d.wake.minutes),
@@ -433,8 +499,9 @@ export function routinesFrom(value: unknown): Routines {
           return parsed ? [parsed] : [];
         })
       : d.commitments,
-    shared: listOf(v.shared, sharedFrom),
-  };
+    shared: setUp ? listOf(v.shared, sharedFrom) : d.shared,
+    starterGiven: !setUp || bool(v.starterGiven, false),
+  });
 }
 
 /** Each entry of a list that can be read; anything but a list is none. */
@@ -624,6 +691,8 @@ export function parseRoutines(value: unknown): Routines | null {
   // Added by ADR 0032: optional, so an app from before it still saves (they take the defaults).
   if (!optional(w.byDay, Array.isArray) || !optional(w.style, isStyle)) return null;
   if (!optional(w.vibrate, isBool) || !optional(value.paused, isBool)) return null;
+  // Added by ADR 0036: an app from before it doesn't know.
+  if (!optional(value.starterGiven, isBool)) return null;
   const commitments: Commitment[] = [];
   for (const c of value.commitments) {
     if (
@@ -676,6 +745,7 @@ export function parseRoutines(value: unknown): Routines | null {
     },
     commitments,
     shared,
+    starterGiven: (value.starterGiven as boolean | undefined) ?? false,
     paused: (value.paused as boolean | undefined) ?? false,
   });
   return validRoutines(routines) ? routines : null;

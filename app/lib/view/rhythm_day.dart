@@ -81,12 +81,14 @@ class FoodStop extends StopPage {
 }
 
 /// One stop on the day's timeline. [strong] stops (wake, commitments) get a filled dot. [opens]
-/// is null for a stop with no page of its own (going to bed).
+/// is null for a stop with no page of its own (going to bed). [routine] marks a stop that is a
+/// routine from the Routines card (ADR 0036).
 typedef DayStopView = ({
   String time,
   String name,
   String detail,
   bool strong,
+  bool routine,
   StopPage? opens,
 });
 
@@ -137,21 +139,23 @@ List<DayStopView> dayStops(
           ? _howLine(r.wake.style, wakeSound, paused: r.paused)
           : 'No wake alarm this day',
       strong: wakes,
+      routine: false,
       opens: const WakeStop(),
     ),
   ));
   for (final c in r.commitments) {
     if (!c.on || !appliesOn(c.days, weekday)) continue;
     final ring = ringMinutes(c);
-    final steps = c.tasks.length;
-    if (steps > 0) {
+    if (c.tasks.isNotEmpty) {
+      final ready = _getReady(r, c);
       stops.add((
         ring,
         (
           time: minuteClock(ring, short: true),
-          name: 'Get ready',
-          detail: '$steps ${steps == 1 ? 'step' : 'steps'} before ${c.name}',
+          name: ready.name,
+          detail: ready.detail,
           strong: false,
+          routine: ready.routine,
           opens: CommitmentStop(c.id),
         ),
       ));
@@ -165,6 +169,7 @@ List<DayStopView> dayStops(
             'Until ${minuteClock(c.endMinutes, short: true)} · '
             '${_howLine(c.style, commitmentSound, paused: r.paused)}',
         strong: true,
+        routine: false,
         opens: CommitmentStop(c.id),
       ),
     ));
@@ -177,6 +182,7 @@ List<DayStopView> dayStops(
       name: 'First meal',
       detail: 'Then about every ${_hoursWords(a.nudgeAfterMinutes)}',
       strong: false,
+      routine: false,
       opens: const FoodStop(),
     ),
   ));
@@ -193,6 +199,7 @@ List<DayStopView> dayStops(
             )
           : 'Off',
       strong: false,
+      routine: false,
       opens: const FoodStop(),
     ),
   ));
@@ -203,6 +210,7 @@ List<DayStopView> dayStops(
       name: 'Going to bed',
       detail: 'Offered from here',
       strong: false,
+      routine: false,
       opens: null,
     ),
   ));
@@ -216,6 +224,7 @@ List<DayStopView> dayStops(
         name: 'Nudges stop',
         detail: 'Nothing rings after this',
         strong: false,
+        routine: false,
         opens: const FoodStop(),
       ),
     ));
@@ -227,6 +236,35 @@ List<DayStopView> dayStops(
       return d != 0 ? d : x.key.compareTo(y.key);
     });
   return [for (final e in indexed) e.value.$2];
+}
+
+/// The get-ready stop before [c], named after the routine it starts from, so it reads as the same
+/// thing as in the Routines card: "Getting ready", "2 steps, and 3 just for Gym". With none it is
+/// "Get ready", "5 steps before Gym"; with more than one the detail names them.
+({String name, String detail, bool routine}) _getReady(
+  Routines r,
+  Commitment c,
+) {
+  String steps(int n) => '$n ${n == 1 ? 'step' : 'steps'}';
+  final used = [
+    for (final x in r.shared)
+      if (c.tasks.any((t) => t.link?.routineId == x.id)) x.name,
+  ];
+  final own = c.tasks.where((t) => t.link == null).length;
+  final rest = own == 0 ? ' before ${c.name}' : ', and $own just for ${c.name}';
+  return switch (used) {
+    [] => (
+      name: 'Get ready',
+      detail: '${steps(own)} before ${c.name}',
+      routine: false,
+    ),
+    [final one] => (
+      name: one,
+      detail: '${steps(c.tasks.length - own)}$rest',
+      routine: true,
+    ),
+    _ => (name: 'Get ready', detail: '${used.join(' + ')}$rest', routine: true),
+  };
 }
 
 /// "3 hours", "1 hour"

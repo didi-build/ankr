@@ -18,7 +18,7 @@ import '../../ui/settings_list.dart';
 import '../../view/rhythm.dart' show grantText;
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart' show stepsLabel, usedByLabel;
-import 'task_list.dart' show AddLink;
+import 'task_list.dart' show AddLink, SharedMark;
 
 /// The lede under the title (moved from the old "Your day" section).
 const rhythmLede = 'A guide, not a rulebook. Plans move with you.';
@@ -145,12 +145,14 @@ class SettingsScreen extends StatelessWidget {
             footnote: r.shared.isEmpty
                 ? 'Steps you do before more than one thing, such as getting '
                       'ready. Set them up once, use them in any plan.'
-                : null,
+                : 'Building blocks for your day. Set the steps up once, then '
+                      'add them to any plan, such as the gym.',
             rows: [
               for (final x in r.shared)
                 SettingsLinkRow(
                   label: x.name,
                   hint: '${stepsLabel(x)}. ${usedByLabel(r, x.id)}',
+                  mark: const SharedMark(),
                   onTap: onStop == null
                       ? null
                       : () => onStop!(RoutineStop(x.id)),
@@ -600,14 +602,22 @@ class _StopRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  stop.name,
-                  style: const TextStyle(
-                    fontFamily: RhythmType.family,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: RhythmColors.ink,
-                  ),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        stop.name,
+                        style: const TextStyle(
+                          fontFamily: RhythmType.family,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: RhythmColors.ink,
+                        ),
+                      ),
+                    ),
+                    if (stop.routine) const SharedMark(),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(stop.detail, style: _small),
