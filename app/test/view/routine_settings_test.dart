@@ -6,9 +6,11 @@ import 'package:ankr/core/routines.dart';
 import 'package:ankr/view/routine_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fakes.dart' show ownTasksOnly;
+
 void main() {
-  final gym = defaultRoutines.commitments.single;
-  final r = defaultRoutines;
+  final r = ownTasksOnly;
+  final gym = r.commitments.single;
 
   test('names days the short way', () {
     expect(daysLabel(everyDay), 'Every day');

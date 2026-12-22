@@ -2,6 +2,7 @@
 
 import 'dart:convert';
 
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/alarms/speed_meter.dart';
@@ -272,6 +273,10 @@ ReadyRun gymRun({
     done: false,
   );
 }
+
+/// The starter settings without the starter routine: the gym's five tasks are all its own.
+Routines get ownTasksOnly =>
+    syncShared(defaultRoutines.copyWith(shared: const []));
 
 /// Where the updater reads GitHub's releases, for [FakeServer.routes].
 const releasesPath = '/repos/didi-build/ankr/releases';

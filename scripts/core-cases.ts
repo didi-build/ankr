@@ -299,7 +299,18 @@ export function buildCoreCases() {
 }
 
 function routineCases() {
-  const gym = DEFAULT_ROUTINES.commitments[0]!;
+  // The gym with all five tasks its own, as it was saved before the starter routine (ADR 0036).
+  const starterGym = DEFAULT_ROUTINES.commitments[0]!;
+  const gym: Commitment = {
+    ...starterGym,
+    uses: [],
+    tasks: starterGym.tasks.map(({ id, name, minutes, items }) => ({
+      id,
+      name,
+      minutes,
+      items,
+    })),
+  };
   const weekdays = 0b0011111;
   const setUp: Routines = {
     wake: {
@@ -337,7 +348,15 @@ function routineCases() {
       { ...gym, id: "off", name: "Swim", on: false, days: 0b1111111 },
     ],
     shared: [],
+    starterGiven: true,
   };
+  // Saved before the starter routine: the flag is missing.
+  const before = (commitments: Commitment[], shared: SharedRoutine[] = []) => ({
+    wake: setUp.wake,
+    paused: setUp.paused,
+    commitments,
+    shared,
+  });
   // "Getting ready", shared by the gym and meeting friends (ADR 0033).
   const step = (id: string, name: string, minutes: number, items: string[] = []) => ({
     id,
@@ -456,6 +475,28 @@ function routineCases() {
     DEFAULT_ROUTINES,
     setUp,
     share([using(mixed, ["floss"])]),
+    // The starter routine, for settings from before it: made from the gym's own steps...
+    before(setUp.commitments),
+    // ...with their order, words, minutes and items here,
+    before([
+      {
+        ...gym,
+        tasks: [
+          bag,
+          { ...gym.tasks[1]!, name: "Get dressed", minutes: 7, items: ["Watch"] },
+          bottle,
+          { ...gym.tasks[0]!, minutes: 4 },
+        ],
+      },
+    ]),
+    // from the one step left,
+    before([{ ...gym, tasks: [bag, gym.tasks[1]!] }]),
+    // used by nothing when neither step is there, or no gym,
+    before([{ ...gym, tasks: [bag] }]),
+    before([setUp.commitments[1]!]),
+    // and not at all once a routine was made, or the starter was deleted.
+    before([using(mixed)], [gettingReady]),
+    { ...before([gym]), starterGiven: true },
     { shared: "ready" },
     {
       shared: [

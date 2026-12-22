@@ -268,6 +268,7 @@ class Routines {
     required this.wake,
     required this.commitments,
     this.shared = const [],
+    this.starterGiven = true,
     this.paused = false,
   });
 
@@ -277,6 +278,10 @@ class Routines {
   /// Routines several commitments share (ADR 0033).
   final List<SharedRoutine> shared;
 
+  /// The starter routine has been handed over (ADR 0036), so deleting it is for good. False on
+  /// settings saved before it existed; reading those adds it ([withStarter]).
+  final bool starterGiven;
+
   /// "Pause all alerts": nothing rings (wake, commitments, food), the plan stays (ADR 0032).
   final bool paused;
 
@@ -284,11 +289,13 @@ class Routines {
     WakeAlarm? wake,
     List<Commitment>? commitments,
     List<SharedRoutine>? shared,
+    bool? starterGiven,
     bool? paused,
   }) => Routines(
     wake: wake ?? this.wake,
     commitments: commitments ?? this.commitments,
     shared: shared ?? this.shared,
+    starterGiven: starterGiven ?? this.starterGiven,
     paused: paused ?? this.paused,
   );
 
@@ -296,11 +303,26 @@ class Routines {
     'wake': wake.toJson(),
     'commitments': [for (final c in commitments) c.toJson()],
     'shared': [for (final x in shared) x.toJson()],
+    'starterGiven': starterGiven,
     'paused': paused,
   };
 }
 
 const everyDay = 0x7f;
+
+/// The starter routine, "Getting ready" (ADR 0036).
+const starterId = 'getting-ready';
+const _starter = SharedRoutine(
+  id: starterId,
+  name: 'Getting ready',
+  tasks: [
+    RoutineTask(id: 'teeth', name: 'Brush my teeth', minutes: 3),
+    RoutineTask(id: 'clothes', name: 'Put on clothes', minutes: 5),
+  ],
+);
+
+/// The starter gym's own words for "Put on clothes".
+const _gymClothes = 'Put on gym clothes';
 
 /// Before anything is set up no alarm rings. The gym is there with the prototype's tasks so
 /// Settings has something to start from, but on no days until they are picked.
@@ -316,15 +338,71 @@ const defaultRoutines = Routines(
       bufferMinutes: 5,
       on: true,
       tasks: [
-        RoutineTask(id: 'teeth', name: 'Brush my teeth', minutes: 3),
-        RoutineTask(id: 'clothes', name: 'Put on gym clothes', minutes: 5),
+        RoutineTask(
+          id: 'teeth',
+          name: 'Brush my teeth',
+          minutes: 3,
+          link: TaskLink(routineId: starterId),
+        ),
+        RoutineTask(
+          id: 'clothes',
+          name: _gymClothes,
+          minutes: 5,
+          link: TaskLink(routineId: starterId, changed: {TaskField.name}),
+        ),
         RoutineTask(id: 'water', name: 'Fill my water bottle', minutes: 2),
         RoutineTask(id: 'bag', name: 'Pack my gym bag', minutes: 5),
         RoutineTask(id: 'out', name: 'Head out to the gym', minutes: 10),
       ],
+      uses: [RoutineUse(routineId: starterId)],
     ),
   ],
+  shared: [_starter],
 );
+
+/// Hands settings from before the starter routine theirs, once (ADR 0036). It is made from the
+/// gym's own teeth and clothes steps, as they are named and timed there, and those now follow it:
+/// no task is added, moved, reworded or retimed, so every alarm stays put. Without those steps it
+/// is there to look at, used by nothing. Anyone who has made a routine already gets none.
+Routines withStarter(Routines r) {
+  if (r.starterGiven) return r;
+  final given = r.copyWith(starterGiven: true);
+  if (r.shared.isNotEmpty) return given;
+  bool isStep(RoutineTask t) =>
+      t.link == null && _starter.tasks.any((step) => step.id == t.id);
+  final gym = r.commitments.where((c) => c.id == 'gym').firstOrNull;
+  final steps = [...?gym?.tasks.where(isStep)];
+  if (gym == null || steps.isEmpty) return given.copyWith(shared: [_starter]);
+  String usual(RoutineTask t) =>
+      t.name == _gymClothes ? 'Put on clothes' : t.name;
+  final linked = gym.copyWith(
+    uses: [
+      ...gym.uses,
+      const RoutineUse(routineId: starterId),
+    ],
+    tasks: [
+      for (final t in gym.tasks)
+        isStep(t)
+            ? t.copyWith(
+                link: TaskLink(
+                  routineId: starterId,
+                  changed: usual(t) == t.name ? const {} : {TaskField.name},
+                ),
+              )
+            : t,
+    ],
+  );
+  return given.copyWith(
+    commitments: [
+      for (final c in r.commitments) identical(c, gym) ? linked : c,
+    ],
+    shared: [
+      _starter.copyWith(
+        tasks: [for (final t in steps) t.copyWith(name: usual(t))],
+      ),
+    ],
+  );
+}
 
 /// Snooze lengths, one per ring: shorter each time, then no Snooze.
 const snoozeLadder = [9, 7, 5, 3];
@@ -576,8 +654,10 @@ Routines routinesFrom(Object? value) {
   final w = v['wake'] is Map ? v['wake'] as Map : const {};
   const d = defaultRoutines;
   final commitments = v['commitments'];
+  // Never set up: the starter gym, and the routine it uses.
+  final setUp = commitments is List;
   final byDay = w['byDay'];
-  return Routines(
+  final read = Routines(
     wake: WakeAlarm(
       on: w['on'] is bool ? w['on'] as bool : d.wake.on,
       minutes: _int(w['minutes']) ?? d.wake.minutes,
@@ -593,8 +673,10 @@ Routines routinesFrom(Object? value) {
     commitments: commitments is List
         ? [for (final c in commitments) ?_commitmentFrom(c)]
         : d.commitments,
-    shared: _listOf(v['shared'], _sharedFrom),
+    shared: setUp ? _listOf(v['shared'], _sharedFrom) : d.shared,
+    starterGiven: !setUp || v['starterGiven'] == true,
   );
+  return withStarter(read);
 }
 
 /// Each entry of a list that can be read; anything but a list is none.

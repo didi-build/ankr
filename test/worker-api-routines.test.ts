@@ -12,7 +12,8 @@ const gym = DEFAULT_ROUTINES.commitments[0]!;
 const setUp: Routines = {
   wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 7 * 60 + 45, days: 0b1111111 },
   commitments: [{ ...gym, days: 0b0010101 }],
-  shared: [],
+  shared: DEFAULT_ROUTINES.shared,
+  starterGiven: true,
   paused: false,
 };
 
@@ -52,7 +53,8 @@ describe("GET and PUT /api/routines", () => {
         vibrate: false,
       },
       commitments: [{ ...gym, style: "quiet", vibrate: false }],
-      shared: [],
+      shared: DEFAULT_ROUTINES.shared,
+      starterGiven: true,
       paused: true,
     };
     expect(await (await call("PUT", "/api/routines", { body })).json()).toEqual(body);
@@ -61,6 +63,13 @@ describe("GET and PUT /api/routines", () => {
 
   it("takes settings from an app that predates ADR 0032, with the new fields' defaults", async () => {
     const { call } = setup();
+    // From before shared routines and the starter one too (ADR 0033, 0036).
+    const tasks = gym.tasks.map(({ id, name, minutes, items }) => ({
+      id,
+      name,
+      minutes,
+      items,
+    }));
     const old = {
       wake: { on: true, minutes: 465, days: 31 },
       commitments: [
@@ -72,7 +81,7 @@ describe("GET and PUT /api/routines", () => {
           days: 21,
           bufferMinutes: gym.bufferMinutes,
           on: true,
-          tasks: gym.tasks,
+          tasks,
         },
       ],
     };
@@ -80,9 +89,16 @@ describe("GET and PUT /api/routines", () => {
     expect(put.status).toBe(200);
     expect(await put.json()).toEqual({
       wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 465, days: 31 },
-      commitments: [{ ...gym, days: 21 }],
+      commitments: [{ ...gym, days: 21, tasks, uses: [] }],
       shared: [],
+      starterGiven: false,
       paused: false,
+    });
+    // Read back, its own teeth and clothes steps are the starter routine's.
+    expect(await (await call("GET", "/api/routines")).json()).toEqual({
+      ...DEFAULT_ROUTINES,
+      wake: { ...DEFAULT_ROUTINES.wake, on: true, minutes: 465, days: 31 },
+      commitments: [{ ...gym, days: 21 }],
     });
   });
 

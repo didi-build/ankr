@@ -341,6 +341,8 @@ void main() {
 
   testWidgets('My rhythm', (tester) async {
     await open(tester);
+    // Tall enough for the whole page: the day, and the routines it is built from.
+    tester.view.physicalSize = const Size(400, 1080);
     await tester.tap(pressLabelled('My rhythm settings'));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings');
@@ -405,6 +407,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    final own = ownTasksOnly;
+    server.routes['/api/routines'] = own
+        .copyWith(
+          wake: own.wake.copyWith(on: true, days: 0x1f),
+          commitments: [own.commitments.single.copyWith(days: 0x15)],
+        )
+        .toJson();
     await open(tester);
     await openStop(tester, '8:30 am, Gym');
     await tap('Add a routine to Gym');

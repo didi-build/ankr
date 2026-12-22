@@ -550,7 +550,10 @@ void main() {
       tester,
     ) async {
       await openSettings(tester);
-      expect(stop('8 am, Get ready, 5 steps before Gym'), findsOneWidget);
+      expect(
+        stop('8 am, Getting ready, 2 steps, and 3 just for Gym'),
+        findsOneWidget,
+      );
       expect(find.text('Gym'), findsOneWidget);
       // Tuesday: no gym, listed below the day.
       await tester.tap(pressLabelled('Tuesday, no wake alarm'));
@@ -752,9 +755,40 @@ void main() {
       expect(saved()?.commitments.single.tasks.last.name, 'Find my keys');
     });
 
+    testWidgets('Getting ready is there from the start, used by the gym; once '
+        'deleted, its steps stay and it does not come back', (tester) async {
+      await openSettings(tester);
+      await show(tester, 'ROUTINES');
+      expect(find.text('2 steps · 8 min. Used by Gym'), findsOneWidget);
+      // Once on the timeline, once under Routines.
+      expect(find.text('Getting ready'), findsNWidgets(2));
+      await tester.tap(find.text('Getting ready').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Put on clothes'), findsOneWidget);
+      expect(find.text('rings 8:00 am'), findsOneWidget);
+      await show(tester, 'Remove Getting ready');
+      await tester.tap(find.text('Remove Getting ready'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Tap again'));
+      await tester.pumpAndSettle();
+      final kept = routinesFrom(saved()!.toJson());
+      expect(kept.shared, isEmpty);
+      expect(kept.commitments.single.tasks.map((t) => t.name), [
+        'Brush my teeth',
+        'Put on gym clothes',
+        'Fill my water bottle',
+        'Pack my gym bag',
+        'Head out to the gym',
+      ]);
+    });
+
     testWidgets('a routine made from the gym changes it from its own page', (
       tester,
     ) async {
+      final own = ownTasksOnly;
+      server.routes['/api/routines'] = own
+          .copyWith(commitments: [own.commitments.single.copyWith(days: 0x15)])
+          .toJson();
       Future<void> tap(String label) async {
         await tester.ensureVisible(pressLabelled(label));
         await tester.pumpAndSettle();

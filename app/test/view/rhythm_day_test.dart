@@ -48,7 +48,7 @@ void main() {
     final stops = dayStops(r, defaultAlerts, 1);
     expect(stops.map((s) => s.name), [
       'Wake up',
-      'Get ready',
+      'Getting ready',
       'Gym',
       'First meal',
       'Food nudges',
@@ -62,6 +62,54 @@ void main() {
     expect(stops[4].opens, const FoodStop());
     expect(stops[5].opens, isNull, reason: 'going to bed has no page');
     expect(stops.where((s) => s.strong).map((s) => s.name), ['Wake up', 'Gym']);
+  });
+
+  test('the get-ready stop is named after the routine it starts from', () {
+    ({String name, String detail, bool routine}) ready(Routines r) {
+      final stop = dayStops(r, defaultAlerts, 1)[1];
+      return (name: stop.name, detail: stop.detail, routine: stop.routine);
+    }
+
+    Routines withTasks(
+      List<RoutineTask> tasks, [
+      List<SharedRoutine>? shared,
+    ]) => r.copyWith(
+      commitments: [r.commitments.single.copyWith(tasks: tasks)],
+      shared: shared,
+    );
+    final tasks = r.commitments.single.tasks;
+    expect(ready(r), (
+      name: 'Getting ready',
+      detail: '2 steps, and 3 just for Gym',
+      routine: true,
+    ));
+    expect(ready(withTasks(tasks.sublist(0, 2))), (
+      name: 'Getting ready',
+      detail: '2 steps before Gym',
+      routine: true,
+    ));
+    expect(ready(withTasks(tasks.sublist(2))), (
+      name: 'Get ready',
+      detail: '3 steps before Gym',
+      routine: false,
+    ));
+    final two = withTasks(
+      [
+        for (final t in tasks)
+          t.id == 'bag'
+              ? t.copyWith(link: const TaskLink(routineId: 'packing'))
+              : t,
+      ],
+      [
+        ...r.shared,
+        const SharedRoutine(id: 'packing', name: 'Packing', tasks: []),
+      ],
+    );
+    expect(ready(two), (
+      name: 'Get ready',
+      detail: 'Getting ready + Packing, and 2 just for Gym',
+      routine: true,
+    ));
   });
 
   test('a day without a wake alarm or the gym says so and leaves them out', () {

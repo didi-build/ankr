@@ -42,10 +42,13 @@ class RoutineSheet extends StatefulWidget {
 }
 
 class _RoutineSheetState extends State<RoutineSheet> {
-  static const _firstName = 'Getting ready';
+  /// A name to start from: "Getting ready", unless there is one.
+  String get _firstName => widget.shared.any((x) => x.name == 'Getting ready')
+      ? 'New routine'
+      : 'Getting ready';
 
   final _picked = <String>{};
-  String _name = _firstName;
+  late String _name = _firstName;
 
   void _make() {
     // A name still being typed is taken as its field loses focus, which happens after this tap.
