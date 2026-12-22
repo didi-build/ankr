@@ -99,22 +99,28 @@ jobs:
           done
           echo "::error::Could not install the NDK and CMake"
           exit 1
+      # The build number (versionCode) is this run's number, the same one in the release's tag, so an
+      # installed Ankr can tell a newer release (ADR 0034). It must only go up: renaming this workflow
+      # file restarts the count, and phones would then refuse every new build.
       # Two APKs from the same code: the test build "Ankr next" (build.didi.ankr.next) and the real
       # app "Ankr" (build.didi.ankr, ANKR_RELEASE=true), which Didi now runs day to day.
       - name: Build the APKs (Ankr next and Ankr)
         working-directory: app
         env:
           ANKR_KEYSTORE_PASSWORD: ${{ secrets.ANKR_KEYSTORE_PASSWORD }}
+          BUILD: ${{ github.run_number }}
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
           flutter --disable-analytics
           out=build/app/outputs/flutter-apk/app-release.apk
-          flutter build apk --release
+          flutter build apk --release --build-number="$BUILD"
           cp "$out" "$RUNNER_TEMP/ankr-next.apk"
-          ANKR_RELEASE=true flutter build apk --release
+          ANKR_RELEASE=true ANKR_SELF_UPDATE=true flutter build apk --release --build-number="$BUILD"
           cp "$out" "$RUNNER_TEMP/ankr.apk"
       - name: Check each APK's package and signing key
+        env:
+          BUILD: ${{ github.run_number }}
         run: |
           set -euo pipefail
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
@@ -124,6 +130,11 @@ jobs:
           echo "Checking $file"
           "$tools/aapt2" dump badging "$apk" | grep -q "package: name='$package'" || {
             echo "::error::$file must be $package"
+            exit 1
+          }
+          # An installed Ankr finds updates by this number (ADR 0034).
+          "$tools/aapt2" dump badging "$apk" | grep -q "versionCode='$BUILD'" || {
+            echo "::error::$file must have versionCode $BUILD"
             exit 1
           }
           actual=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
@@ -149,6 +160,12 @@ jobs:
             exit 1
           }
           done
+          # Ankr updates itself; the test build must not, or it would install the real app.
+          installs() { "$tools/aapt" dump permissions "$1" | grep -c "REQUEST_INSTALL_PACKAGES" || true; }
+          if [ "$(installs "$RUNNER_TEMP/ankr.apk")" = 0 ] || [ "$(installs "$RUNNER_TEMP/ankr-next.apk")" != 0 ]; then
+            echo "::error::Only ankr.apk may (and must) ask for REQUEST_INSTALL_PACKAGES"
+            exit 1
+          fi
       - name: Delete the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/ankr-release.keystore"

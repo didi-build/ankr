@@ -13,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private var links: LinksChannel? = null
     private var widget: WidgetChannel? = null
     private var startup: StartupChannel? = null
+    private var updates: UpdatesChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         createdAt = SystemClock.uptimeMillis()
@@ -47,6 +48,7 @@ class MainActivity : FlutterActivity() {
         links = LinksChannel(messenger)
         widget = WidgetChannel(applicationContext, messenger)
         startup = StartupChannel(applicationContext, messenger)
+        updates = UpdatesChannel(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -62,6 +64,8 @@ class MainActivity : FlutterActivity() {
         widget = null
         startup?.close()
         startup = null
+        updates?.close()
+        updates = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

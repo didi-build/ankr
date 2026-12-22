@@ -13,6 +13,7 @@ import 'person_button.dart';
 import 'press.dart';
 import 'settings_list.dart';
 import 'sheet_drag.dart';
+import '../view/update.dart';
 
 class AccountSheet extends StatefulWidget {
   const AccountSheet({
@@ -29,6 +30,8 @@ class AccountSheet extends StatefulWidget {
     this.deleteNotice,
     this.onDelete,
     this.appVersion,
+    this.update,
+    this.onUpdate,
     this.onTestNudge,
     this.onDevLog,
   });
@@ -55,6 +58,11 @@ class AccountSheet extends StatefulWidget {
   /// Inside the Android app: "v1.0.0 (24)". With it comes the Developer section and the version in
   /// the footer.
   final String? appVersion;
+
+  /// Developer: look for a newer build, or get the one found; null when this build doesn't update
+  /// itself.
+  final UpdateRowView? update;
+  final VoidCallback? onUpdate;
 
   /// Developer: ring a test nudge in 10 seconds.
   final VoidCallback? onTestNudge;
@@ -293,6 +301,12 @@ class AccountSheetState extends State<AccountSheet>
                         title: 'Developer',
                         rows: [
                           SettingsTextRow(label: 'Android app', value: version),
+                          if (widget.update case final update?)
+                            SettingsLinkRow(
+                              label: update.label,
+                              value: update.value,
+                              onTap: widget.onUpdate,
+                            ),
                           SettingsLinkRow(
                             label: 'Test nudge',
                             hint: 'Rings in 10 seconds, with your alarm settings.',

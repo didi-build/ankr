@@ -37,6 +37,7 @@ class TodayScreen extends StatefulWidget {
     this.onGoingToBed,
     this.onSettings,
     this.onRefresh,
+    this.notice,
   });
 
   /// "Monday, Dec 14"
@@ -78,6 +79,9 @@ class TodayScreen extends StatefulWidget {
   final VoidCallback? onLogFood;
   final VoidCallback? onGoingToBed;
   final VoidCallback? onSettings;
+
+  /// A card above the day (an app update), if any.
+  final Widget? notice;
 
   /// Pull to refresh.
   final Future<void> Function()? onRefresh;
@@ -248,6 +252,10 @@ class TodayScreenState extends State<TodayScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (widget.notice case final notice?) ...[
+                            notice,
+                            const SizedBox(height: 16),
+                          ],
                           if (routine.isNotEmpty) ...[
                             RoutineTimeline(
                               rows: routine,
