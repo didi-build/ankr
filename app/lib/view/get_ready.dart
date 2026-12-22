@@ -11,6 +11,11 @@ int minutesUntil(int at, int now) {
   return ms >= 0 ? (ms + 59999) ~/ 60000 : -((-ms) ~/ 60000);
 }
 
+/// Said when a task is swiped done with [left] small items still open (ADR 0035).
+String itemsFirst(int left) => left == 1
+    ? 'Tick or skip the last one first'
+    : 'Tick or skip these $left first';
+
 class GetReadyView {
   GetReadyView(this.run, int now)
     : minutesLeft = minutesUntil(run.startAt, now) {

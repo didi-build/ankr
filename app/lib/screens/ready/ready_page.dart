@@ -91,6 +91,19 @@ class _ReadyPageState extends State<ReadyPage> {
     }
   }
 
+  /// A small item, ticked or not: any number can be on their way at once, since each names its item
+  /// and how it ends up.
+  Future<void> _markItem(String taskId, int item, ReadyStatus status) async {
+    final phone = AppScope.of(context).phoneReady;
+    final run = await phone.act(
+      widget.runId,
+      ReadyAction.item(status),
+      taskId: taskId,
+      item: item,
+    );
+    if (mounted && run != null) setState(() => _run = run);
+  }
+
   @override
   Widget build(BuildContext context) {
     final run = _run;
@@ -107,6 +120,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onPick: (id) => _act(ReadyAction.pick, taskId: id),
         onArrival: () => _act(ReadyAction.arrival),
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
+        onItem: _markItem,
         onClose: widget.onClose,
       ),
     );

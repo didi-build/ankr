@@ -163,22 +163,24 @@ class FakePhoneReady implements PhoneReady {
     String runId,
     ReadyAction action, {
     String? taskId,
+    int? item,
   }) async {
     final r = run;
     if (r == null || r.id != runId) return null;
-    steps.add(taskId == null ? action.name : '${action.name} $taskId');
+    steps.add([action.name, ?taskId, ?item].join(' '));
     final tasks = [...r.tasks];
     var current = r.current;
     var done = r.done;
     int? arrivedAt = r.arrivedAt;
     var noGym = r.noGym;
-    ReadyTask with_(ReadyTask t, ReadyStatus s) => ReadyTask(
-      id: t.id,
-      name: t.name,
-      minutes: t.minutes,
-      status: s,
-      items: t.items,
-    );
+    ReadyTask with_(ReadyTask t, ReadyStatus s, [List<ReadyItem>? items]) =>
+        ReadyTask(
+          id: t.id,
+          name: t.name,
+          minutes: t.minutes,
+          status: s,
+          items: items ?? t.items,
+        );
     String? firstOpen() => tasks.where((t) => t.open).firstOrNull?.id;
     switch (action) {
       case ReadyAction.done || ReadyAction.skip:
@@ -189,6 +191,9 @@ class FakePhoneReady implements PhoneReady {
           current = null;
         } else {
           final i = tasks.indexWhere((t) => t.id == current);
+          if (action == ReadyAction.done && tasks[i].items.any((x) => x.open)) {
+            return r;
+          }
           tasks[i] = with_(
             tasks[i],
             action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
@@ -206,7 +211,19 @@ class FakePhoneReady implements PhoneReady {
       case ReadyAction.undo:
         final i = tasks.indexWhere((t) => t.id == taskId);
         tasks[i] = with_(tasks[i], ReadyStatus.open);
-        if (current == arrival) current = firstOpen();
+        current = taskId;
+      case ReadyAction.itemDone || ReadyAction.itemSkip || ReadyAction.itemOpen:
+        final i = tasks.indexWhere((t) => t.id == taskId);
+        tasks[i] = with_(tasks[i], tasks[i].status, [
+          for (final (n, x) in tasks[i].items.indexed)
+            n != item
+                ? x
+                : ReadyItem(x.name, switch (action) {
+                    ReadyAction.itemDone => ReadyStatus.done,
+                    ReadyAction.itemSkip => ReadyStatus.skipped,
+                    _ => ReadyStatus.open,
+                  }),
+        ]);
     }
     return run = ReadyRun(
       id: r.id,
@@ -221,11 +238,12 @@ class FakePhoneReady implements PhoneReady {
   }
 }
 
-/// A gym checklist as the phone hands it over: [statuses] per task (open by default), the
+/// A gym checklist as the phone hands it over: [statuses] and small [items] per task, the
 /// current one the first open.
 ReadyRun gymRun({
   required int startAt,
   Map<String, ReadyStatus> statuses = const {},
+  Map<String, List<ReadyItem>> items = const {},
   String? current,
 }) {
   const plan = [
@@ -242,6 +260,7 @@ ReadyRun gymRun({
         name: name,
         minutes: minutes,
         status: statuses[id] ?? ReadyStatus.open,
+        items: items[id] ?? const [],
       ),
   ];
   return ReadyRun(

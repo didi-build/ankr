@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -29,7 +30,8 @@ import java.util.Locale;
  * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
- * comes after. "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
+ * comes after. The current task's small items sit under it: a tap ticks one (or brings it back), a
+ * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
  * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
  * moment and goes away.
@@ -44,10 +46,15 @@ final class ReadyFloat {
     private static final long DONE_SHOWS_MS = 2_500;
     private static final int BAND_TINT = Color.parseColor("#E6F6F3");
     private static final int SKIP_GREY = Color.parseColor("#D9D9D4");
+    private static final int ITEM_LINE = Color.parseColor("#9ADBD3");
+    private static final int ITEM_EDGE = Color.parseColor("#0F766E");
+    private static final int ITEM_SKIPPED = Color.parseColor("#8FA8A4");
 
     private static FrameLayout showing;
     private static String runId;
     private static boolean small;
+    /** The task swiped done too early: its items are asked for until none is open. */
+    private static String askedFor;
     /** Where the pill was left: from the right edge and from the top, in px; -1 = not moved yet. */
     private static int pillX = 0;
     private static int pillY = -1;
@@ -72,6 +79,7 @@ final class ReadyFloat {
                 showing = view;
                 runId = id;
                 small = false;
+                askedFor = null;
                 app.getSystemService(WindowManager.class).addView(view, params(app, false));
                 draw(app);
                 MAIN.postDelayed(new Runnable() {
@@ -206,6 +214,10 @@ final class ReadyFloat {
         // The current item, to swipe.
         String current = run.current();
         if (current != null) card.addView(band(c, run, current, left));
+        CommitmentRun.Task task = taskOf(run, current);
+        for (int i = 0; task != null && i < task.items.size(); i++) {
+            card.addView(itemRow(c, run, task, i));
+        }
 
         // What comes after it.
         String then = thenLine(run, current);
@@ -238,14 +250,14 @@ final class ReadyFloat {
     /** The band: NOW, the item, its ~minutes in its risk colour; DONE and SKIP underneath. */
     private static View band(Context c, CommitmentRun run, String current, int left) {
         boolean arriving = CommitmentRun.ARRIVAL.equals(current);
-        CommitmentRun.Task task = null;
-        if (!arriving) {
-            for (CommitmentRun.Task t : run.tasks) if (t.id.equals(current)) task = t;
-        }
+        CommitmentRun.Task task = taskOf(run, current);
+        int itemsLeft = task == null ? 0 : task.itemsLeft();
         String name = arriving ? arrivalLabel(run) : task == null ? "" : task.name;
 
         SwipeBand band = new SwipeBand(c);
-        band.addView(strip(c, "DONE", AlarmViews.SEA, AlarmViews.ON, Gravity.START),
+        band.addView(itemsLeft > 0
+                        ? strip(c, itemsLeft + " LEFT", SKIP_GREY, AlarmViews.MUTED, Gravity.START)
+                        : strip(c, "DONE", AlarmViews.SEA, AlarmViews.ON, Gravity.START),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
         String skip = arriving ? ("NO " + run.name()).toUpperCase(Locale.ROOT) : "SKIP";
@@ -260,19 +272,11 @@ final class ReadyFloat {
         front.setPadding(pad, AlarmViews.dp(c, 14), pad, AlarmViews.dp(c, 14));
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(AlarmViews.kick(c, "NOW"));
+        boolean asking = itemsLeft > 0 && task.id.equals(askedFor);
+        words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft) : "NOW"));
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
-        if (task != null) {
-            // Its small items, one a line: "· Grab a protein bar".
-            for (String item : task.items) {
-                TextView line = AlarmViews.text(c, "· " + item, 14, 400, AlarmViews.MUTED);
-                line.setMaxLines(1);
-                line.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                words.addView(line);
-            }
-        }
         front.addView(words, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         if (task != null) {
@@ -284,13 +288,103 @@ final class ReadyFloat {
                             : AlarmViews.MUTED);
             front.addView(mins);
         }
-        band.setFront(front, task == null || task.items.isEmpty() ? name
-                : name + ". Also: " + String.join(", ", task.items), arriving);
-        band.onDone = () -> step(c, run, "done");
+        band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
+        if (arriving) band.setLabels("I'm here", "Not going today");
+        band.blocked = itemsLeft > 0;
+        band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
+            askedFor = current;
+            band.announceForAccessibility(ask(itemsLeft));
+            draw(c);
+        };
         band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;
+    }
+
+    /** "Tick or skip these 2 first" */
+    private static String ask(int left) {
+        return left == 1 ? "Tick or skip the last one first"
+                : "Tick or skip these " + left + " first";
+    }
+
+    private static CommitmentRun.Task taskOf(CommitmentRun run, String id) {
+        for (CommitmentRun.Task t : run.tasks) if (t.id.equals(id)) return t;
+        return null;
+    }
+
+    /**
+     * A small item under the band, a dot on a line: tap to tick, swipe left to skip; a tap on a
+     * ticked or skipped one opens it again.
+     */
+    private static View itemRow(Context c, CommitmentRun run, CommitmentRun.Task task, int index) {
+        CommitmentRun.Item item = task.items.get(index);
+        boolean open = item.open();
+        boolean skipped = "skipped".equals(item.status);
+        LinearLayout front = new LinearLayout(c);
+        front.setGravity(Gravity.CENTER_VERTICAL);
+        front.setBackgroundColor(BAND_TINT);
+        int pad = AlarmViews.dp(c, 16);
+        front.setPadding(pad, 0, pad, 0);
+
+        FrameLayout rail = new FrameLayout(c);
+        View line = new View(c);
+        line.setBackgroundColor(ITEM_LINE);
+        rail.addView(line, new FrameLayout.LayoutParams(AlarmViews.dp(c, 2),
+                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
+        View dot = new View(c);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(open ? Color.WHITE : skipped ? BAND_TINT : AlarmViews.SEA);
+        if (open || skipped) {
+            boolean asking = open && task.id.equals(askedFor);
+            round.setStroke(AlarmViews.dp(c, asking ? 3 : 2),
+                    asking ? AlarmViews.ON : open ? ITEM_EDGE : ITEM_SKIPPED);
+        }
+        dot.setBackground(round);
+        int size = AlarmViews.dp(c, 14);
+        rail.addView(dot, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        front.addView(rail, new LinearLayout.LayoutParams(size,
+                LinearLayout.LayoutParams.MATCH_PARENT));
+
+        TextView name = AlarmViews.text(c, item.name, 16, open ? 600 : 400,
+                open ? AlarmViews.INK : AlarmViews.MUTED);
+        name.setMaxLines(1);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (skipped) name.setPaintFlags(name.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        nameLp.setMarginStart(AlarmViews.dp(c, 12));
+        front.addView(name, nameLp);
+
+        FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AlarmViews.dp(c, 44));
+        if (!open) {
+            front.setContentDescription(item.name + (skipped ? ", skipped" : ", ticked")
+                    + ". Bring it back");
+            front.setOnClickListener(v -> markItem(c, run, task, index, "itemOpen"));
+            front.setLayoutParams(row);
+            return front;
+        }
+        SwipeBand band = new SwipeBand(c);
+        band.addView(strip(c, "DONE", AlarmViews.SEA, AlarmViews.ON, Gravity.START), fill);
+        band.addView(strip(c, "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END), fill);
+        band.setFront(front, item.name);
+        band.setLabels("Tick", "Skip");
+        band.onDone = () -> markItem(c, run, task, index, "itemDone");
+        band.onSkip = () -> markItem(c, run, task, index, "itemSkip");
+        band.onTap = band.onDone;
+        band.addView(front, fill);
+        band.setLayoutParams(row);
+        return band;
+    }
+
+    private static void markItem(Context c, CommitmentRun run, CommitmentRun.Task task, int index,
+            String action) {
+        CommitmentAlarms.readyAct(c, run.id, action, task.id, index);
+        draw(c);
     }
 
     /** The task's risk, walking the open tasks in their order (the app's rule, taskRisks). */
@@ -316,7 +410,7 @@ final class ReadyFloat {
     }
 
     private static void step(Context c, CommitmentRun run, String action) {
-        CommitmentAlarms.readyAct(c, run.id, action, null);
+        CommitmentAlarms.readyAct(c, run.id, action, null, -1);
         CommitmentRun after = CommitmentAlarms.run(c);
         if (after != null && after.id.equals(run.id)
                 && after.phase == CommitmentRun.Phase.DONE) {
@@ -459,8 +553,9 @@ final class ReadyFloat {
 
     /**
      * The band's front slides with the finger over the DONE and SKIP strips; past a third of the
-     * width it goes, else it springs back. TalkBack: double tap = done, double tap and hold =
-     * skip, both named.
+     * width it goes, else it springs back. While {@link #blocked}, a swipe right only gives a
+     * little and springs back, then runs onDone, which says why. TalkBack: double tap = done,
+     * double tap and hold = skip, both named.
      */
     static final class SwipeBand extends FrameLayout {
         private static final PathInterpolator EASE = new PathInterpolator(0.23f, 1f, 0.32f, 1f);
@@ -472,6 +567,9 @@ final class ReadyFloat {
         private boolean dragging;
         Runnable onDone;
         Runnable onSkip;
+        /** A touch that doesn't move; none by default. */
+        Runnable onTap;
+        boolean blocked;
 
         SwipeBand(Context context) {
             super(context);
@@ -479,19 +577,20 @@ final class ReadyFloat {
             setClipChildren(true);
         }
 
-        void setFront(View view, String name, boolean arriving) {
+        void setLabels(String done, String skip) {
+            doneLabel = done;
+            skipLabel = skip;
+        }
+
+        void setFront(View view, String description) {
             front = view;
-            if (arriving) {
-                doneLabel = "I'm here";
-                skipLabel = "Not going today";
-            }
             view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             for (int i = 0; i < getChildCount(); i++) {
                 getChildAt(i).setImportantForAccessibility(
                         IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
             setFocusable(true);
-            setContentDescription("Now: " + name);
+            setContentDescription(description);
             setAccessibilityDelegate(new AccessibilityDelegate() {
                 @Override
                 public void onInitializeAccessibilityNodeInfo(View host,
@@ -539,22 +638,32 @@ final class ReadyFloat {
                     downX = e.getRawX();
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    front.setTranslationX(e.getRawX() - downX);
+                    front.setTranslationX(give(e.getRawX() - downX));
                     return true;
                 case MotionEvent.ACTION_UP:
                     let(e.getRawX() - downX);
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    let(0);
+                    slide(0, null);
                     return true;
                 default:
                     return true;
             }
         }
 
+        /** How far the front follows a finger that moved {@code dx}. */
+        private float give(float dx) {
+            float most = AlarmViews.dp(getContext(), 80);
+            return blocked && dx > 0 ? Math.min(most, dx * 0.4f) : dx;
+        }
+
         private void let(float dx) {
             float edge = getWidth() / 3f;
-            if (dx > edge) {
+            if (onTap != null && Math.abs(dx) < slop) {
+                fire(onTap);
+            } else if (blocked && dx > edge) {
+                slide(0, onDone);
+            } else if (dx > edge) {
                 slide(getWidth(), onDone);
             } else if (dx < -edge) {
                 slide(-getWidth(), onSkip);

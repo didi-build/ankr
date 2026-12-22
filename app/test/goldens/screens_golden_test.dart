@@ -465,6 +465,33 @@ void main() {
     await expectScreen(tester, 'ready');
   });
 
+  testWidgets('Get ready checklist, small items', (tester) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(
+        gymRun(
+          startAt: at('2026-12-14T14:50'),
+          statuses: {...progress, 'clothes': ReadyStatus.done},
+          items: const {
+            'bag': [
+              ReadyItem('Protein bar'),
+              ReadyItem('Headphones', ReadyStatus.done),
+              ReadyItem('Lock', ReadyStatus.skipped),
+            ],
+            'out': [ReadyItem('Keys'), ReadyItem('Water bottle')],
+          },
+        ),
+      ),
+    );
+    await expectScreen(tester, 'ready-items');
+
+    // Swiped done too early: the task stays and says what's left.
+    await tester.drag(find.text('Pack my gym bag'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-items-left');
+  });
+
   testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
     await open(
       tester,

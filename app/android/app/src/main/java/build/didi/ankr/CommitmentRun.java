@@ -24,6 +24,9 @@ import java.util.List;
  * tapped task moves up to just before the current one and becomes current (a skipped one comes
  * back). After the tasks, or tapped early, "I'm at the gym" is current: swipe right to arrive,
  * left for no gym today. Each task records when it became current and when it ended.
+ *
+ * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
+ * one is still open; skipping the task needs no answer about them.
  */
 final class CommitmentRun {
     enum Phase { RINGING, SNOOZED, QUIET, STARTED, DONE }
@@ -35,8 +38,8 @@ final class CommitmentRun {
         final String id;
         final String name;
         final int minutes;
-        /** Small things that go with it ("Grab a protein bar"), shown while it's current. */
-        final List<String> items = new ArrayList<>();
+        /** Small things that go with it ("Grab a protein bar"), ticked while it's current. */
+        final List<Item> items = new ArrayList<>();
         /** "open", "done" or "skipped". */
         String status = "open";
         long startedAt;
@@ -46,6 +49,28 @@ final class CommitmentRun {
             this.id = id;
             this.name = name;
             this.minutes = minutes;
+        }
+
+        boolean open() {
+            return "open".equals(status);
+        }
+
+        /** Small items still neither ticked nor skipped. */
+        int itemsLeft() {
+            int left = 0;
+            for (Item item : items) if (item.open()) left++;
+            return left;
+        }
+    }
+
+    static final class Item {
+        final String name;
+        /** "open", "done" or "skipped". */
+        String status;
+
+        Item(String name, String status) {
+            this.name = name;
+            this.status = "done".equals(status) || "skipped".equals(status) ? status : "open";
         }
 
         boolean open() {
@@ -155,7 +180,10 @@ final class CommitmentRun {
         markStarted(now);
     }
 
-    /** Swipe right on the current item: the task is done, or arrived. */
+    /**
+     * Swipe right on the current item: the task is done, or arrived. A task with small items still
+     * open stays as it is.
+     */
     void done(long now) {
         String current = current();
         if (current == null) return;
@@ -164,7 +192,8 @@ final class CommitmentRun {
             phase = Phase.DONE;
             return;
         }
-        end(task(current), "done", now);
+        Task t = task(current);
+        if (t.itemsLeft() == 0) end(t, "done", now);
     }
 
     /** Swipe left on the current item: the task is skipped, or no gym today. */
@@ -204,17 +233,29 @@ final class CommitmentRun {
     }
 
     /**
-     * Swipe left on a done task, then Not done: it is open again where it stands. The current
-     * item stays current, so the list doesn't jump; the task is next in order after it.
+     * Swipe left on a done task, then Not done: it is open again where it stands, and current, to
+     * finish it. Its small items keep their ticks.
      */
-    void undo(String taskId) {
+    void undo(String taskId, long now) {
         if (phase == Phase.DONE) return;
         Task t = task(taskId);
         if (t == null || !"done".equals(t.status)) return;
-        String current = current();
         t.status = "open";
         t.at = 0;
-        if (current != null && !ARRIVAL.equals(current)) currentId = current;
+        currentId = t.id;
+        arrivalFirst = false;
+        markStarted(now);
+    }
+
+    /**
+     * A small item, by its place in the task: "done" (ticked), "skipped" (not taking it), or
+     * "open" again.
+     */
+    void markItem(String taskId, int index, String status) {
+        if (phase == Phase.DONE) return;
+        Task t = task(taskId);
+        if (t == null || !t.open() || index < 0 || index >= t.items.size()) return;
+        t.items.get(index).status = status;
     }
 
     /** Where a tapped task goes when the arrival is current: after the done and skipped ones. */
@@ -301,18 +342,28 @@ final class CommitmentRun {
 
     private static void readItems(JSONObject json, Task task) {
         JSONArray items = json.optJSONArray("items");
+        JSONArray statuses = json.optJSONArray("itemStatus");
         for (int i = 0; items != null && i < items.length(); i++) {
             String item = items.optString(i, null);
-            if (item != null) task.items.add(item);
+            // Kept beside the names, so a checklist begun before items were ticked still reads.
+            String status = statuses == null ? "open" : statuses.optString(i, "open");
+            if (item != null) task.items.add(new Item(item, status));
         }
     }
 
     private static JSONObject taskJson(Task t) throws JSONException {
+        JSONArray items = new JSONArray();
+        JSONArray statuses = new JSONArray();
+        for (Item item : t.items) {
+            items.put(item.name);
+            statuses.put(item.status);
+        }
         return new JSONObject()
                 .put("id", t.id)
                 .put("name", t.name)
                 .put("minutes", t.minutes)
-                .put("items", new JSONArray(t.items))
+                .put("items", items)
+                .put("itemStatus", statuses)
                 .put("status", t.status)
                 .put("startedAt", t.startedAt)
                 .put("at", t.at);

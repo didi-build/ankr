@@ -108,32 +108,145 @@ void main() {
     expect(find.text('8 min ahead'), findsOneWidget);
   });
 
-  testWidgets('the current task shows its small items under its name', (
-    tester,
-  ) async {
-    final r = phone.run!;
-    phone.run = ReadyRun(
-      id: r.id,
-      name: r.name,
-      startAt: r.startAt,
-      tasks: [
-        ReadyTask(
-          id: r.tasks.first.id,
-          name: r.tasks.first.name,
-          minutes: r.tasks.first.minutes,
-          status: ReadyStatus.open,
-          items: const ['Floss', 'Mouthwash'],
+  group('small items', () {
+    // Pack my gym bag is current, with three things to grab.
+    setUp(() {
+      phone = FakePhoneReady(
+        gymRun(
+          startAt: at('2026-12-14T08:30'),
+          current: 'bag',
+          items: const {
+            'bag': [
+              ReadyItem('Protein bar'),
+              ReadyItem('Headphones'),
+              ReadyItem('Lock'),
+            ],
+            'out': [ReadyItem('Keys'), ReadyItem('Phone')],
+          },
         ),
-        ...r.tasks.skip(1),
+      );
+    });
+
+    testWidgets('a later task lists its own on one line', (tester) async {
+      await open(tester);
+      expect(find.text('Keys · Phone'), findsOneWidget);
+      expect(find.text('Protein bar'), findsOneWidget);
+    });
+
+    testWidgets('the task waits until each is ticked or skipped', (
+      tester,
+    ) async {
+      await open(tester);
+      await swipe(tester, 'Pack my gym bag', 300);
+      expect(phone.steps, isEmpty, reason: 'nothing is done yet');
+      expect(find.text('Tick or skip these 3 first'), findsOneWidget);
+
+      await tester.tap(find.text('Protein bar'));
+      await tester.pumpAndSettle();
+      await swipe(tester, 'Headphones', 200);
+      expect(find.text('Tick or skip the last one first'), findsOneWidget);
+      await swipe(tester, 'Lock', -200);
+      expect(phone.steps, [
+        'itemDone bag 0',
+        'itemDone bag 1',
+        'itemSkip bag 2',
+      ]);
+      expect(find.text('NOW · '), findsOneWidget, reason: 'the task stays');
+
+      await swipe(tester, 'Pack my gym bag', 300);
+      expect(phone.steps.last, 'done');
+      expect(phone.run!.tasks[3].status, ReadyStatus.done);
+    });
+
+    testWidgets('skipping the task needs no answer about them', (tester) async {
+      await open(tester);
+      await swipe(tester, 'Pack my gym bag', -300);
+      expect(phone.steps, ['skip']);
+      expect(phone.run!.tasks[3].status, ReadyStatus.skipped);
+    });
+
+    testWidgets('a ticked one swiped left is Not done; a tap brings a skipped '
+        'one back', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Protein bar'));
+      await tester.pumpAndSettle();
+      await swipe(tester, 'Protein bar', -200);
+      await tester.tap(find.text('Not done'));
+      await tester.pumpAndSettle();
+      expect(phone.steps, ['itemDone bag 0', 'itemOpen bag 0']);
+
+      await swipe(tester, 'Lock', -200);
+      await swipe(tester, 'Lock', -300);
+      expect(phone.steps.last, 'itemSkip bag 2', reason: 'the task stays');
+      await tester.tap(find.text('Lock'));
+      await tester.pumpAndSettle();
+      expect(phone.steps.last, 'itemOpen bag 2');
+    });
+
+    testWidgets('a task marked Not done is current again, its ticks kept', (
+      tester,
+    ) async {
+      await open(tester);
+      for (final name in ['Protein bar', 'Headphones', 'Lock']) {
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+      }
+      await swipe(tester, 'Pack my gym bag', 300);
+      await swipe(tester, 'Pack my gym bag', -200);
+      await tester.tap(find.text('Not done'));
+      await tester.pumpAndSettle();
+      expect(phone.run!.current, 'bag');
+      expect(phone.run!.tasks[3].items.every((i) => !i.open), isTrue);
+      expect(find.text('Protein bar'), findsOneWidget);
+    });
+
+    testWidgets('TalkBack can tick, skip and bring back each one', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      expect(find.bySemanticsLabel('Protein bar. Tick'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Pack my gym bag, now. Tick or skip')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Protein bar'));
+      await swipe(tester, 'Lock', -200);
+      expect(find.bySemanticsLabel('Protein bar, done'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Lock, skipped. Bring it back'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+  });
+
+  test('a snapshot reads each small item with its state', () {
+    ReadyRun? read(Object? statuses) => ReadyRun.fromJson({
+      'id': 'r1',
+      'name': 'Gym',
+      'startAt': 0,
+      'tasks': [
+        {
+          'id': 'bag',
+          'name': 'Pack my gym bag',
+          'minutes': 5,
+          'status': 'open',
+          'items': ['Lock', 'Lock', 'Keys'],
+          'itemStatus': ?statuses,
+        },
       ],
-      current: r.current,
-      done: false,
-      arrivedAt: null,
-      noGym: false,
-    );
-    await open(tester);
-    expect(find.text('· Floss'), findsOneWidget);
-    expect(find.text('· Mouthwash'), findsOneWidget);
+    });
+    List<ReadyStatus> states(ReadyRun? run) => [
+      for (final i in run!.tasks.single.items) i.status,
+    ];
+    expect(states(read(['done', 'open', 'skipped'])), [
+      ReadyStatus.done,
+      ReadyStatus.open,
+      ReadyStatus.skipped,
+    ]);
+    // A checklist begun before items were ticked.
+    expect(states(read(null)), List.filled(3, ReadyStatus.open));
   });
 
   testWidgets('a done task swiped left shows Not done, which opens it again', (

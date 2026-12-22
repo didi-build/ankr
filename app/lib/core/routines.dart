@@ -27,7 +27,7 @@ class RoutineTask {
   final int minutes;
 
   /// Small things that go with it, too quick for a line of their own ("Grab a protein bar"):
-  /// shown under the task while it's current, with no time and no tick (Didi, 2026-12-22).
+  /// shown under the task while it's current, ticked there one by one (ADR 0035), with no time.
   final List<String> items;
 
   /// Set when the step came from a shared routine (ADR 0033); null on a commitment's own.

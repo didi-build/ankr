@@ -42,3 +42,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0032](./0032-my-rhythm-day-timeline.md)                                                   | My rhythm as a day timeline: a wake time per day, each stop's own alert (proposed)          |
 | [0033](./0033-shared-routines.md)                                                          | Routines set up once and shared by several commitments (proposed)                           |
 | [0034](./0034-in-app-updates-from-github-releases.md)                                      | The Android app updates itself from the GitHub releases, except in a store build (proposed) |
+| [0035](./0035-small-items-ticked-live.md)                                                  | A task's small items are ticked live, and the task waits for them (proposed)                |

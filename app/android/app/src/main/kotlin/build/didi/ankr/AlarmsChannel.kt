@@ -89,7 +89,13 @@ class AlarmsChannel(
                     return
                 }
                 result.success(
-                    CommitmentAlarms.readyAct(context, run, action, call.argument<String>("task"))
+                    CommitmentAlarms.readyAct(
+                        context,
+                        run,
+                        action,
+                        call.argument<String>("task"),
+                        call.argument<Int>("item") ?: -1,
+                    )
                 )
             }
             // The checklist floats over other apps while the app is in the background (ReadyFloat).

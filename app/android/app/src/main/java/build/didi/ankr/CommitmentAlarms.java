@@ -259,11 +259,12 @@ final class CommitmentAlarms {
 
     /**
      * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
-     * becomes current), "undo" (done {@code taskId} is open again), "arrival" ("I'm at the gym"
-     * becomes current). Returns the checklist after
-     * it, or null if run {@code runId} isn't the current one.
+     * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at
+     * the gym" becomes current), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
+     * small item at {@code item}. Returns the checklist after it, or null if run {@code runId}
+     * isn't the current one.
      */
-    static String readyAct(Context context, String runId, String action, String taskId) {
+    static String readyAct(Context context, String runId, String action, String taskId, int item) {
         CommitmentRun run = run(context);
         if (run == null || !run.id.equals(runId)) return null;
         long now = System.currentTimeMillis();
@@ -287,7 +288,16 @@ final class CommitmentAlarms {
                 run.pickArrival();
                 break;
             case "undo":
-                if (taskId != null) run.undo(taskId);
+                if (taskId != null) run.undo(taskId, now);
+                break;
+            case "itemDone":
+                run.markItem(taskId, item, "done");
+                break;
+            case "itemSkip":
+                run.markItem(taskId, item, "skipped");
+                break;
+            case "itemOpen":
+                run.markItem(taskId, item, "open");
                 break;
             default:
                 return readyRun(context, runId);

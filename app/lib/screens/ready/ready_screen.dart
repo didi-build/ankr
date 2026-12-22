@@ -8,7 +8,9 @@
 //   left for Not done, if it was ticked by mistake (Didi, 2026-12-22).
 // - The current task is a soft sea band across the rail: swipe it right for done, left to skip.
 //   DONE and SKIP show in the strips under it as it moves; it peeks right, then left, now and
-//   then, so the swipe explains itself (not with reduced motion).
+//   then, so the swipe explains itself (not with reduced motion). Its small items sit under its
+//   name, each ticked or skipped on its own (ready_items.dart); while one is open the band gives
+//   only a little to the right, springs back, and says how many are left (ADR 0035).
 // - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
 //   arrive, left for no gym today.
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
@@ -25,16 +27,17 @@ import 'package:flutter/widgets.dart';
 import '../../alarms/phone_ready.dart';
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/not_done_swipe.dart';
 import '../../ui/press.dart';
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
+import 'ready_items.dart';
+import 'swipe_strip.dart';
 
 const _gold = Color(0xFFB09C00);
 const _red = Color(0xFFA33B30);
 const _behindTrack = Color(0xFFF3DEDB);
 const _behindBar = Color(0xFFC2564A);
-const _skipStrip = Color(0xFFD6D6D1);
-const _skipInk = Color(0xFF3A3A36);
 
 /// The page's side padding; the band reaches out over it.
 const _pagePad = 24.0;
@@ -53,6 +56,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onPick,
     required this.onArrival,
     required this.onUndo,
+    required this.onItem,
     required this.onClose,
   });
 
@@ -64,6 +68,9 @@ class ReadyScreen extends StatelessWidget {
   final ValueChanged<String> onPick;
   final VoidCallback onArrival;
   final ValueChanged<String> onUndo;
+
+  /// Task [taskId]'s small item [index] is now [status].
+  final void Function(String taskId, int index, ReadyStatus status) onItem;
   final VoidCallback onClose;
 
   @override
@@ -118,6 +125,7 @@ class ReadyScreen extends StatelessWidget {
             kick: _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
             title: t.name,
             items: t.items,
+            onItem: (i, status) => onItem(t.id, i, status),
             marker: const _Ring(),
             onDone: onDone,
             onSkip: onSkip,
@@ -126,10 +134,14 @@ class ReadyScreen extends StatelessWidget {
           )
         else
           t.status == ReadyStatus.done
-              ? _DoneRow(
+              ? NotDoneSwipe(
                   key: ValueKey('done-${t.id}'),
-                  task: t,
+                  name: t.name,
+                  end: _pagePad,
                   onUndo: () => onUndo(t.id),
+                  child: _padded(
+                    _TaskRow(task: t, risk: TaskRisk.fits, onTap: () {}),
+                  ),
                 )
               : _padded(
                   _TaskRow(
@@ -357,117 +369,6 @@ class _CheckPainter extends CustomPainter {
   bool shouldRepaint(_CheckPainter old) => old.progress != progress;
 }
 
-/// A done task. Swipe it left and a Not done button shows at its end; a tap there opens it again
-/// (ticked by mistake). Swipe back, or tap the row, to hide the button.
-class _DoneRow extends StatefulWidget {
-  const _DoneRow({super.key, required this.task, required this.onUndo});
-
-  final ReadyTask task;
-  final VoidCallback onUndo;
-
-  @override
-  State<_DoneRow> createState() => _DoneRowState();
-}
-
-class _DoneRowState extends State<_DoneRow>
-    with SingleTickerProviderStateMixin {
-  static const _reveal = 112.0;
-  late final AnimationController _open = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-    upperBound: _reveal,
-  );
-
-  @override
-  void dispose() {
-    _open.dispose();
-    super.dispose();
-  }
-
-  void _settle({bool? open}) {
-    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final target = (open ?? _open.value > _reveal / 2) ? _reveal : 0.0;
-    if (reduced) {
-      _open.value = target;
-    } else {
-      _open.animateTo(target, curve: RhythmCurves.easeOut);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final task = widget.task;
-    return Semantics(
-      label: '${task.name}, done',
-      excludeSemantics: true,
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Not done'): widget.onUndo,
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (d) => _open.value -= d.delta.dx,
-        onHorizontalDragEnd: (d) {
-          final speed = d.velocity.pixelsPerSecond.dx;
-          _settle(open: speed < -600 ? true : (speed > 600 ? false : null));
-        },
-        onTap: () => _settle(open: false),
-        child: ClipRect(
-          child: AnimatedBuilder(
-            animation: _open,
-            builder: (context, child) => Stack(
-              children: [
-                if (_open.value > 0)
-                  Positioned(
-                    right: _pagePad,
-                    top: 0,
-                    bottom: 0,
-                    child: Opacity(
-                      opacity: (_open.value / _reveal).clamp(0.0, 1.0),
-                      child: Center(
-                        child: Press(
-                          onTap: _open.value > _reveal / 2
-                              ? widget.onUndo
-                              : null,
-                          label: 'Mark ${task.name} not done',
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: RhythmColors.ink,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              'Not done',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: RhythmColors.surface,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                Transform.translate(
-                  offset: Offset(-_open.value, 0),
-                  child: child,
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _pagePad),
-              child: _TaskRow(task: task, risk: TaskRisk.fits, onTap: () {}),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Head extends StatelessWidget {
   const _Head({required this.minutes, required this.name, required this.at});
 
@@ -588,37 +489,55 @@ class _TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final done = task.status == ReadyStatus.done;
     final skipped = task.status == ReadyStatus.skipped;
+    final line = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: _railWidth,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 3),
+              child: _Dot(filled: done),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            task.name,
+            style: TextStyle(
+              fontSize: 15,
+              color: done || skipped ? RhythmColors.inkMuted : RhythmColors.ink,
+              decoration: skipped ? TextDecoration.lineThrough : null,
+              decorationColor: RhythmColors.inkMuted,
+            ),
+          ),
+        ),
+        if (task.open) _Minutes(minutes: task.minutes, risk: risk),
+      ],
+    );
+    final items = task.items.map((i) => i.name);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: _railWidth,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: _Dot(filled: done),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              task.name,
-              style: TextStyle(
-                fontSize: 15,
-                color: done || skipped
-                    ? RhythmColors.inkMuted
-                    : RhythmColors.ink,
-                decoration: skipped ? TextDecoration.lineThrough : null,
-                decorationColor: RhythmColors.inkMuted,
-              ),
-            ),
-          ),
-          if (task.open) _Minutes(minutes: task.minutes, risk: risk),
-        ],
-      ),
+      child: task.open && items.isNotEmpty
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                line,
+                Padding(
+                  padding: const EdgeInsets.only(left: _railWidth, top: 2),
+                  child: Text(
+                    items.join(' · '),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.3,
+                      color: RhythmColors.inkMuted,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : line,
     );
     if (done) {
       return Semantics(
@@ -631,8 +550,9 @@ class _TaskRow extends StatelessWidget {
       onTap: onTap,
       label: skipped
           ? '${task.name}, skipped. Do it now'
-          : '${task.name}. Do it now',
-      child: row,
+          : '${task.name}. '
+                '${items.isEmpty ? '' : 'With ${items.join(', ')}. '}Do it now',
+      child: ExcludeSemantics(child: row),
     );
   }
 }
@@ -698,6 +618,7 @@ class _Band extends StatefulWidget {
     required this.kick,
     required this.title,
     this.items = const [],
+    this.onItem,
     required this.marker,
     required this.onDone,
     required this.onSkip,
@@ -708,8 +629,9 @@ class _Band extends StatefulWidget {
   final Widget kick;
   final String title;
 
-  /// The task's small items, one a line under its name.
-  final List<String> items;
+  /// The task's small items, under its name; [onItem] takes what happened to one.
+  final List<ReadyItem> items;
+  final void Function(int index, ReadyStatus status)? onItem;
   final Widget marker;
   final VoidCallback onDone;
   final VoidCallback onSkip;
@@ -762,6 +684,24 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
   bool _dragging = false;
   bool _leaving = false;
 
+  /// Swiped done with small items still open: the kick asks for them.
+  bool _asked = false;
+
+  int get _left => widget.items.where((i) => i.open).length;
+
+  /// How far the band follows the finger: only a little to the right while items are open.
+  double _give(double dx) => _left > 0 && dx > 0 ? math.min(64, dx * 0.4) : dx;
+
+  void _done() {
+    if (_left == 0) return widget.onDone();
+    setState(() => _asked = true);
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      itemsFirst(_left),
+      Directionality.of(context),
+    ).ignore();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -798,18 +738,23 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
     final speed = d.velocity.pixelsPerSecond.dx;
     final goRight = _dx > width * 0.35 || (speed > 900 && _dx > 0);
     final goLeft = _dx < -width * 0.35 || (speed < -900 && _dx < 0);
+    final stays = goRight && _left > 0;
+    if (stays) _dx = _give(_dx);
     _animateTo(
-      goRight
+      stays
+          ? 0
+          : goRight
           ? width
           : goLeft
           ? -width
           : 0,
       () {
-        if (goRight) widget.onDone();
+        if (goRight && !stays) widget.onDone();
         if (goLeft) widget.onSkip();
       },
     );
-    if (goRight || goLeft) _leaving = true;
+    if (stays) _done();
+    _leaving = (goRight && !stays) || goLeft;
   }
 
   void _animateTo(double target, VoidCallback then) {
@@ -826,39 +771,39 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label:
-          '${widget.title}, now.'
-          '${widget.items.isEmpty ? '' : ' Also: ${widget.items.join(', ')}.'}'
-          ' Swipe right for ${widget.doneLabel.toLowerCase()}, '
-          'left for ${widget.skipLabel.toLowerCase()}.',
-      customSemanticsActions: {
-        CustomSemanticsAction(label: widget.doneLabel): widget.onDone,
-        CustomSemanticsAction(label: widget.skipLabel): widget.onSkip,
-      },
-      excludeSemantics: true,
-      child: LayoutBuilder(
-        builder: (context, box) => GestureDetector(
-          onHorizontalDragStart: _start,
-          onHorizontalDragUpdate: _update,
-          onHorizontalDragEnd: (d) => _end(d, box.maxWidth),
-          child: AnimatedBuilder(
-            animation: _peek,
-            builder: (context, child) {
-              final dx = _dragging || _leaving || _settle.isAnimating
-                  ? _dx
-                  : _peekAt(_peek.value);
-              return ClipRect(
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: _Strips(showingDone: dx >= 0)),
-                    Transform.translate(offset: Offset(dx, 0), child: child),
-                  ],
-                ),
-              );
-            },
-            child: _card(),
-          ),
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        // TalkBack gets the swipes as named actions on the head.
+        excludeFromSemantics: true,
+        onHorizontalDragStart: _start,
+        onHorizontalDragUpdate: _update,
+        onHorizontalDragEnd: (d) => _end(d, box.maxWidth),
+        child: AnimatedBuilder(
+          animation: _peek,
+          builder: (context, child) {
+            final dx = _dragging
+                ? _give(_dx)
+                : _leaving || _settle.isAnimating
+                ? _dx
+                : _peekAt(_peek.value);
+            return ClipRect(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: dx < 0
+                          ? const SwipeStrip.skip()
+                          : _left > 0
+                          ? SwipeStrip.left(_left)
+                          : const SwipeStrip.done(),
+                    ),
+                  ),
+                  Transform.translate(offset: Offset(dx, 0), child: child),
+                ],
+              ),
+            );
+          },
+          child: _card(),
         ),
       ),
     );
@@ -869,8 +814,44 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
       color: RhythmColors.accentSoft,
       boxShadow: [BoxShadow(color: Color(0x47042F2B), blurRadius: 16)],
     ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _head(),
+        if (widget.items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ReadyItems(
+              items: widget.items,
+              asked: _asked,
+              start: _pagePad + _railWidth,
+              end: _pagePad,
+              onMark: (i, status) => widget.onItem?.call(i, status),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _head() => Semantics(
+    container: true,
+    label:
+        '${widget.title}, now.'
+        '${_left == 0 ? '' : ' ${itemsFirst(_left)}.'}'
+        ' Swipe right for ${widget.doneLabel.toLowerCase()}, '
+        'left for ${widget.skipLabel.toLowerCase()}.',
+    customSemanticsActions: {
+      CustomSemanticsAction(label: widget.doneLabel): _done,
+      CustomSemanticsAction(label: widget.skipLabel): widget.onSkip,
+    },
+    excludeSemantics: true,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(_pagePad, 16, _pagePad, 16),
+      padding: EdgeInsets.fromLTRB(
+        _pagePad,
+        16,
+        _pagePad,
+        widget.items.isEmpty ? 16 : 6,
+      ),
       child: Row(
         children: [
           SizedBox(width: 20, child: Center(child: widget.marker)),
@@ -880,7 +861,18 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                widget.kick,
+                if (_asked && _left > 0)
+                  Text(
+                    itemsFirst(_left),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: RhythmColors.accentText,
+                    ),
+                  )
+                else
+                  widget.kick,
                 const SizedBox(height: 6),
                 Text(
                   widget.title,
@@ -892,18 +884,6 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
                     color: RhythmColors.ink,
                   ),
                 ),
-                for (final item in widget.items)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '· $item',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.25,
-                        color: RhythmColors.accentSoftText,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -911,85 +891,6 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
       ),
     ),
   );
-}
-
-/// What shows under the band as it moves: DONE (sea, left) or SKIP (grey, right).
-class _Strips extends StatelessWidget {
-  const _Strips({required this.showingDone});
-
-  final bool showingDone;
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: showingDone ? RhythmColors.accent : _skipStrip,
-    child: Align(
-      alignment: showingDone ? Alignment.centerLeft : Alignment.centerRight,
-      child: SizedBox(
-        width: 30,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CustomPaint(
-              size: const Size(16, 16),
-              painter: _MarkPainter(
-                check: showingDone,
-                color: showingDone ? RhythmColors.onAccent : _skipInk,
-              ),
-            ),
-            const SizedBox(height: 5),
-            RotatedBox(
-              quarterTurns: 3,
-              child: Text(
-                showingDone ? 'DONE' : 'SKIP',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.6,
-                  color: showingDone ? RhythmColors.onAccent : _skipInk,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _MarkPainter extends CustomPainter {
-  const _MarkPainter({required this.check, required this.color});
-
-  final bool check;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 24;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3 * s
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final path = Path();
-    if (check) {
-      path
-        ..moveTo(5 * s, 12 * s)
-        ..lineTo(10 * s, 17 * s)
-        ..lineTo(19 * s, 7 * s);
-    } else {
-      path
-        ..moveTo(6 * s, 6 * s)
-        ..lineTo(18 * s, 18 * s)
-        ..moveTo(18 * s, 6 * s)
-        ..lineTo(6 * s, 18 * s);
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_MarkPainter old) =>
-      old.check != check || old.color != color;
 }
 
 class _Dot extends StatelessWidget {
@@ -1127,6 +1028,7 @@ class _Status extends StatelessWidget {
                     ),
                     FractionallySizedBox(
                       widthFactor: math.max(0, math.min(1, share)),
+                      heightFactor: 1,
                       child: ColoredBox(
                         color: behind ? _behindBar : RhythmColors.accent,
                       ),
