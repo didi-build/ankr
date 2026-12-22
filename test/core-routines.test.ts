@@ -87,6 +87,16 @@ describe("strict reading of what the phone sends", () => {
       tasks: [task],
     };
     expect(parseRunBody(commitment)).toEqual(commitment);
+    // The plan it rang for, from apps that send it.
+    const plan = {
+      name: "Gym",
+      startAt: 5,
+      tasks: [{ id: "teeth", name: "Brush my teeth", minutes: 3 }],
+    };
+    expect(parseRunBody({ ...commitment, plan })).toEqual({ ...commitment, plan });
+    expect(
+      parseRunBody({ ...commitment, plan: { ...plan, startAt: "8:20" } }),
+    ).toBeNull();
     expect(
       parseRunBody({ ...commitment, tasks: [{ ...task, status: "maybe" }] }),
     ).toBeNull();

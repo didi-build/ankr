@@ -258,7 +258,26 @@ final class CommitmentRun {
                 .put("startedAt", startedAt > 0 ? (Object) startedAt : JSONObject.NULL)
                 .put("arrivedAt", arrivedAt > 0 ? (Object) arrivedAt : JSONObject.NULL)
                 .put("skipped", noGym)
-                .put("tasks", events);
+                .put("tasks", events)
+                .put("plan", plan());
+    }
+
+    /** The commitment as planned when it rang, so later changes in My rhythm leave this day be. */
+    private JSONObject plan() throws JSONException {
+        JSONArray planned = new JSONArray();
+        JSONArray from = alarm.optJSONArray("tasks");
+        for (int i = 0; from != null && i < from.length(); i++) {
+            JSONObject t = from.optJSONObject(i);
+            if (t == null) continue;
+            planned.put(new JSONObject()
+                    .put("id", t.optString("id"))
+                    .put("name", t.optString("name"))
+                    .put("minutes", t.optInt("minutes")));
+        }
+        return new JSONObject()
+                .put("name", name())
+                .put("startAt", startAt())
+                .put("tasks", planned);
     }
 
     /** What the app's checklist screen draws (lib/alarms/phone_ready.dart). */
