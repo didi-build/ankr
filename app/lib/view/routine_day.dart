@@ -6,7 +6,7 @@
 //   8:00  Get ready for gym              2 of 5   (tap: each task with its done time)
 //   8:30  Gym          8:30 to 9:30 · commitment
 //
-// Once there: "Ready for gym · 5 of 5 · 2 min early" and "Gym · Arrived 8:28 · on time". While
+// Once there: "Ready for gym · 5 of 5" and "Gym · Arrived 8:28" (early or late is only on Trends). While
 // the checklist runs, the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
@@ -90,7 +90,7 @@ final class ReadyBlock extends RoutineRow {
   /// "Get ready for gym", "Ready for gym".
   final String title;
 
-  /// "~20 min", "Rang 8:00", "2 of 5", "5 of 5 · 2 min early".
+  /// "~20 min", "Rang 8:00", "2 of 5".
   final String status;
 
   /// Done over all, while the checklist runs; null otherwise.
@@ -107,7 +107,7 @@ final class ReadyBlock extends RoutineRow {
   final String? runId;
 }
 
-/// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28 · on time".
+/// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28".
 final class CommitmentRow extends RoutineRow {
   const CommitmentRow({
     required super.time,
@@ -212,13 +212,7 @@ RoutineDay buildRoutineDay({
 
     final String status;
     if (arrivedAt is int) {
-      final early = minutesUntil(startAt, arrivedAt);
-      status =
-          '$done of $total · ${early > 0
-              ? '$early min early'
-              : early < 0
-              ? '${-early} min late'
-              : 'on time'}';
+      status = '$done of $total';
     } else if (skipped) {
       status = '$done of $total · not today';
     } else if (running) {
@@ -248,7 +242,7 @@ RoutineDay buildRoutineDay({
         name: c.name,
         over: over,
         line: arrivedAt is int
-            ? 'Arrived ${clockTime(arrivedAt, zone)} · ${arrivedAt <= startAt ? 'on time' : '${-minutesUntil(startAt, arrivedAt)} min late'}'
+            ? 'Arrived ${clockTime(arrivedAt, zone)}'
             : skipped
             ? 'Not today'
             : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
