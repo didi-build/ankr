@@ -8,6 +8,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+/// A small thing that goes with a task ("Grab a protein bar"): ticked or skipped on its own.
+@immutable
+class ReadyItem {
+  const ReadyItem(this.name, [this.status = ReadyStatus.open]);
+
+  final String name;
+  final ReadyStatus status;
+
+  bool get open => status == ReadyStatus.open;
+}
+
 /// One get-ready task on the checklist.
 @immutable
 class ReadyTask {
@@ -26,13 +37,23 @@ class ReadyTask {
   final int minutes;
   final ReadyStatus status;
 
-  /// Small things that go with it ("Grab a protein bar"), shown while it's current.
-  final List<String> items;
+  /// Its small items; the phone keeps the task open until none of them is (ADR 0035).
+  final List<ReadyItem> items;
 
   bool get open => status == ReadyStatus.open;
 }
 
-enum ReadyStatus { open, done, skipped }
+enum ReadyStatus {
+  open,
+  done,
+  skipped;
+
+  static ReadyStatus _read(Object? value) => switch (value) {
+    'done' => done,
+    'skipped' => skipped,
+    _ => open,
+  };
+}
 
 /// The current item when it is "I'm at the gym" rather than a task.
 const arrival = 'arrival';
@@ -106,19 +127,25 @@ class ReadyRun {
               id: t['id'] as String,
               name: t['name'] as String,
               minutes: t['minutes'] as int,
-              items: [
-                if (t['items'] case final List<Object?> items)
-                  for (final x in items)
-                    if (x is String) x,
-              ],
-              status: switch (t['status']) {
-                'done' => ReadyStatus.done,
-                'skipped' => ReadyStatus.skipped,
-                _ => ReadyStatus.open,
-              },
+              items: _items(t['items'], t['itemStatus']),
+              status: ReadyStatus._read(t['status']),
             ),
       ],
     );
+  }
+
+  /// The items' names, and their states in the same order.
+  static List<ReadyItem> _items(Object? names, Object? statuses) {
+    if (names is! List) return const [];
+    final states = statuses is List ? statuses : const <Object?>[];
+    return [
+      for (final (i, name) in names.indexed)
+        if (name is String)
+          ReadyItem(
+            name,
+            ReadyStatus._read(i < states.length ? states[i] : null),
+          ),
+    ];
   }
 }
 
@@ -136,8 +163,20 @@ enum ReadyAction {
   /// Tap "I'm at the gym" early: it becomes current.
   arrival,
 
-  /// Swipe a done task left, then Not done: it is open again (the current item stays).
+  /// Swipe a done task left, then Not done: it is open again, and current, its items as they were.
   undo,
+
+  /// A small item is ticked, skipped, or open again.
+  itemDone,
+  itemSkip,
+  itemOpen;
+
+  /// The step that leaves a small item [status].
+  static ReadyAction item(ReadyStatus status) => switch (status) {
+    ReadyStatus.done => itemDone,
+    ReadyStatus.skipped => itemSkip,
+    ReadyStatus.open => itemOpen,
+  };
 }
 
 /// The phone's checklist (a fake in tests).
@@ -145,8 +184,14 @@ abstract interface class PhoneReady {
   /// Run [runId]'s checklist, or null when the phone has no such run.
   Future<ReadyRun?> load(String runId);
 
-  /// Takes one step; answers the checklist after it, or null.
-  Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId});
+  /// Takes one step (on small item [item] of [taskId], for those); answers the checklist after
+  /// it, or null.
+  Future<ReadyRun?> act(
+    String runId,
+    ReadyAction action, {
+    String? taskId,
+    int? item,
+  });
 
   /// The app went to the background with the checklist open: it floats over other apps.
   Future<void> float(String runId);
@@ -165,8 +210,17 @@ class DevicePhoneReady implements PhoneReady {
   Future<ReadyRun?> load(String runId) => _call('readyRun', {'run': runId});
 
   @override
-  Future<ReadyRun?> act(String runId, ReadyAction action, {String? taskId}) =>
-      _call('readyAct', {'run': runId, 'action': action.name, 'task': taskId});
+  Future<ReadyRun?> act(
+    String runId,
+    ReadyAction action, {
+    String? taskId,
+    int? item,
+  }) => _call('readyAct', {
+    'run': runId,
+    'action': action.name,
+    'task': taskId,
+    'item': item,
+  });
 
   @override
   Future<void> float(String runId) => _send('readyFloat', {'run': runId});
