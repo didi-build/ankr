@@ -18,6 +18,7 @@ DayRun gym(
   String day, {
   String? arrived,
   bool skipped = false,
+  String? plannedStart,
   List<(String, String, String, String)> tasks = const [],
 }) => DayRun(
   id: id,
@@ -36,12 +37,23 @@ DayRun gym(
         {
           'taskId': taskId,
           'name': taskId,
-          'plannedMinutes': 1,
+          'plannedMinutes': defaultRoutines.commitments.single.tasks
+              .firstWhere((t) => t.id == taskId)
+              .minutes,
           'status': status,
           'startedAt': at('${day}T$from'),
           'at': at('${day}T$to'),
         },
     ],
+    if (plannedStart != null)
+      'plan': {
+        'name': 'Gym',
+        'startAt': at('${day}T$plannedStart'),
+        'tasks': [
+          {'id': 'teeth', 'name': 'Brush my teeth', 'minutes': 3},
+          {'id': 'water', 'name': 'Fill my water bottle', 'minutes': 2},
+        ],
+      },
   },
 );
 
@@ -77,15 +89,72 @@ void main() {
     final day = history['2026-12-14']!;
     expect(day.up, 'Up 7:52');
     final c = day.commitments.single;
-    expect((c.time, c.count, c.onTime), ('8:28', '1/5', true));
-    expect(c.caption, 'Gym at 8:28 · 2 min early · 1 of 5 tasks');
+    expect((c.time, c.count), ('8:28', '1/5'));
+    expect(c.caption, 'Gym at 8:28 · 1 of 5 tasks');
     expect(c.hour, closeTo(8 + 28 / 60, 0.001));
     expect(c.arrival, 'At the gym 8:28');
     expect(c.tasks.map((t) => t.trailing).take(3), [
       '8:04',
-      '~5 min',
       'skipped',
+      '~5 min',
     ]);
+  });
+
+  test('tasks are listed in the order they were done', () {
+    final c = buildRoutineHistory(
+      [
+        gym(
+          'r1',
+          '2026-12-14',
+          arrived: '08:24',
+          tasks: [
+            ('teeth', 'done', '07:57', '08:01'),
+            ('clothes', 'done', '08:01', '08:03'),
+            ('water', 'done', '07:55', '07:57'),
+            ('bag', 'skipped', '08:03', '08:03'),
+          ],
+        ),
+      ],
+      routines,
+      zone,
+    )['2026-12-14']!.commitments.single;
+    expect(c.tasks.map((t) => t.name), [
+      'Fill my water bottle',
+      'Brush my teeth',
+      'Put on gym clothes',
+      'Pack my gym bag',
+      'Head out to the gym',
+    ]);
+  });
+
+  test('changing the gym leaves past days and their lateness alone', () {
+    final moved = routines.copyWith(
+      commitments: [
+        routines.commitments.single.copyWith(
+          startMinutes: 6 * 60,
+          endMinutes: 7 * 60,
+        ),
+      ],
+    );
+    final runs = [
+      // Kept its plan: 8:20, two tasks.
+      gym('late', '2026-12-14', arrived: '08:24', plannedStart: '08:20'),
+      gym('early', '2026-12-13', arrived: '08:18', plannedStart: '08:20'),
+      // From before plans were kept: rang 8:00 for 30 min of tasks and buffer, so 8:30.
+      gym('old', '2026-12-12', arrived: '08:28'),
+      gym('oldLate', '2026-12-11', arrived: '08:31'),
+    ];
+    final trend = buildCommitmentTrend(runs, moved, '2026-12-14', zone)!;
+    expect(trend.onTime, [false, true, true, false]);
+    final day = buildRoutineHistory(runs, moved, zone)['2026-12-14']!;
+    expect(day.commitments.single.count, '0/2');
+    // Even with the gym gone from My rhythm.
+    final gone = buildRoutineHistory(
+      runs,
+      moved.copyWith(commitments: []),
+      zone,
+    )['2026-12-14']!;
+    expect(gone.commitments.single.caption, 'Gym at 8:24 · 0 of 2 tasks');
   });
 
   test('late, not checked in, and no gym', () {
@@ -96,7 +165,7 @@ void main() {
     )[r.day]!.commitments.single.caption;
     expect(
       caption(gym('a', '2026-12-11', arrived: '08:36')),
-      'Gym at 8:36 · 6 min late · 0 of 5 tasks',
+      'Gym at 8:36 · 0 of 5 tasks',
     );
     expect(
       caption(gym('b', '2026-12-10')),

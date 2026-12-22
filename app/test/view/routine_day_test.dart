@@ -159,22 +159,27 @@ void main() {
     expect(day.head, isNull);
   });
 
-  test('arrived: ready, early or late, and the headline goes back to food', () {
-    final early = build([
-      gym(startedAt: '08:01', arrivedAt: '08:28', done: {'teeth': '08:03'}),
-    ], '08:40');
-    final ready = early.rows[1] as ReadyBlock;
-    expect(
-      (ready.title, ready.status, ready.finished),
-      ('Ready for gym', '1 of 5 · 2 min early', true),
-    );
-    expect((early.rows[2] as CommitmentRow).line, 'Arrived 8:28 · on time');
-    expect(early.head, isNull);
+  test(
+    'arrived: ready, never early or late, and the headline goes back to food',
+    () {
+      final early = build([
+        gym(startedAt: '08:01', arrivedAt: '08:28', done: {'teeth': '08:03'}),
+      ], '08:40');
+      final ready = early.rows[1] as ReadyBlock;
+      expect(
+        (ready.title, ready.status, ready.finished),
+        ('Ready for gym', '1 of 5', true),
+      );
+      expect((early.rows[2] as CommitmentRow).line, 'Arrived 8:28');
+      expect(early.head, isNull);
 
-    final late = build([gym(startedAt: '08:01', arrivedAt: '08:34')], '08:40');
-    expect((late.rows[1] as ReadyBlock).status, '0 of 5 · 4 min late');
-    expect((late.rows[2] as CommitmentRow).line, 'Arrived 8:34 · 4 min late');
-  });
+      final late = build([
+        gym(startedAt: '08:01', arrivedAt: '08:34'),
+      ], '08:40');
+      expect((late.rows[1] as ReadyBlock).status, '0 of 5');
+      expect((late.rows[2] as CommitmentRow).line, 'Arrived 8:34');
+    },
+  );
 
   test('no gym today, and a skipped task', () {
     final day = build([

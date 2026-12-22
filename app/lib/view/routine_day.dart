@@ -6,7 +6,7 @@
 //   8:00  Get ready for gym              2 of 5   (tap: each task with its done time)
 //   8:30  Gym          8:30 to 9:30 · commitment
 //
-// Once there: "Ready for gym · 5 of 5 · 2 min early" and "Gym · Arrived 8:28 · on time". While
+// Once there: "Ready for gym · 5 of 5" and "Gym · Arrived 8:28" (early or late is only on Trends). While
 // the checklist runs, the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
@@ -57,6 +57,7 @@ class ReadyLine {
     required this.trailing,
     this.done = false,
     this.skipped = false,
+    this.at,
   });
 
   final String name;
@@ -65,6 +66,9 @@ class ReadyLine {
   final String trailing;
   final bool done;
   final bool skipped;
+
+  /// When it was done (UTC ms); null unless [done].
+  final int? at;
 }
 
 /// The get-ready block before a commitment; it opens to show each task.
@@ -86,7 +90,7 @@ final class ReadyBlock extends RoutineRow {
   /// "Get ready for gym", "Ready for gym".
   final String title;
 
-  /// "~20 min", "Rang 8:00", "2 of 5", "5 of 5 · 2 min early".
+  /// "~20 min", "Rang 8:00", "2 of 5".
   final String status;
 
   /// Done over all, while the checklist runs; null otherwise.
@@ -103,7 +107,7 @@ final class ReadyBlock extends RoutineRow {
   final String? runId;
 }
 
-/// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28 · on time".
+/// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28".
 final class CommitmentRow extends RoutineRow {
   const CommitmentRow({
     required super.time,
@@ -190,7 +194,11 @@ RoutineDay buildRoutineDay({
       (r) => r.kind == 'commitment' && r.body['commitmentId'] == c.id,
     );
     final body = run?.body ?? const <String, Object?>{};
-    final startAt = at(c.startMinutes);
+    // Once it has rung, the start it rang for: a new time set later today doesn't make this
+    // arrival early or late.
+    final startAt = run == null
+        ? at(c.startMinutes)
+        : keptPlan(run)?.startAt ?? at(c.startMinutes);
     final place = inLine(c.name);
     final lines = readyLines(c.tasks, body, zone);
     final total = lines.length;
@@ -204,13 +212,7 @@ RoutineDay buildRoutineDay({
 
     final String status;
     if (arrivedAt is int) {
-      final early = minutesUntil(startAt, arrivedAt);
-      status =
-          '$done of $total · ${early > 0
-              ? '$early min early'
-              : early < 0
-              ? '${-early} min late'
-              : 'on time'}';
+      status = '$done of $total';
     } else if (skipped) {
       status = '$done of $total · not today';
     } else if (running) {
@@ -240,7 +242,7 @@ RoutineDay buildRoutineDay({
         name: c.name,
         over: over,
         line: arrivedAt is int
-            ? 'Arrived ${clockTime(arrivedAt, zone)} · ${arrivedAt <= startAt ? 'on time' : '${-minutesUntil(startAt, arrivedAt)} min late'}'
+            ? 'Arrived ${clockTime(arrivedAt, zone)}'
             : skipped
             ? 'Not today'
             : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
@@ -318,7 +320,12 @@ ReadyLine _line(
   final status = event?['status'];
   final at = event?['at'];
   if (status == 'done' && at is int) {
-    return ReadyLine(name: name, trailing: clockTime(at, zone), done: true);
+    return ReadyLine(
+      name: name,
+      trailing: clockTime(at, zone),
+      done: true,
+      at: at,
+    );
   }
   if (status == 'skipped') {
     return ReadyLine(name: name, trailing: 'skipped', skipped: true);
@@ -328,7 +335,83 @@ ReadyLine _line(
       name: name,
       trailing: at is int ? 'done later ${clockTime(at, zone)}' : 'later',
       done: true,
+      at: at is int ? at : null,
     );
   }
   return ReadyLine(name: name, trailing: '~$minutes min');
+}
+
+/// [lines] as they happened: done ones by the time they were done, then skipped ones, then any
+/// left open, both in the plan's order.
+List<ReadyLine> inDoneOrder(List<ReadyLine> lines) {
+  final done =
+      [
+        for (final (i, l) in lines.indexed)
+          if (l.done) (i, l),
+      ]..sort((a, b) {
+        final byTime = (a.$2.at ?? 0).compareTo(b.$2.at ?? 0);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+  return [
+    for (final (_, l) in done) l,
+    for (final l in lines)
+      if (l.skipped) l,
+    for (final l in lines)
+      if (!l.done && !l.skipped) l,
+  ];
+}
+
+/// A commitment as it was planned on the day it rang.
+typedef RunPlan = ({String name, int startAt, List<RoutineTask> tasks});
+
+/// The plan [run] kept from when it rang; null on runs from before 2026-12-22.
+RunPlan? keptPlan(DayRun run) {
+  if (run.body['plan'] case {
+    'name': final String name,
+    'startAt': final int startAt,
+    'tasks': final List<Object?> tasks,
+  }) {
+    return (
+      name: name,
+      startAt: startAt,
+      tasks: [
+        for (final t in tasks)
+          if (t case {
+            'id': final String id,
+            'name': final String name,
+            'minutes': final int minutes,
+          })
+            RoutineTask(id: id, name: name, minutes: minutes),
+      ],
+    );
+  }
+  return null;
+}
+
+/// The plan [run] rang for, so changing the gym's time or tasks in My rhythm leaves past days as
+/// they were. Null when the run has no ring time.
+///
+/// For runs that didn't keep it, the start is worked back from the ring
+/// (an alarm rings its tasks and buffer before the start), and the names and tasks come from
+/// [today], the commitment as it is now. An alarm that rang late (planned after its ring time)
+/// then gets a slightly later start than it had.
+RunPlan? planOfRun(DayRun run, Commitment? today) {
+  if (keptPlan(run) case final kept?) return kept;
+  final body = run.body;
+  final rangAt = body['rangAt'];
+  if (rangAt is! int) return null;
+  final tasks = today?.tasks ?? const <RoutineTask>[];
+  final events = taskEvents(body);
+  var minutes = today?.bufferMinutes ?? 0;
+  for (final t in tasks) {
+    minutes += (events.remove(t.id)?['plannedMinutes'] as int?) ?? t.minutes;
+  }
+  for (final e in events.values) {
+    minutes += (e['plannedMinutes'] as int?) ?? 0;
+  }
+  return (
+    name: today?.name ?? 'Commitment',
+    startAt: rangAt + minutes * 60000,
+    tasks: tasks,
+  );
 }

@@ -123,40 +123,22 @@ void main() {
     );
   });
 
-  test('opens an entry in the sheet with each photo’s time', () {
-    final lunch = buildSheet(breakfastAndLunch.entries[1], zone);
-    expect(lunch.title, 'Lunch');
-    expect(lunch.meta, '12:10 · 3 photos, countdown from the first');
-    expect(lunch.photos.map((p) => p.label), ['12:10', '+12 min', '+24 min']);
-    final breakfast = buildSheet(breakfastAndLunch.entries[0], zone);
-    expect(breakfast.meta, 'Logged at 9:40');
-    expect(breakfast.note, 'After the gym.');
-  });
-
-  test('the day sheet pages through every photo of the day, in time order, '
-      'opening on the tapped log', () {
-    final sheet = buildDaySheet(
-      dayView(monday, [
-        log('2026-12-14T12:10', photos: 3),
-        log('2026-12-14T09:40', note: 'After the gym.'),
-        log('2026-12-14T16:00', photos: 0),
-      ]),
-      '$monday-e0', // the lunch: listed first, so the sheet has to sort
+  test('an opened log carries each photo’s time and the note', () {
+    final logs = buildStrips(
+      [
+        dayView(monday, [
+          log('2026-12-14T09:40', note: 'After the gym.'),
+          log('2026-12-14T12:10', photos: 3),
+          log('2026-12-14T16:00', photos: 0),
+        ]),
+      ],
+      monday,
       zone,
-    );
-    expect(sheet.entries.map((e) => e.title), [
-      'Breakfast',
-      'Lunch',
-      'Afternoon snack',
-    ]);
-    // One page per photo; a log without one still gets its plate.
-    expect(sheet.pages.map((p) => (p.entry, p.photo.label)), [
-      (0, '9:40'),
-      (1, '12:10'),
-      (1, '+12 min'),
-      (1, '+24 min'),
-      (2, '4:00'),
-    ]);
-    expect(sheet.start, 1);
+      cutoff,
+    ).single.logs;
+    expect(logs[0].note, 'After the gym.');
+    expect(logs[1].opened.map((p) => p.label), ['12:10', '+12 min', '+24 min']);
+    // A log without a photo still gets its plate.
+    expect(logs[2].opened.map((p) => p.label), ['4:00']);
   });
 }

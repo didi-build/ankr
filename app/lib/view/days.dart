@@ -127,6 +127,10 @@ typedef DayLog = ({
   String time,
   String name,
   List<PhotoLook> photos,
+
+  /// Every photo with its time, and the note, for when it is opened.
+  List<LogPhoto> opened,
+  String note,
 });
 
 /// One day on Looking back › Photos.
@@ -202,6 +206,8 @@ List<DayStripData> buildStrips(
                 time: clockTime(e.startedAt, tzOf(e)),
                 name: e.name.label,
                 photos: photosOf(e.photos),
+                opened: _logPhotos(e, tzOf(e)),
+                note: e.note ?? '',
               ),
           ],
         );
@@ -209,71 +215,22 @@ List<DayStripData> buildStrips(
   ];
 }
 
-/// A photo on the entry sheet: "12:10" for the first, "+12 min" for later ones.
-typedef SheetPhoto = ({PhotoLook look, String label});
+/// A photo of an opened log: "12:10" for the first, "+12 min" for later ones.
+typedef LogPhoto = ({PhotoLook look, String label});
 
-/// The bottom sheet for one entry.
-typedef EntrySheetData = ({
-  String title,
-
-  /// "Logged at 9:40", or "12:10 · 3 photos, countdown from the first".
-  String meta,
-  String note,
-  List<SheetPhoto> photos,
-});
-
-EntrySheetData buildSheet(DayEntryView entry, String zone) {
-  final tz = entry.tz.isEmpty ? zone : entry.tz;
-  final time = clockTime(entry.startedAt, tz);
-  final n = entry.photos.length;
+List<LogPhoto> _logPhotos(DayEntryView entry, String tz) {
   final sorted = [...entry.photos]
     ..sort((a, b) => a.position.compareTo(b.position));
-  return (
-    title: entry.name.label,
-    meta: n > 1
-        ? '$time · $n photos, countdown from the first'
-        : 'Logged at $time',
-    note: entry.note ?? '',
-    photos: [
-      // A log with no photo still gets a page: its plate.
-      if (sorted.isEmpty) (look: const PhotoLook(), label: time),
-      for (final (i, p) in sorted.indexed)
-        (
-          look: photoOf(p, i),
-          label: i == 0
-              ? clockTime(p.takenAt, tz)
-              : '+${math.max(0, ((p.takenAt - sorted.first.takenAt) / minuteMs).round())} min',
-        ),
-    ],
-  );
-}
-
-/// One page of the day sheet: a photo and the log it belongs to (an index into
-/// [DaySheetData.entries]).
-typedef SheetPage = ({int entry, SheetPhoto photo});
-
-/// The sheet opened from a day strip: every log of that day, one page per photo, so a swipe
-/// moves through the whole day's photos in time order (Didi, 2026-12-18).
-typedef DaySheetData = ({
-  List<EntrySheetData> entries,
-  List<SheetPage> pages,
-
-  /// The page to open on: the first photo of the log that was tapped.
-  int start,
-});
-
-/// The day sheet for [day], opened on the log [entryId].
-DaySheetData buildDaySheet(DayView day, String entryId, String zone) {
-  final logs = [...day.entries]
-    ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
-  final entries = [for (final e in logs) buildSheet(e, zone)];
-  final pages = <SheetPage>[];
-  var start = 0;
-  for (final (i, entry) in entries.indexed) {
-    if (logs[i].id == entryId) start = pages.length;
-    for (final photo in entry.photos) {
-      pages.add((entry: i, photo: photo));
-    }
-  }
-  return (entries: entries, pages: pages, start: start);
+  return [
+    // A log with no photo still shows its plate.
+    if (sorted.isEmpty)
+      (look: const PhotoLook(), label: clockTime(entry.startedAt, tz)),
+    for (final (i, p) in sorted.indexed)
+      (
+        look: photoOf(p, i),
+        label: i == 0
+            ? clockTime(p.takenAt, tz)
+            : '+${math.max(0, ((p.takenAt - sorted.first.takenAt) / minuteMs).round())} min',
+      ),
+  ];
 }

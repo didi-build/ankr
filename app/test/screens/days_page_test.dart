@@ -12,7 +12,7 @@ import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/data/outbox.dart';
-import 'package:ankr/ui/entry_sheet.dart';
+import 'package:ankr/ui/day_detail.dart';
 import 'package:ankr/ui/week_dots.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,10 +111,7 @@ void main() {
           ],
         };
       await openDays(tester);
-      expect(
-        find.text('Gym at 8:33 · 3 min late · 1 of 5 tasks'),
-        findsOneWidget,
-      );
+      expect(find.text('Gym at 8:33 · 1 of 5 tasks'), findsOneWidget);
       await tester.tap(find.text('1/5'));
       await tester.pumpAndSettle();
       expect(find.text('At the gym 8:33'), findsOneWidget);
@@ -191,74 +188,82 @@ void main() {
     expect(services.outbox.items, isEmpty);
   });
 
-  testWidgets('Photos shows a strip per day; a log opens its sheet, a drag '
-      'down or back closes it', (tester) async {
+  testWidgets('Week shows a strip per day; a log opens inside its card and a '
+      'second tap closes it', (tester) async {
     await openDays(tester);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('9:40 am · so far'), findsOneWidget);
     expect(find.text('Gap: 2h 30m'), findsOneWidget);
+    expect(find.byType(LogDetail), findsNothing);
 
     await tester.tap(pressLabelled('Lunch at 12:10'));
     await tester.pumpAndSettle();
-    expect(find.byType(EntrySheet), findsOneWidget);
-    expect(
-      find.text('12:10 · 3 photos, countdown from the first'),
-      findsOneWidget,
-    );
+    // All of its photos at once.
+    expect(find.text('Lunch'), findsOneWidget);
     expect(find.text('+1 min'), findsOneWidget);
-    // No Done button: dragging is the way out.
-    expect(find.text('Done'), findsNothing);
+    expect(find.text('+2 min'), findsOneWidget);
+    // In the page, not over it: the nav stays.
+    expect(pressLabelled('Lunch at 12:10').hitTestable(), findsOneWidget);
 
-    // A short, slow drag springs back.
-    final meta = find.text('12:10 · 3 photos, countdown from the first');
-    await tester.timedDrag(
-      meta,
-      const Offset(0, 60),
-      const Duration(milliseconds: 600),
-    );
+    // Another log's tile moves to it.
+    await tester.tap(pressLabelled('Breakfast at 9:40'));
     await tester.pumpAndSettle();
-    expect(find.byType(EntrySheet), findsOneWidget);
-    // Past 110 px it closes.
-    await tester.timedDrag(
-      meta,
-      const Offset(0, 200),
-      const Duration(milliseconds: 800),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(EntrySheet), findsNothing);
+    expect(find.text('After the gym.').hitTestable(), findsOneWidget);
 
     await tester.tap(pressLabelled('Breakfast at 9:40'));
     await tester.pumpAndSettle();
-    expect(find.text('After the gym.'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(EntrySheet), findsNothing);
-    // Back again leaves Looking back for Today.
-    expect(find.text('Looking back'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Looking back'), findsNothing);
+    expect(find.byType(LogDetail), findsNothing);
   });
 
-  testWidgets('a sideways swipe on the sheet moves through the day’s photos, '
-      'across logs', (tester) async {
+  testWidgets('a sideways swipe goes to the next item of the day, gym or food, '
+      'and stays on Looking back', (tester) async {
+    server
+      ..routes['/api/routines'] = defaultRoutines.toJson()
+      ..routes['/api/runs'] = {
+        'runs': [
+          {
+            'id': 'r1',
+            'day': monday,
+            'updatedAt': 1,
+            'body': {
+              'kind': 'commitment',
+              'commitmentId': 'gym',
+              'rangAt': at('2026-12-14T08:00'),
+              'startedAt': at('2026-12-14T08:01'),
+              'arrivedAt': at('2026-12-14T08:33'),
+              'skipped': false,
+              'tasks': <Object>[],
+            },
+          },
+        ],
+      };
     await openDays(tester);
-    await tester.tap(pressLabelled('Breakfast at 9:40'));
+    await tester.tap(find.text('0/5'));
     await tester.pumpAndSettle();
-    expect(find.text('After the gym.'), findsOneWidget);
+    expect(find.text('At the gym 8:33').hitTestable(), findsOneWidget);
+    final gymHeight = tester.getSize(find.byType(PageView)).height;
 
-    // Swipe left: the next photo is lunch's first.
-    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(find.text('After the gym.'), findsNothing);
+    Future<void> swipe(double dx) async {
+      await tester.fling(find.byType(PageView), Offset(dx, 0), 1000);
+      await tester.pumpAndSettle();
+    }
+
+    await swipe(-300);
+    expect(find.text('After the gym.').hitTestable(), findsOneWidget);
+    // The card grew to fit the photo.
     expect(
-      find.text('12:10 · 3 photos, countdown from the first'),
-      findsOneWidget,
+      tester.getSize(find.byType(PageView)).height,
+      greaterThan(gymHeight + 50),
     );
-
-    // And back again.
-    await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(find.text('After the gym.'), findsOneWidget);
+    await swipe(-300);
+    expect(find.text('+2 min').hitTestable(), findsOneWidget);
+    // Nothing after the last one, and the page stays put.
+    await swipe(-300);
+    expect(find.text('+2 min').hitTestable(), findsOneWidget);
+    await swipe(300);
+    await swipe(300);
+    expect(find.text('At the gym 8:33').hitTestable(), findsOneWidget);
+    await swipe(300);
+    expect(find.text('Looking back').hitTestable(), findsOneWidget);
   });
 }

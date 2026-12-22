@@ -220,7 +220,7 @@ d1_tables:
         purpose: read the body
       body:
         whose: user
-        data: when the alarm rang, snoozes, when the user got up and answered Still up; for a commitment, each get-ready task done, skipped or done later with times, and arrival time; no health data
+        data: when the alarm rang, snoozes, when the user got up and answered Still up; for a commitment, each get-ready task done, skipped or done later with times, and arrival time, and the name, start and tasks it was planned with; no health data
         purpose: show the morning on Today and Looking back, and later learn how long tasks really take
       updated_at:
         whose: user
