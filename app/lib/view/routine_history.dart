@@ -2,7 +2,8 @@
 // 2026-12-20). Week: each day's wake time and how each commitment went, as a tile among the
 // meal photos ("3/5") with a caption and, on a tap, each task in the order it was done. Early or
 // late is only on Trends (Didi, 2026-12-22), and always against the start planned that day.
-// One that didn't happen isn't on the week at all, whether said or not (Didi, 2026-12-23; ADR 0038).
+// One that didn't happen isn't on the week, whether said or not (Didi, 2026-12-23; ADR 0038). What
+// was ticked of a shared routine on the way is, under the routine's own name (ADR 0039).
 // Trends: on time N of M this week, and how long getting ready really takes against the plan,
 // with the one ~time most worth changing.
 //
@@ -15,30 +16,31 @@ import '../data/models.dart' show DayRun;
 import 'format.dart';
 import 'routine_day.dart';
 
-/// One commitment on one day.
+/// One commitment on one day, or a routine done for one that didn't happen.
 typedef CommitmentDay = ({
-  String runId,
+  /// The run's id, with the routine's on a routine without its commitment.
+  String id,
 
-  /// "Gym"
+  /// "Gym", "Getting ready"
   String name,
 
   /// Where its tile sits on the day strip: hours since the day's midnight.
   double hour,
 
-  /// The tile's time: the arrival ("8:28").
+  /// The tile's time: the arrival ("8:28"), or a routine's last ticked step.
   String time,
 
   /// "3/5"
   String count,
 
-  /// "Gym at 8:28 · 5 of 5 tasks".
+  /// "Gym at 8:28 · 5 of 5 tasks", "Getting ready · 2 of 3 tasks".
   String caption,
 
   /// In the order they were done, then the skipped and open ones.
   List<ReadyLine> tasks,
 
-  /// "At the gym 8:28".
-  String arrival,
+  /// "At the gym 8:28"; null on a routine without its commitment.
+  String? arrival,
 });
 
 /// One day's routine on Looking back.
@@ -77,12 +79,43 @@ RoutineHistoryDay _day(
   }
   final commitments = [
     for (final r in runs)
-      if (r.kind == 'commitment') ?_commitment(day, r, routines, zone),
+      if (r.kind == 'commitment')
+        if (r.body['arrivedAt'] is int)
+          ?_commitment(day, r, routines, zone)
+        else
+          ..._routines(day, r, routines, zone),
   ]..sort((a, b) => a.hour.compareTo(b.hour));
   return (up: up, commitments: commitments);
 }
 
-/// [run]'s commitment, or null when it didn't happen.
+/// What was ticked of each shared routine in [run], whose commitment didn't happen.
+List<CommitmentDay> _routines(
+  String day,
+  DayRun run,
+  Routines? routines,
+  String zone,
+) {
+  final id = run.body['commitmentId'];
+  final c = routines?.commitments.where((c) => c.id == id).firstOrNull;
+  if (routines == null || c == null) return const [];
+  return [
+    for (final r in routinesDone(c, routines.shared, run.body, zone))
+      if (inDoneOrder(r.done) case final lines)
+        if (lines.last.at case final at?)
+          (
+            id: '${run.id}/${r.routineId}',
+            name: r.name,
+            hour: (at - instantOf(day, 0, zone)) / 3600000,
+            time: clockTime(at, zone),
+            count: '${lines.length}/${r.total}',
+            caption: '${r.name} · ${lines.length} of ${r.total} tasks',
+            tasks: lines,
+            arrival: null,
+          ),
+  ];
+}
+
+/// [run]'s commitment, once arrived at.
 CommitmentDay? _commitment(
   String day,
   DayRun run,
@@ -105,7 +138,7 @@ CommitmentDay? _commitment(
   final tasks = '$done of ${lines.length} tasks';
   final clock = clockTime(arrivedAt, zone);
   return (
-    runId: run.id,
+    id: run.id,
     name: name,
     hour: (arrivedAt - instantOf(day, 0, zone)) / 3600000,
     time: clock,

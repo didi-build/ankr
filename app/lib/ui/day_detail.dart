@@ -57,13 +57,14 @@ class CommitmentDetail extends StatelessWidget {
                 ],
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              commitment.arrival,
-              style: _row.copyWith(fontWeight: FontWeight.w800),
+          if (commitment.arrival case final arrival?)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                arrival,
+                style: _row.copyWith(fontWeight: FontWeight.w800),
+              ),
             ),
-          ),
         ],
       ),
     );

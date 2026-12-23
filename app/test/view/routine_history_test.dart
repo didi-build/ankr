@@ -168,6 +168,28 @@ void main() {
     expect(shown(gym('c', '2026-12-09', skipped: true)), isEmpty);
   });
 
+  test('a missed gym keeps the shared routine steps that were ticked', () {
+    final c = buildRoutineHistory(
+      [
+        gym(
+          'r1',
+          '2026-12-14',
+          tasks: [
+            ('clothes', 'done', '08:01', '08:04'),
+            ('teeth', 'done', '08:04', '08:07'),
+            ('water', 'done', '08:07', '08:09'),
+          ],
+        ),
+      ],
+      routines,
+      zone,
+    )['2026-12-14']!.commitments.single;
+    expect((c.name, c.count, c.time), ('Getting ready', '2/2', '8:07'));
+    expect(c.caption, 'Getting ready · 2 of 2 tasks');
+    expect(c.arrival, isNull);
+    expect(c.tasks.map((t) => t.trailing), ['8:04', '8:07']);
+  });
+
   test(
     'trends: on time this week, real task times, and the ~time to change',
     () {

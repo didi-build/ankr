@@ -1,6 +1,7 @@
 // The morning's routine rows on Today, above the food timeline and on the same rail (board screen
 // 5, ADR 0031): the wake alarm, each commitment's get-ready block (tap to see each task with its
-// done time) and the commitment itself with a flag. Draws what lib/view/routine_day.dart shaped.
+// done time) and the commitment itself with a flag. A get-ready block with no commitment after it
+// is what was done of a routine on a day the commitment didn't happen. Draws what lib/view/routine_day.dart shaped.
 
 import 'package:flutter/widgets.dart';
 
@@ -83,7 +84,7 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                   ),
                 ),
                 ReadyBlock() => _Row(
-                  key: ValueKey('routine-ready-${row.commitmentId}'),
+                  key: ValueKey('routine-ready-${row.id}'),
                   time: row.time,
                   dotTop: 18,
                   dot: row.active
@@ -91,10 +92,10 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                       : _Dot(filled: row.finished),
                   body: _ReadyCard(
                     block: row,
-                    open: _open.contains(row.commitmentId),
+                    open: _open.contains(row.id),
                     onToggle: () => setState(() {
-                      if (!_open.remove(row.commitmentId)) {
-                        _open.add(row.commitmentId);
+                      if (!_open.remove(row.id)) {
+                        _open.add(row.id);
                       }
                     }),
                     onOpenReady: widget.onOpenReady,
@@ -280,7 +281,7 @@ class _ReadyCard extends StatelessWidget {
               children: [
                 Expanded(child: Text(block.title, style: _title)),
                 const SizedBox(width: 8),
-                // Shares the line with the title: a long "3 of 5 · not today" wraps.
+                // Shares the line with the title: a long status wraps.
                 Flexible(
                   child: Text(
                     open ? 'Hide' : block.status,

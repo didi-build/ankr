@@ -10,7 +10,8 @@
 // the checklist runs (until the commitment is over, ADR 0038), the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
 // A commitment that didn't happen, by "Not today" or by its time passing with no arrival, isn't
-// shown at all (Didi, 2026-12-23; ADR 0038).
+// shown (Didi, 2026-12-23; ADR 0038). What was ticked of a shared routine on the way stays, under
+// the routine's own name: "Getting ready · 2 of 3" (ADR 0039).
 //
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
 // runs (the phone's outbox, then the server's).
@@ -78,7 +79,7 @@ class ReadyLine {
 final class ReadyBlock extends RoutineRow {
   const ReadyBlock({
     required super.time,
-    required this.commitmentId,
+    required this.id,
     required this.title,
     required this.status,
     required this.tasks,
@@ -88,9 +89,10 @@ final class ReadyBlock extends RoutineRow {
     this.runId,
   });
 
-  final String commitmentId;
+  /// The commitment's id, with the routine's on a routine kept without its commitment.
+  final String id;
 
-  /// "Get ready for gym", "Ready for gym".
+  /// "Get ready for gym", "Ready for gym", "Getting ready".
   final String title;
 
   /// "~20 min", "Rang 8:00", "2 of 5".
@@ -102,7 +104,7 @@ final class ReadyBlock extends RoutineRow {
   /// The checklist is running: the block is outlined and opens the checklist.
   final bool active;
 
-  /// Arrived.
+  /// Arrived, or a routine kept without its commitment.
   final bool finished;
   final List<ReadyLine> tasks;
 
@@ -212,7 +214,21 @@ RoutineDay buildRoutineDay({
     final arrived = arrivedAt is int;
     final didNotHappen =
         !arrived && (body['skipped'] == true || now >= at(c.endMinutes));
-    if (didNotHappen) continue;
+    if (didNotHappen) {
+      for (final r in routinesDone(c, routines.shared, body, zone)) {
+        rows.add(
+          ReadyBlock(
+            time: clockOf(ringMinutes(c)),
+            id: '${c.id}/${r.routineId}',
+            title: r.name,
+            status: '${r.done.length} of ${r.total}',
+            tasks: r.done,
+            finished: true,
+          ),
+        );
+      }
+      continue;
+    }
     final running = startedAt is int && !arrived;
 
     final String status;
@@ -229,7 +245,7 @@ RoutineDay buildRoutineDay({
     rows.add(
       ReadyBlock(
         time: clockOf(ringMinutes(c)),
-        commitmentId: c.id,
+        id: c.id,
         title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
         status: status,
         tasks: lines,
@@ -309,6 +325,46 @@ List<ReadyLine> readyLines(
         e,
         zone,
       ),
+  ];
+}
+
+/// A shared routine's part of a checklist: its ticked steps, of how many it has there.
+typedef RoutineDone = ({
+  String routineId,
+  String name,
+  int total,
+  List<ReadyLine> done,
+});
+
+/// The [shared] routines with a step ticked in a run of [c], in the order [c] has them. What a day
+/// keeps of a commitment that didn't happen: the commitment's own tasks go with it. Goes by
+/// today's settings, since a run doesn't keep which routine a task came from.
+List<RoutineDone> routinesDone(
+  Commitment c,
+  List<SharedRoutine> shared,
+  Map<String, Object?> body,
+  String zone,
+) {
+  final events = taskEvents(body);
+  final ids = {for (final t in c.tasks) ?t.link?.routineId};
+  return [
+    for (final id in ids)
+      for (final routine in shared.where((r) => r.id == id))
+        if ([
+              for (final t in c.tasks)
+                if (t.link?.routineId == id)
+                  _line(t.name, t.minutes, events[t.id], zone),
+            ]
+            case final lines when lines.any((l) => l.done))
+          (
+            routineId: id,
+            name: routine.name,
+            total: lines.length,
+            done: [
+              for (final l in lines)
+                if (l.done) l,
+            ],
+          ),
   ];
 }
 
