@@ -254,6 +254,52 @@ void main() {
     await expectScreen(tester, 'days-trends');
   });
 
+  testWidgets('A missed gym keeps Getting ready', (tester) async {
+    server.routes['/api/runs'] = {
+      'from': '2026-11-17',
+      'to': monday,
+      'runs': [
+        {
+          'id': 'r1',
+          'day': monday,
+          'updatedAt': at('2026-12-14T08:12'),
+          'body': {
+            'kind': 'commitment',
+            'commitmentId': 'gym',
+            'rangAt': at('2026-12-14T08:00'),
+            'snoozedMinutes': 0,
+            'startedAt': at('2026-12-14T08:01'),
+            'arrivedAt': null,
+            'skipped': true,
+            'tasks': [
+              for (final (id, done) in [
+                ('teeth', '08:04'),
+                ('clothes', '08:09'),
+                ('water', '08:11'),
+              ])
+                {
+                  'taskId': id,
+                  'name': id,
+                  'plannedMinutes': 3,
+                  'status': 'done',
+                  'startedAt': at('2026-12-14T08:01'),
+                  'at': at('2026-12-14T$done'),
+                },
+            ],
+          },
+        },
+      ],
+    };
+    await open(tester);
+    await tester.tap(find.text('Getting ready'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'today-missed-gym');
+    await go(tester, 'Days');
+    await tester.tap(find.text('2/2'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'days-missed-gym');
+  });
+
   testWidgets('Looking back: the gym on Week and Trends', (tester) async {
     // Monday on time with every task (opened), Friday late with one skipped.
     Map<String, Object?> gymRun(

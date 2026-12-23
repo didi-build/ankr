@@ -9,6 +9,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
+import '../theme/rhythm_icon.dart';
+import '../theme/rhythm_icons.g.dart';
 import '../view/days.dart';
 import '../view/lanes.dart';
 import '../view/routine_history.dart';
@@ -244,12 +246,12 @@ class _DayStripState extends State<DayStrip>
                   ),
                 ),
                 final CommitmentDay c => Press(
-                  onTap: () => _tap(c.runId),
+                  onTap: () => _tap(c.id),
                   label:
-                      '${c.caption}. ${_open == c.runId ? 'Hide' : 'Show'} tasks',
+                      '${c.caption}. ${_open == c.id ? 'Hide' : 'Show'} tasks',
                   child: _Commitment(
                     commitment: c,
-                    open: _open == c.runId,
+                    open: _open == c.id,
                     above: places[i].lane == Lane.above,
                   ),
                 ),
@@ -270,11 +272,12 @@ double _hour(Object item) => switch (item) {
 
 String _id(Object item) => switch (item) {
   final DayLog l => l.id,
-  final CommitmentDay c => c.runId,
+  final CommitmentDay c => c.id,
   _ => '',
 };
 
-/// A commitment's tile: a flag and "3/5"; its time.
+/// A commitment's tile: a flag and "3/5"; its time. A check in place of the flag on a routine done
+/// without its commitment.
 class _Commitment extends StatelessWidget {
   const _Commitment({
     required this.commitment,
@@ -303,11 +306,13 @@ class _Commitment extends StatelessWidget {
           Positioned(
             left: 5,
             top: 5,
-            child: SizedBox(
-              width: 9,
-              height: 11,
-              child: CustomPaint(painter: _FlagPainter(ink)),
-            ),
+            child: c.arrival == null
+                ? const RhythmIcon(RhythmIcons.check, size: 12, color: ink)
+                : const SizedBox(
+                    width: 9,
+                    height: 11,
+                    child: CustomPaint(painter: _FlagPainter(ink)),
+                  ),
           ),
           Positioned(
             right: 4,

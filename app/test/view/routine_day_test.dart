@@ -155,9 +155,7 @@ void main() {
 
   test('no arrival by the end of the gym: it leaves the day', () {
     for (final runs in [
-      [
-        gym(startedAt: '08:01', done: {'teeth': '08:03'}),
-      ],
+      [gym(startedAt: '08:01')],
       [gym()],
       const <DayRun>[],
     ]) {
@@ -201,6 +199,37 @@ void main() {
     expect(day.rows.single, isA<WakeRow>());
     expect(day.head, isNull);
   });
+
+  test(
+    'not today keeps what was ticked of the shared routine, not the gym',
+    () {
+      // Getting ready is teeth and clothes; water is the gym's own.
+      final run = gym(
+        startedAt: '08:01',
+        skipped: true,
+        done: {'teeth': '08:03', 'water': '08:05'},
+        skippedTasks: {'clothes': '08:06'},
+      );
+      final day = build([run], '08:10');
+      expect(day.rows, hasLength(2));
+      final ready = day.rows[1] as ReadyBlock;
+      expect(
+        (ready.title, ready.status, ready.finished, ready.active, ready.runId),
+        ('Getting ready', '1 of 2', true, false, null),
+      );
+      expect(ready.tasks.map((t) => (t.name, t.trailing)), [
+        ('Brush my teeth', '8:03'),
+      ]);
+      expect(day.head, isNull);
+
+      final onlyGyms = gym(
+        startedAt: '08:01',
+        skipped: true,
+        done: {'water': '08:05'},
+      );
+      expect(build([onlyGyms], '08:10').rows.single, isA<WakeRow>());
+    },
+  );
 
   test('a skipped task says so', () {
     final day = build([
