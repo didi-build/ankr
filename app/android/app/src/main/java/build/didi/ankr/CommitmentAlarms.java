@@ -28,8 +28,8 @@ import java.util.UUID;
  * - Start opens the get-ready checklist in the app (ankr://app/ready?run=…), which carries the run
  *   on. Unanswered for 10 minutes it snoozes itself if it can, else goes quiet, leaving the
  *   notification to start from.
- * - "Not today" on the checklist or a notification ends it at any point, and one left unfinished
- *   ends by itself when the commitment is over (ADR 0038).
+ * - "Not today" in the app's checklist ends it at any point, and one left unfinished ends by itself
+ *   when the commitment is over (ADR 0038).
  * - Each change is kept for the app to send ({@link RunOutbox}).
  *
  * Each step is written to the Developer log ("commitment: …").
@@ -38,7 +38,6 @@ final class CommitmentAlarms {
     static final String ACTION_RING = "build.didi.ankr.COMMITMENT_RING";
     static final String ACTION_TIMER = "build.didi.ankr.COMMITMENT_TIMER";
     static final String ACTION_SNOOZE = "build.didi.ankr.COMMITMENT_SNOOZE";
-    static final String ACTION_NOT_TODAY = "build.didi.ankr.COMMITMENT_NOT_TODAY";
     static final String ACTION_OVER = "build.didi.ankr.COMMITMENT_OVER";
     /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
     static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
@@ -56,8 +55,7 @@ final class CommitmentAlarms {
     private static final int OPEN_SCREEN = 9202;
     private static final int SNOOZE_BUTTON = 9203;
     private static final int START_BUTTON = 9204;
-    private static final int NOT_TODAY_BUTTON = 9205;
-    private static final int OVER_ALARM = 9206;
+    private static final int OVER_ALARM = 9205;
 
     private static final String FILE = "ankr.commitments";
     private static final String RUN = "run";
@@ -197,12 +195,6 @@ final class CommitmentAlarms {
         save(context, run);
         clearNotes(context);
         log(context, run.name() + " is over: its checklist closed by itself");
-    }
-
-    /** "Not today" on a notification. */
-    static void notToday(Context context) {
-        CommitmentRun run = run(context);
-        if (run != null) readyAct(context, run.id, "notToday", null, -1);
     }
 
     private static void startRinging(Context context, CommitmentRun run) {
@@ -423,7 +415,6 @@ final class CommitmentAlarms {
             }
         }
         b.addAction(action(context, "Start", startIntent(context)));
-        b.addAction(action(context, "Not today", notTodayIntent(context)));
         if (!banner && !card) b.setFullScreenIntent(screenIntent(context), true);
         return b.build();
     }
@@ -436,7 +427,6 @@ final class CommitmentAlarms {
                 .setContentIntent(screenIntent(context))
                 .setOngoing(true)
                 .addAction(action(context, "Start", startIntent(context)))
-                .addAction(action(context, "Not today", notTodayIntent(context)))
                 .build();
         notifications(context).notify(NOTE_ID, n);
     }
@@ -464,11 +454,6 @@ final class CommitmentAlarms {
     static PendingIntent snoozeIntent(Context context) {
         Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_SNOOZE);
         return PendingIntent.getBroadcast(context, SNOOZE_BUTTON, intent, WakeAlarms.flags());
-    }
-
-    private static PendingIntent notTodayIntent(Context context) {
-        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_NOT_TODAY);
-        return PendingIntent.getBroadcast(context, NOT_TODAY_BUTTON, intent, WakeAlarms.flags());
     }
 
     /**

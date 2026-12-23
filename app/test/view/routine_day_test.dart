@@ -153,19 +153,19 @@ void main() {
     expect(late.head?.headline, '4 min late for gym');
   });
 
-  test('left unfinished: over with the gym, and it says no more than that', () {
-    final runs = [
-      gym(startedAt: '08:01', done: {'teeth': '08:03'}),
-    ];
-    expect((build(runs, '09:29').rows[1] as ReadyBlock).active, isTrue);
-    final day = build(runs, '09:30');
-    final ready = day.rows[1] as ReadyBlock;
-    expect(
-      (ready.status, ready.active, ready.progress, ready.runId),
-      ('1 of 5', false, null, null),
-    );
-    expect((day.rows[2] as CommitmentRow).line, '8:30 to 9:30 · commitment');
-    expect(day.head, isNull);
+  test('no arrival by the end of the gym: it leaves the day', () {
+    for (final runs in [
+      [
+        gym(startedAt: '08:01', done: {'teeth': '08:03'}),
+      ],
+      [gym()],
+      const <DayRun>[],
+    ]) {
+      expect(build(runs, '09:29').rows.map((r) => r.time), hasLength(3));
+      final day = build(runs, '09:30');
+      expect(day.rows.single, isA<WakeRow>());
+      expect(day.head, isNull);
+    }
   });
 
   test('rang but not started yet: no headline', () {
@@ -196,13 +196,17 @@ void main() {
     },
   );
 
-  test('no gym today, and a skipped task', () {
+  test('not today: the gym leaves the day at once', () {
+    final day = build([gym(startedAt: '08:01', skipped: true)], '08:10');
+    expect(day.rows.single, isA<WakeRow>());
+    expect(day.head, isNull);
+  });
+
+  test('a skipped task says so', () {
     final day = build([
-      gym(startedAt: '08:01', skipped: true, skippedTasks: {'bag': '08:05'}),
+      gym(startedAt: '08:01', skippedTasks: {'bag': '08:05'}),
     ], '08:10');
-    expect((day.rows[1] as ReadyBlock).status, '0 of 5 · not today');
     expect((day.rows[1] as ReadyBlock).tasks[3].trailing, 'skipped');
-    expect((day.rows[2] as CommitmentRow).line, 'Not today');
   });
 
   test('runsOfDay keeps the newest copy of each run of the day', () {

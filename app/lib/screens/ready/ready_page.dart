@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import '../../alarms/phone_ready.dart';
 import '../../app_scope.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/drag_sheet.dart';
 import '../../ui/minute_tick.dart';
 import 'ready_screen.dart';
 
@@ -36,6 +37,10 @@ class _ReadyPageState extends State<ReadyPage> {
 
   /// Reads the checklist again when the commitment is over.
   Timer? _over;
+
+  /// The sheet behind the dots, with "Not today", is open.
+  bool _asking = false;
+  final _sheet = GlobalKey<DragSheetState>();
 
   @override
   void initState() {
@@ -144,6 +149,34 @@ class _ReadyPageState extends State<ReadyPage> {
   Widget build(BuildContext context) {
     final run = _run;
     if (run == null) return const ColoredBox(color: RhythmColors.surface);
+    final asking = _asking && !run.done;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        asking ? _sheet.currentState?.close() : widget.onClose();
+      },
+      child: Stack(
+        children: [
+          Positioned.fill(child: _screen(run)),
+          if (asking)
+            Positioned.fill(
+              child: NotTodaySheet(
+                sheetKey: _sheet,
+                name: run.name,
+                onNotToday: () {
+                  setState(() => _asking = false);
+                  _act(ReadyAction.notToday);
+                },
+                onClose: () => setState(() => _asking = false),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _screen(ReadyRun run) {
     final services = AppScope.of(context);
     return MinuteTick(
       clock: services.clock,
@@ -158,7 +191,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
         onMove: _move,
-        onNotToday: () => _act(ReadyAction.notToday),
+        onMore: () => setState(() => _asking = true),
         onReopen: () => _act(ReadyAction.reopen),
         onClose: widget.onClose,
       ),

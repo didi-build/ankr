@@ -57,6 +57,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> notToday(WidgetTester tester) async {
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not today'));
+  }
+
   setUp(() {
     phone = FakePhoneReady(gymRun(startAt: at('2026-12-14T08:30')));
   });
@@ -108,12 +114,12 @@ void main() {
     expect(find.text('8 min ahead'), findsOneWidget);
   });
 
-  testWidgets('Not today lets it go at any point, then the page closes', (
+  testWidgets('Not today, behind the dots, lets it go; then the page closes', (
     tester,
   ) async {
     await open(tester);
     await swipe(tester, 'Brush my teeth', 300);
-    await tester.tap(find.text('Not today'));
+    await notToday(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(phone.steps, ['done', 'notToday']);
@@ -122,13 +128,35 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('No gym today.'), findsNothing);
+    expect(find.text("I'm at the gym"), findsNothing);
+  });
+
+  testWidgets('the sheet keeps the list by its button and by back', (
+    tester,
+  ) async {
+    await open(tester);
     expect(find.text('Not today'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep the list'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not today'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Not today'), findsNothing);
+    expect(find.text("I'm at the gym"), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text("I'm at the gym"), findsNothing);
+    expect(phone.steps, isEmpty);
   });
 
   testWidgets('Undo brings the checklist back as it was', (tester) async {
     await open(tester);
     await swipe(tester, 'Brush my teeth', 300);
-    await tester.tap(find.text('Not today'));
+    await notToday(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Undo'));
@@ -160,7 +188,7 @@ void main() {
       gymRun(startAt: at('2026-12-14T08:30'), endAt: at('2026-12-14T09:30')),
     );
     await open(tester);
-    expect(find.text('Not today'), findsOneWidget);
+    expect(find.text("I'm at the gym"), findsOneWidget);
     final r = phone.run!;
     phone.run = ReadyRun(
       id: r.id,
@@ -173,7 +201,7 @@ void main() {
     );
     await tester.pump(const Duration(minutes: 91));
     await tester.pumpAndSettle();
-    expect(find.text('Not today'), findsNothing);
+    expect(find.text("I'm at the gym"), findsNothing);
   });
 
   group('small items', () {

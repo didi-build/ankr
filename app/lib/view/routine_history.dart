@@ -2,6 +2,7 @@
 // 2026-12-20). Week: each day's wake time and how each commitment went, as a tile among the
 // meal photos ("3/5") with a caption and, on a tap, each task in the order it was done. Early or
 // late is only on Trends (Didi, 2026-12-22), and always against the start planned that day.
+// One that didn't happen isn't on the week at all, whether said or not (Didi, 2026-12-23; ADR 0038).
 // Trends: on time N of M this week, and how long getting ready really takes against the plan,
 // with the one ~time most worth changing.
 //
@@ -24,20 +25,20 @@ typedef CommitmentDay = ({
   /// Where its tile sits on the day strip: hours since the day's midnight.
   double hour,
 
-  /// The tile's time: arrival, else the start ("8:28").
+  /// The tile's time: the arrival ("8:28").
   String time,
 
   /// "3/5"
   String count,
 
-  /// "Gym at 8:28 · 5 of 5 tasks", "No gym · 2 of 5 tasks".
+  /// "Gym at 8:28 · 5 of 5 tasks".
   String caption,
 
   /// In the order they were done, then the skipped and open ones.
   List<ReadyLine> tasks,
 
-  /// "At the gym 8:28", or null when it never got there.
-  String? arrival,
+  /// "At the gym 8:28".
+  String arrival,
 });
 
 /// One day's routine on Looking back.
@@ -81,6 +82,7 @@ RoutineHistoryDay _day(
   return (up: up, commitments: commitments);
 }
 
+/// [run]'s commitment, or null when it didn't happen.
 CommitmentDay? _commitment(
   String day,
   DayRun run,
@@ -88,6 +90,8 @@ CommitmentDay? _commitment(
   String zone,
 ) {
   final body = run.body;
+  final arrivedAt = body['arrivedAt'];
+  if (arrivedAt is! int) return null;
   final id = body['commitmentId'];
   final plan = planOfRun(
     run,
@@ -99,24 +103,16 @@ CommitmentDay? _commitment(
   final lines = inDoneOrder(readyLines(plan.tasks, body, zone));
   final done = lines.where((l) => l.done).length;
   final tasks = '$done of ${lines.length} tasks';
-  final arrivedAt = body['arrivedAt'];
-  final at = arrivedAt is int ? arrivedAt : plan.startAt;
-  final clock = clockTime(at, zone);
+  final clock = clockTime(arrivedAt, zone);
   return (
     runId: run.id,
     name: name,
-    hour: (at - instantOf(day, 0, zone)) / 3600000,
+    hour: (arrivedAt - instantOf(day, 0, zone)) / 3600000,
     time: clock,
     count: '$done/${lines.length}',
-    caption: arrivedAt is int
-        ? '$name at $clock · $tasks'
-        : body['skipped'] == true
-        ? 'No $place · $tasks'
-        : body['startedAt'] is int
-        ? '$name · not checked in · $tasks'
-        : '$name · not started',
+    caption: '$name at $clock · $tasks',
     tasks: lines,
-    arrival: arrivedAt is int ? 'At the $place $clock' : null,
+    arrival: 'At the $place $clock',
   );
 }
 

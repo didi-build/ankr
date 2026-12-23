@@ -482,6 +482,9 @@ void main() {
         gymRun(startAt: at('2026-12-14T14:50'), statuses: progress),
       ),
     );
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-more');
     await tester.tap(find.text('Not today'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

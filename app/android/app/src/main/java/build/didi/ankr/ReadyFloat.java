@@ -23,8 +23,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.Locale;
-
 /**
  * The get-ready checklist floating over other apps (board screen 4, locked by Didi 2026-12-20;
  * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
@@ -34,8 +32,8 @@ import java.util.Locale;
  * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
  * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
- * moment and goes away. "Not today" ends it at any point, with a few seconds to undo; once the
- * commitment is over it goes by itself (ADR 0038).
+ * moment and goes away. Once the commitment is over it goes by itself. There is no "not today"
+ * here, not even on the arrival: that is only in the app's own list (ADR 0038).
  *
  * It reads and changes the same checklist the app does ({@link CommitmentAlarms#readyAct}), so
  * either can carry on where the other stopped. Drawn with Display over other apps, like the
@@ -45,8 +43,6 @@ final class ReadyFloat {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long TICK_MS = 15_000;
     private static final long DONE_SHOWS_MS = 2_500;
-    /** "No gym today", with its Undo. */
-    private static final long UNDO_SHOWS_MS = 6_000;
     private static final int BAND_TINT = Color.parseColor("#E6F6F3");
     private static final int SKIP_GREY = Color.parseColor("#D9D9D4");
     private static final int ITEM_LINE = Color.parseColor("#9ADBD3");
@@ -58,8 +54,6 @@ final class ReadyFloat {
     private static boolean small;
     /** The task swiped done too early: its items are asked for until none is open. */
     private static String askedFor;
-    /** Takes the closing words away; null while the checklist itself shows. */
-    private static Runnable closing;
     /** Where the pill was left: from the right edge and from the top, in px; -1 = not moved yet. */
     private static int pillX = 0;
     private static int pillY = -1;
@@ -117,8 +111,6 @@ final class ReadyFloat {
     }
 
     private static void removeNow(Context app) {
-        if (closing != null) MAIN.removeCallbacks(closing);
-        closing = null;
         if (showing == null) return;
         View view = showing;
         showing = null;
@@ -160,7 +152,7 @@ final class ReadyFloat {
     /** Draws the card or the pill for the checklist as it is now; closes it once it's over. */
     private static void draw(Context c) {
         FrameLayout frame = showing;
-        if (frame == null || closing != null) return;
+        if (frame == null) return;
         CommitmentAlarms.closeIfOver(c);
         CommitmentRun run = CommitmentAlarms.run(c);
         if (run == null || !run.id.equals(runId) || run.phase != CommitmentRun.Phase.STARTED) {
@@ -234,29 +226,17 @@ final class ReadyFloat {
             card.addView(itemRow(c, run, task, i));
         }
 
-        // What comes after it, and the way out for a day it doesn't happen.
+        // What comes after it.
         String then = thenLine(run, current);
-        LinearLayout foot = new LinearLayout(c);
-        foot.setGravity(Gravity.CENTER_VERTICAL);
-        foot.setPadding(pad, 0, 0, 0);
-        foot.addView(AlarmViews.text(c, then == null ? "" : then, 13, 400, AlarmViews.MUTED),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        foot.addView(link(c, "Not today", "No " + WakeText.inLine(run.name()) + " today",
-                AlarmViews.MUTED, () -> step(c, run, "notToday")));
-        card.addView(foot);
+        if (then != null) {
+            TextView t = AlarmViews.text(c, then, 13, 400, AlarmViews.MUTED);
+            t.setPadding(pad, AlarmViews.dp(c, 10), pad, AlarmViews.dp(c, 12));
+            card.addView(t);
+        } else {
+            View gap = new View(c);
+            card.addView(gap, new LinearLayout.LayoutParams(1, AlarmViews.dp(c, 10)));
+        }
         return card;
-    }
-
-    /** A quiet word to tap, with a full touch area. */
-    private static TextView link(Context c, String label, String spoken, int ink, Runnable tap) {
-        TextView t = AlarmViews.text(c, label, 13, 700, ink);
-        t.setGravity(Gravity.CENTER);
-        int pad = AlarmViews.dp(c, 16);
-        t.setPadding(pad, 0, pad, 0);
-        t.setMinHeight(AlarmViews.dp(c, 48));
-        t.setContentDescription(spoken);
-        t.setOnClickListener(v -> tap.run());
-        return t;
     }
 
     /** "Then: Water bottle ~2 min", "Then: I'm at the gym", or null when nothing follows. */
@@ -287,10 +267,11 @@ final class ReadyFloat {
                         : strip(c, "DONE", AlarmViews.SEA, AlarmViews.ON, Gravity.START),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
-        String skip = arriving ? ("NO " + run.name()).toUpperCase(Locale.ROOT) : "SKIP";
-        band.addView(strip(c, skip, SKIP_GREY, AlarmViews.MUTED, Gravity.END),
-                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT));
+        if (!arriving) {
+            band.addView(strip(c, "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
+                    new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT));
+        }
 
         LinearLayout front = new LinearLayout(c);
         front.setGravity(Gravity.CENTER_VERTICAL);
@@ -316,14 +297,14 @@ final class ReadyFloat {
             front.addView(mins);
         }
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
-        if (arriving) band.setLabels("I'm here", "Not going today");
+        if (arriving) band.setLabels("I'm here", null);
         band.blocked = itemsLeft > 0;
         band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
             askedFor = current;
             band.announceForAccessibility(ask(itemsLeft));
             draw(c);
         };
-        band.onSkip = () -> step(c, run, "skip");
+        if (!arriving) band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;
@@ -447,10 +428,7 @@ final class ReadyFloat {
         draw(c);
     }
 
-    /**
-     * "At the gym. Arrived 8:14, 16 min early." for a moment, then gone; "No gym today." stays a
-     * little longer, with Undo.
-     */
+    /** "At the gym. Arrived 8:14, 16 min early." for a moment, then gone. */
     private static void finish(Context c, CommitmentRun run) {
         FrameLayout frame = showing;
         if (frame == null) return;
@@ -470,36 +448,21 @@ final class ReadyFloat {
         int pad = AlarmViews.dp(c, 16);
         card.setPadding(pad, pad, pad, pad);
         String place = WakeText.inLine(run.name());
-        if (run.noGym) {
-            card.setOrientation(LinearLayout.HORIZONTAL);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(pad, AlarmViews.dp(c, 6), 0, AlarmViews.dp(c, 6));
-            card.addView(AlarmViews.text(c, "No " + place + " today.", 17, 800, AlarmViews.INK),
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            card.addView(link(c, "Undo", "Undo", AlarmViews.SEA, () -> {
-                if (closing != null) MAIN.removeCallbacks(closing);
-                closing = null;
-                step(c, run, "reopen");
-            }));
-        } else {
-            card.addView(AlarmViews.text(c, "At the " + place + ".", 17, 800, AlarmViews.INK));
-            int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
-            String when = "Arrived " + WakeAlarms.clock(c, run.arrivedAt)
-                    + (early > 0 ? ", " + early + " min early." : early < 0
-                            ? ", " + -early + " min late." : ", right on time.");
-            card.addView(AlarmViews.text(c, when, 14, 400, AlarmViews.MUTED));
-        }
+        card.addView(AlarmViews.text(c, "At the " + place + ".", 17, 800, AlarmViews.INK));
+        int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
+        String when = "Arrived " + WakeAlarms.clock(c, run.arrivedAt)
+                + (early > 0 ? ", " + early + " min early." : early < 0
+                        ? ", " + -early + " min late." : ", right on time.");
+        card.addView(AlarmViews.text(c, when, 14, 400, AlarmViews.MUTED));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         int margin = AlarmViews.dp(c, 12);
         lp.setMargins(margin, AlarmViews.dp(c, 8), margin, margin);
         frame.addView(card, lp);
         card.announceForAccessibility(((TextView) card.getChildAt(0)).getText());
-        if (closing != null) MAIN.removeCallbacks(closing);
-        closing = () -> {
+        MAIN.postDelayed(() -> {
             if (showing == frame) removeNow(c);
-        };
-        MAIN.postDelayed(closing, run.noGym ? UNDO_SHOWS_MS : DONE_SHOWS_MS);
+        }, DONE_SHOWS_MS);
     }
 
     // --- The pill ---------------------------------------------------------------------------
@@ -607,6 +570,7 @@ final class ReadyFloat {
         private float downX;
         private boolean dragging;
         Runnable onDone;
+        /** None: it doesn't move left. */
         Runnable onSkip;
         /** A touch that doesn't move; none by default. */
         Runnable onTap;
@@ -639,6 +603,7 @@ final class ReadyFloat {
                     super.onInitializeAccessibilityNodeInfo(host, info);
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
                             AccessibilityNodeInfo.ACTION_CLICK, doneLabel));
+                    if (onSkip == null) return;
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
                             AccessibilityNodeInfo.ACTION_LONG_CLICK, skipLabel));
                 }
@@ -695,6 +660,7 @@ final class ReadyFloat {
         /** How far the front follows a finger that moved {@code dx}. */
         private float give(float dx) {
             float most = AlarmViews.dp(getContext(), 80);
+            if (onSkip == null && dx < 0) return 0;
             return blocked && dx > 0 ? Math.min(most, dx * 0.4f) : dx;
         }
 
@@ -706,7 +672,7 @@ final class ReadyFloat {
                 slide(0, onDone);
             } else if (dx > edge) {
                 slide(getWidth(), onDone);
-            } else if (dx < -edge) {
+            } else if (dx < -edge && onSkip != null) {
                 slide(-getWidth(), onSkip);
             } else {
                 slide(0, null);

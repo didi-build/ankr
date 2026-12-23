@@ -9,6 +9,9 @@
 // Once there: "Ready for gym · 5 of 5" and "Gym · Arrived 8:28" (early or late is only on Trends). While
 // the checklist runs (until the commitment is over, ADR 0038), the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
+// A commitment that didn't happen, by "Not today" or by its time passing with no arrival, isn't
+// shown at all (Didi, 2026-12-23; ADR 0038).
+//
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
 // runs (the phone's outbox, then the server's).
 
@@ -99,7 +102,7 @@ final class ReadyBlock extends RoutineRow {
   /// The checklist is running: the block is outlined and opens the checklist.
   final bool active;
 
-  /// Arrived, or not today.
+  /// Arrived.
   final bool finished;
   final List<ReadyLine> tasks;
 
@@ -119,7 +122,7 @@ final class CommitmentRow extends RoutineRow {
   final String name;
   final String line;
 
-  /// Arrived or not today: drawn quieter.
+  /// Arrived: drawn quieter.
   final bool over;
 }
 
@@ -206,17 +209,16 @@ RoutineDay buildRoutineDay({
     final rangAt = body['rangAt'];
     final startedAt = body['startedAt'];
     final arrivedAt = body['arrivedAt'];
-    final skipped = body['skipped'] == true;
-    final over = arrivedAt is int || skipped;
-    // One left unfinished is no longer running once the commitment is over: the phone closes it.
-    final running = startedAt is int && !over && now < at(c.endMinutes);
+    final arrived = arrivedAt is int;
+    final didNotHappen =
+        !arrived && (body['skipped'] == true || now >= at(c.endMinutes));
+    if (didNotHappen) continue;
+    final running = startedAt is int && !arrived;
 
     final String status;
     if (arrivedAt is int) {
       status = '$done of $total';
-    } else if (skipped) {
-      status = '$done of $total · not today';
-    } else if (startedAt is int) {
+    } else if (running) {
       status = '$done of $total';
     } else if (rangAt is int) {
       status = 'Rang ${clockTime(rangAt, zone)}';
@@ -233,7 +235,7 @@ RoutineDay buildRoutineDay({
         tasks: lines,
         progress: running && total > 0 ? done / total : null,
         active: running,
-        finished: over,
+        finished: arrived,
         runId: running ? run!.id : null,
       ),
     );
@@ -241,11 +243,9 @@ RoutineDay buildRoutineDay({
       CommitmentRow(
         time: clockOf(c.startMinutes),
         name: c.name,
-        over: over,
+        over: arrived,
         line: arrivedAt is int
             ? 'Arrived ${clockTime(arrivedAt, zone)}'
-            : skipped
-            ? 'Not today'
             : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
       ),
     );

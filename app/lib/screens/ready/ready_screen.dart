@@ -15,8 +15,8 @@
 // - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
 //   arrive, left for no gym today.
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
-//   Under it, "Not today" lets the whole thing go at any point, for a day it doesn't happen
-//   (Didi, 2026-12-23; ADR 0038).
+// - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
+//   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
 // - Then, for a moment: a check that draws itself over "At the gym. Arrived 8:14, 16 min early."
 //   (or "No gym today.", a little longer, with Undo), and the page closes by itself: no page of its own (Didi, 2026-12-22).
 //
@@ -31,9 +31,11 @@ import 'package:flutter/widgets.dart';
 import '../../alarms/phone_ready.dart';
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/drag_sheet.dart';
 import '../../ui/not_done_swipe.dart';
 import '../../ui/press.dart';
 import '../../ui/reorder_handle.dart' show liftedRow;
+import '../../ui/rhythm_button.dart';
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 import 'ready_items.dart';
@@ -63,7 +65,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onUndo,
     required this.onItem,
     required this.onMove,
-    required this.onNotToday,
+    required this.onMore,
     required this.onReopen,
     required this.onClose,
   });
@@ -83,8 +85,8 @@ class ReadyScreen extends StatelessWidget {
   /// Task [taskId] is dragged to place [to], counted without it.
   final void Function(String taskId, int to) onMove;
 
-  /// Lets the whole checklist go, whatever is left on it.
-  final VoidCallback onNotToday;
+  /// The dots at the top: opens [NotTodaySheet].
+  final VoidCallback onMore;
 
   /// Takes "No gym today" back.
   final VoidCallback onReopen;
@@ -113,6 +115,7 @@ class ReadyScreen extends StatelessWidget {
             minutes: view.minutesLeft,
             name: _name,
             at: clockTime(run.startAt, zone),
+            onMore: onMore,
           ),
         ),
         Expanded(
@@ -122,21 +125,13 @@ class ReadyScreen extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _pagePad),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: _Status(
             done: run.doneCount,
             total: run.tasks.length,
             view: view,
           ),
         ),
-        Center(
-          child: _QuietButton(
-            text: 'Not today',
-            label: _notToday,
-            onTap: onNotToday,
-          ),
-        ),
-        const SizedBox(height: 6),
       ],
     );
   }
@@ -424,14 +419,29 @@ class _CheckPainter extends CustomPainter {
 }
 
 class _Head extends StatelessWidget {
-  const _Head({required this.minutes, required this.name, required this.at});
+  const _Head({
+    required this.minutes,
+    required this.name,
+    required this.at,
+    required this.onMore,
+  });
 
   final int minutes;
   final String name;
   final String at;
+  final VoidCallback onMore;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      _countdown(),
+      // Level with the top of the number, its touch area out to the page's edge.
+      Positioned(top: -8, right: -16, child: _More(onTap: onMore)),
+    ],
+  );
+
+  Widget _countdown() {
     final late = minutes < 0;
     return Semantics(
       label: late
@@ -475,6 +485,113 @@ class _Head extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Three quiet dots.
+class _More extends StatelessWidget {
+  const _More({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: 'More',
+    child: SizedBox.square(
+      dimension: 48,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < 3; i++)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 2),
+              child: SizedBox.square(
+                dimension: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: RhythmColors.inkMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Behind the dots: lets the whole list go for today, whatever is left on it.
+class NotTodaySheet extends StatelessWidget {
+  const NotTodaySheet({
+    super.key,
+    required this.sheetKey,
+    required this.name,
+    required this.onNotToday,
+    required this.onClose,
+  });
+
+  final GlobalKey<DragSheetState> sheetKey;
+
+  /// The commitment's name ("Gym").
+  final String name;
+  final VoidCallback onNotToday;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = 'Not making it to the ${inLine(name)}?';
+    return DragSheet(
+      key: sheetKey,
+      label: title,
+      color: RhythmColors.surface,
+      fits: true,
+      onClose: onClose,
+      header: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          height: 1.2,
+          color: RhythmColors.ink,
+        ),
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                "That's fine. The list goes away until next time.",
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.4,
+                  color: RhythmColors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 20),
+              RhythmButton(
+                label: 'Not today',
+                variant: RhythmButtonVariant.outline,
+                size: RhythmButtonSize.lg,
+                full: true,
+                onPressed: onNotToday,
+              ),
+              const SizedBox(height: 4),
+              Center(
+                child: _QuietButton(
+                  text: 'Keep the list',
+                  label: 'Keep the list',
+                  onTap: () => sheetKey.currentState?.close(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
