@@ -157,24 +157,15 @@ void main() {
     expect(gone.commitments.single.caption, 'Gym at 8:24 · 0 of 2 tasks');
   });
 
-  test('late, not checked in, and no gym', () {
-    String caption(DayRun r) => buildRoutineHistory(
-      [r],
-      routines,
-      zone,
-    )[r.day]!.commitments.single.caption;
+  test('a gym that did not happen is not on the week, said or not', () {
+    List<CommitmentDay> shown(DayRun r) =>
+        buildRoutineHistory([r], routines, zone)[r.day]!.commitments;
     expect(
-      caption(gym('a', '2026-12-11', arrived: '08:36')),
+      shown(gym('a', '2026-12-11', arrived: '08:36')).single.caption,
       'Gym at 8:36 · 0 of 5 tasks',
     );
-    expect(
-      caption(gym('b', '2026-12-10')),
-      'Gym · not checked in · 0 of 5 tasks',
-    );
-    expect(
-      caption(gym('c', '2026-12-09', skipped: true)),
-      'No gym · 0 of 5 tasks',
-    );
+    expect(shown(gym('b', '2026-12-10')), isEmpty);
+    expect(shown(gym('c', '2026-12-09', skipped: true)), isEmpty);
   });
 
   test(

@@ -45,3 +45,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0035](./0035-small-items-ticked-live.md)                                                  | A task's small items are ticked live, and the task waits for them (proposed)                |
 | [0036](./0036-starter-routine.md)                                                          | "Getting ready" comes ready-made, and the starter gym uses it (proposed)                    |
 | [0037](./0037-reorder-live.md)                                                             | The order can change on the live checklist, for that time only (proposed)                   |
+| [0038](./0038-not-today-and-lists-that-end.md)                                             | "Not today" tucked away, lists that end, and days that show only what happened (proposed)   |

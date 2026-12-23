@@ -70,6 +70,7 @@ class ReadyRun {
     required this.done,
     this.arrivedAt,
     this.noGym = false,
+    this.endAt,
   });
 
   final String id;
@@ -86,15 +87,22 @@ class ReadyRun {
   /// The current task's id, [arrival], or null once done.
   final String? current;
 
-  /// Arrived, or no gym today.
+  /// Arrived, no gym today, or [unanswered].
   final bool done;
   final int? arrivedAt;
   final bool noGym;
+
+  /// When the commitment is over (UTC ms) and an unfinished checklist ends by itself.
+  final int? endAt;
 
   List<ReadyTask> get openTasks => [
     for (final t in tasks)
       if (t.open) t,
   ];
+
+  /// Over with neither "I'm at the gym" nor "Not today": the commitment's time passed, and the
+  /// phone closed the checklist (ADR 0038).
+  bool get unanswered => done && !noGym && arrivedAt == null;
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
 
@@ -126,6 +134,7 @@ class ReadyRun {
       done: done,
       arrivedAt: arrivedAt,
       noGym: noGym,
+      endAt: endAt,
     );
   }
 
@@ -140,6 +149,7 @@ class ReadyRun {
       return null;
     }
     final arrived = value['arrivedAt'];
+    final endAt = value['endAt'];
     return ReadyRun(
       id: id,
       name: name,
@@ -148,6 +158,7 @@ class ReadyRun {
       done: value['phase'] == 'DONE',
       arrivedAt: arrived is int && arrived > 0 ? arrived : null,
       noGym: value['noGym'] == true,
+      endAt: endAt is int && endAt > 0 ? endAt : null,
       tasks: [
         for (final t in tasks)
           if (t is Map &&
@@ -203,7 +214,13 @@ enum ReadyAction {
   itemOpen,
 
   /// A task is dragged to another place, in this checklist only.
-  move;
+  move,
+
+  /// "Not today", at any point: the checklist is over, what was done stays done (ADR 0038).
+  notToday,
+
+  /// Undo on "No gym today": it carries on where it was.
+  reopen;
 
   /// The step that leaves a small item [status].
   static ReadyAction item(ReadyStatus status) => switch (status) {

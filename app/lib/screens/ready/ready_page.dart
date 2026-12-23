@@ -4,12 +4,17 @@
 // taken into the outbox, so it reaches the server like a log. Back closes it; the run stays on
 // the phone. Leaving the app with it open floats it over other apps (ReadyFloat.java); coming
 // back takes that away and reads the checklist again, since it may have moved on out there.
+// Once the commitment is over the phone ends an unfinished checklist, and the page closes with it
+// (ADR 0038).
+
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
 import '../../alarms/phone_ready.dart';
 import '../../app_scope.dart';
 import '../../theme/rhythm.dart';
+import '../../ui/drag_sheet.dart';
 import '../../ui/minute_tick.dart';
 import 'ready_screen.dart';
 
@@ -30,6 +35,13 @@ class _ReadyPageState extends State<ReadyPage> {
   late final AppLifecycleListener _lifecycle;
   PhoneReady? _phone;
 
+  /// Reads the checklist again when the commitment is over.
+  Timer? _over;
+
+  /// The sheet behind the dots, with "Not today", is open.
+  bool _asking = false;
+  final _sheet = GlobalKey<DragSheetState>();
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +51,7 @@ class _ReadyPageState extends State<ReadyPage> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _over?.cancel();
     _phone?.unfloat().ignore();
     super.dispose();
   }
@@ -70,7 +83,22 @@ class _ReadyPageState extends State<ReadyPage> {
       widget.onClose();
       return;
     }
+    _show(run);
+  }
+
+  /// Draws [run] as the phone answered it; closes if it ended with nothing to say.
+  void _show(ReadyRun run) {
+    _over?.cancel();
+    if (run.unanswered) {
+      widget.onClose();
+      return;
+    }
     setState(() => _run = run);
+    final endAt = run.endAt;
+    if (run.done || endAt == null) return;
+    final left = endAt - AppScope.of(context).clock.now();
+    // Already past means the phone still keeps it open: nothing to wait for.
+    if (left > 0) _over = Timer(Duration(milliseconds: left + 50), _load);
   }
 
   Future<void> _act(ReadyAction action, {String? taskId}) async {
@@ -84,7 +112,7 @@ class _ReadyPageState extends State<ReadyPage> {
         taskId: taskId,
       );
       if (!mounted) return;
-      if (run != null) setState(() => _run = run);
+      if (run != null) _show(run);
       services.runInbox.pull().ignore();
     } finally {
       _busy = false;
@@ -101,7 +129,7 @@ class _ReadyPageState extends State<ReadyPage> {
       taskId: taskId,
       at: item,
     );
-    if (mounted && run != null) setState(() => _run = run);
+    if (mounted && run != null) _show(run);
   }
 
   /// A task dragged to another place: shown there at once, then as the phone has it.
@@ -114,13 +142,41 @@ class _ReadyPageState extends State<ReadyPage> {
       taskId: taskId,
       at: to,
     );
-    if (mounted && run != null) setState(() => _run = run);
+    if (mounted && run != null) _show(run);
   }
 
   @override
   Widget build(BuildContext context) {
     final run = _run;
     if (run == null) return const ColoredBox(color: RhythmColors.surface);
+    final asking = _asking && !run.done;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        asking ? _sheet.currentState?.close() : widget.onClose();
+      },
+      child: Stack(
+        children: [
+          Positioned.fill(child: _screen(run)),
+          if (asking)
+            Positioned.fill(
+              child: NotTodaySheet(
+                sheetKey: _sheet,
+                name: run.name,
+                onNotToday: () {
+                  setState(() => _asking = false);
+                  _act(ReadyAction.notToday);
+                },
+                onClose: () => setState(() => _asking = false),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _screen(ReadyRun run) {
     final services = AppScope.of(context);
     return MinuteTick(
       clock: services.clock,
@@ -135,6 +191,8 @@ class _ReadyPageState extends State<ReadyPage> {
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
         onMove: _move,
+        onMore: () => setState(() => _asking = true),
+        onReopen: () => _act(ReadyAction.reopen),
         onClose: widget.onClose,
       ),
     );

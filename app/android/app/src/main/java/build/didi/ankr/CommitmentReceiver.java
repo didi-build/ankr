@@ -18,6 +18,9 @@ public class CommitmentReceiver extends BroadcastReceiver {
             CommitmentAlarms.timer(context);
         } else if (CommitmentAlarms.ACTION_SNOOZE.equals(action)) {
             CommitmentAlarms.snooze(context);
+        } else if (CommitmentAlarms.ACTION_OVER.equals(action)) {
+            CommitmentAlarms.closeIfOver(context);
+            ReadyFloat.refresh(context);
         }
     }
 }

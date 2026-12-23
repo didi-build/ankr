@@ -28,6 +28,8 @@ import java.util.UUID;
  * - Start opens the get-ready checklist in the app (ankr://app/ready?run=…), which carries the run
  *   on. Unanswered for 10 minutes it snoozes itself if it can, else goes quiet, leaving the
  *   notification to start from.
+ * - "Not today" in the app's checklist ends it at any point, and one left unfinished ends by itself
+ *   when the commitment is over (ADR 0038).
  * - Each change is kept for the app to send ({@link RunOutbox}).
  *
  * Each step is written to the Developer log ("commitment: …").
@@ -36,6 +38,7 @@ final class CommitmentAlarms {
     static final String ACTION_RING = "build.didi.ankr.COMMITMENT_RING";
     static final String ACTION_TIMER = "build.didi.ankr.COMMITMENT_TIMER";
     static final String ACTION_SNOOZE = "build.didi.ankr.COMMITMENT_SNOOZE";
+    static final String ACTION_OVER = "build.didi.ankr.COMMITMENT_OVER";
     /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
     static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
     static final String EXTRA_ID = "build.didi.ankr.COMMITMENT_ID";
@@ -52,6 +55,7 @@ final class CommitmentAlarms {
     private static final int OPEN_SCREEN = 9202;
     private static final int SNOOZE_BUTTON = 9203;
     private static final int START_BUTTON = 9204;
+    private static final int OVER_ALARM = 9205;
 
     private static final String FILE = "ankr.commitments";
     private static final String RUN = "run";
@@ -65,7 +69,9 @@ final class CommitmentAlarms {
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am == null) return;
         long now = System.currentTimeMillis();
+        closeIfOver(context);
         CommitmentRun run = run(context);
+        setOverTimer(context, run);
         am.cancel(runIntent(context));
         if (run != null && run.phase == CommitmentRun.Phase.SNOOZED && dropIfOff(context, run)) {
             run = null;
@@ -98,6 +104,7 @@ final class CommitmentAlarms {
         if (am != null) {
             am.cancel(plannedIntent(context, null));
             am.cancel(runIntent(context));
+            am.cancel(overIntent(context));
         }
         RingService.stop(context, RingService.Kind.COMMITMENT);
         CommitmentBanner.hide(context);
@@ -177,6 +184,19 @@ final class CommitmentAlarms {
         return true;
     }
 
+    /**
+     * The commitment is over and its checklist was never finished: it ends, and leaves the screen,
+     * the widget and the notifications. Checked by its timer, and wherever the checklist is read,
+     * since Android may run the timer late.
+     */
+    static void closeIfOver(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.endIfOver(System.currentTimeMillis())) return;
+        save(context, run);
+        clearNotes(context);
+        log(context, run.name() + " is over: its checklist closed by itself");
+    }
+
     private static void startRinging(Context context, CommitmentRun run) {
         run.phase = CommitmentRun.Phase.RINGING;
         run.nextAt = 0;
@@ -227,6 +247,7 @@ final class CommitmentAlarms {
         }
         run.start(System.currentTimeMillis());
         save(context, run);
+        setOverTimer(context, run);
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(runIntent(context));
         stopShowing(context);
@@ -248,6 +269,7 @@ final class CommitmentAlarms {
 
     /** The checklist of run {@code runId} as the app draws it, or null if it isn't the current one. */
     static String readyRun(Context context, String runId) {
+        closeIfOver(context);
         CommitmentRun run = run(context);
         if (run == null || !run.id.equals(runId)) return null;
         try {
@@ -262,6 +284,7 @@ final class CommitmentAlarms {
      * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at
      * the gym" becomes current), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
      * small item at {@code at}, and "move" ({@code taskId} is dragged to place {@code at}).
+     * "notToday" ends it at any point, and "reopen" takes that back (ADR 0038).
      * Returns the checklist after it, or null if run {@code runId} isn't the current one.
      */
     static String readyAct(Context context, String runId, String action, String taskId, int at) {
@@ -270,7 +293,7 @@ final class CommitmentAlarms {
         long now = System.currentTimeMillis();
         if (run.phase != CommitmentRun.Phase.STARTED && run.phase != CommitmentRun.Phase.DONE) {
             // Opened from Today or a link before Start was pressed: that counts as Start.
-            run.start(now);
+            if (!"notToday".equals(action)) run.start(now);
             stopShowing(context);
             clearNotes(context);
         }
@@ -299,6 +322,12 @@ final class CommitmentAlarms {
             case "itemOpen":
                 run.markItem(taskId, at, "open");
                 break;
+            case "notToday":
+                run.notToday();
+                break;
+            case "reopen":
+                run.reopen(now);
+                break;
             case "move":
                 run.move(taskId, at, now);
                 break;
@@ -309,6 +338,8 @@ final class CommitmentAlarms {
         if (run.phase == CommitmentRun.Phase.DONE) {
             log(context, run.noGym ? "no " + run.name() + " today" : "arrived at " + run.name());
             arm(context);
+        } else {
+            setOverTimer(context, run);
         }
         return readyRun(context, runId);
     }
@@ -325,6 +356,7 @@ final class CommitmentAlarms {
         }
         run.phase = CommitmentRun.Phase.QUIET;
         save(context, run);
+        setOverTimer(context, run);
         stopShowing(context);
         showNote(context, run, "Rang at " + WakeAlarms.clock(context, run.rangAt)
                 + " · tap to start");
@@ -439,6 +471,23 @@ final class CommitmentAlarms {
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am == null) return;
         WakeAlarms.setClock(am, at, runIntent(context), screenIntent(context));
+    }
+
+    /** Ends {@code run} when its commitment is over; a few minutes late is fine, so not exact. */
+    private static void setOverTimer(Context context, CommitmentRun run) {
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        am.cancel(overIntent(context));
+        if (run == null || (run.phase != CommitmentRun.Phase.STARTED
+                && run.phase != CommitmentRun.Phase.QUIET)) {
+            return;
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endAt(), overIntent(context));
+    }
+
+    private static PendingIntent overIntent(Context context) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_OVER);
+        return PendingIntent.getBroadcast(context, OVER_ALARM, intent, WakeAlarms.flags());
     }
 
     private static PendingIntent runIntent(Context context) {

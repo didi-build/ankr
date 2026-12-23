@@ -27,7 +27,6 @@ class CommitmentDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final arrival = commitment.arrival;
     return Padding(
       padding: _padding,
       child: Column(
@@ -58,14 +57,13 @@ class CommitmentDetail extends StatelessWidget {
                 ],
               ),
             ),
-          if (arrival != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                arrival,
-                style: _row.copyWith(fontWeight: FontWeight.w800),
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              commitment.arrival,
+              style: _row.copyWith(fontWeight: FontWeight.w800),
             ),
+          ),
         ],
       ),
     );

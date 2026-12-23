@@ -181,17 +181,7 @@ class _WithChecklist extends StatelessWidget {
           child,
           if (run != null)
             Positioned.fill(
-              child: PopScope(
-                canPop: false,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop) close();
-                },
-                child: ReadyPage(
-                  key: ValueKey(run),
-                  runId: run,
-                  onClose: close,
-                ),
-              ),
+              child: ReadyPage(key: ValueKey(run), runId: run, onClose: close),
             ),
         ],
       );

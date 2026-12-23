@@ -117,7 +117,8 @@ public class CommitmentActivity extends Activity {
 
     private void render() {
         CommitmentRun run = CommitmentAlarms.run(this);
-        if (run == null || run.phase == CommitmentRun.Phase.STARTED) {
+        if (run == null || run.phase == CommitmentRun.Phase.STARTED
+                || run.phase == CommitmentRun.Phase.DONE) {
             finish();
             return;
         }
