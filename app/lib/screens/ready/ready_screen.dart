@@ -15,8 +15,10 @@
 // - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
 //   arrive, left for no gym today.
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
+//   Under it, "Not today" lets the whole thing go at any point, for a day it doesn't happen
+//   (Didi, 2026-12-23; ADR 0038).
 // - Then, for a moment: a check that draws itself over "At the gym. Arrived 8:14, 16 min early."
-//   (or "No gym today."), and the page closes by itself: no page of its own (Didi, 2026-12-22).
+//   (or "No gym today.", a little longer, with Undo), and the page closes by itself: no page of its own (Didi, 2026-12-22).
 //
 // Pure presentation: the checklist and the time come in, steps go out (ReadyPage wires them).
 
@@ -61,6 +63,8 @@ class ReadyScreen extends StatelessWidget {
     required this.onUndo,
     required this.onItem,
     required this.onMove,
+    required this.onNotToday,
+    required this.onReopen,
     required this.onClose,
   });
 
@@ -78,6 +82,12 @@ class ReadyScreen extends StatelessWidget {
 
   /// Task [taskId] is dragged to place [to], counted without it.
   final void Function(String taskId, int to) onMove;
+
+  /// Lets the whole checklist go, whatever is left on it.
+  final VoidCallback onNotToday;
+
+  /// Takes "No gym today" back.
+  final VoidCallback onReopen;
   final VoidCallback onClose;
 
   @override
@@ -112,13 +122,21 @@ class ReadyScreen extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.symmetric(horizontal: _pagePad),
           child: _Status(
             done: run.doneCount,
             total: run.tasks.length,
             view: view,
           ),
         ),
+        Center(
+          child: _QuietButton(
+            text: 'Not today',
+            label: _notToday,
+            onTap: onNotToday,
+          ),
+        ),
+        const SizedBox(height: 6),
       ],
     );
   }
@@ -163,7 +181,7 @@ class ReadyScreen extends StatelessWidget {
             onDone: onDone,
             onSkip: onSkip,
             doneLabel: 'Arrived',
-            skipLabel: 'No ${run.name.toLowerCase()} today',
+            skipLabel: _notToday,
           )
         : _padded(
             _ArrivalRow(
@@ -214,6 +232,8 @@ class ReadyScreen extends StatelessWidget {
     child: row,
   );
 
+  String get _notToday => 'No ${run.name.toLowerCase()} today';
+
   String get _arrivalTitle => "I'm at the ${run.name.toLowerCase()}";
 
   Widget _finished(BuildContext context) {
@@ -226,10 +246,9 @@ class ReadyScreen extends StatelessWidget {
             arrived,
           );
     return _Acknowledge(
-      title: run.noGym
-          ? 'No ${run.name.toLowerCase()} today.'
-          : 'At the ${run.name.toLowerCase()}.',
+      title: run.noGym ? '$_notToday.' : 'At the ${run.name.toLowerCase()}.',
       line: line,
+      onUndo: run.noGym ? onReopen : null,
       onEnd: onClose,
     );
   }
@@ -238,14 +257,22 @@ class ReadyScreen extends StatelessWidget {
 /// The arrival acknowledged: a sea circle pops in and its check draws itself, the words rise in,
 /// and a moment later the page closes. Still under reduced motion; read out by TalkBack.
 class _Acknowledge extends StatefulWidget {
-  const _Acknowledge({required this.title, this.line, required this.onEnd});
+  const _Acknowledge({
+    required this.title,
+    this.line,
+    this.onUndo,
+    required this.onEnd,
+  });
 
   final String title;
   final String? line;
+
+  /// Shows Undo, which takes it back; null for an ending with nothing to take back.
+  final VoidCallback? onUndo;
   final VoidCallback onEnd;
 
-  /// How long it shows before the page closes.
-  static const hold = Duration(milliseconds: 1700);
+  /// How long it shows before the page closes; longer with an Undo to reach.
+  Duration get hold => Duration(milliseconds: onUndo == null ? 1700 : 5000);
 
   @override
   State<_Acknowledge> createState() => _AcknowledgeState();
@@ -278,7 +305,7 @@ class _AcknowledgeState extends State<_Acknowledge>
       words,
       Directionality.of(context),
     ).ignore();
-    Future<void>.delayed(_Acknowledge.hold, () {
+    Future<void>.delayed(widget.hold, () {
       if (mounted) widget.onEnd();
     });
   }
@@ -341,6 +368,15 @@ class _AcknowledgeState extends State<_Acknowledge>
                             fontSize: 16,
                             color: RhythmColors.inkMuted,
                           ),
+                        ),
+                      ],
+                      if (widget.onUndo case final undo?) ...[
+                        const SizedBox(height: 10),
+                        _QuietButton(
+                          text: 'Undo',
+                          label: 'Undo',
+                          color: RhythmColors.accentText,
+                          onTap: undo,
                         ),
                       ],
                     ],
@@ -984,6 +1020,43 @@ class _FlagPainter extends CustomPainter {
 }
 
 /// "2 of 5 done · 14 min ahead" over the done bar; red when behind.
+/// A quiet word to tap, with a full touch area.
+class _QuietButton extends StatelessWidget {
+  const _QuietButton({
+    required this.text,
+    required this.label,
+    required this.onTap,
+    this.color = RhythmColors.inkMuted,
+  });
+
+  final String text;
+
+  /// What TalkBack says.
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: label,
+    child: ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 15,
+            height: 20 / 15,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _Status extends StatelessWidget {
   const _Status({required this.done, required this.total, required this.view});
 

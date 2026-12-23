@@ -213,6 +213,14 @@ class FakePhoneReady implements PhoneReady {
         final i = tasks.indexWhere((t) => t.id == taskId);
         tasks[i] = with_(tasks[i], ReadyStatus.open);
         current = taskId;
+      case ReadyAction.notToday:
+        done = true;
+        noGym = true;
+        current = null;
+      case ReadyAction.reopen:
+        done = false;
+        noGym = false;
+        current = firstOpen() ?? arrival;
       case ReadyAction.move:
         return run = r.moved(taskId!, at!);
       case ReadyAction.itemDone || ReadyAction.itemSkip || ReadyAction.itemOpen:
@@ -237,6 +245,7 @@ class FakePhoneReady implements PhoneReady {
       done: done,
       arrivedAt: arrivedAt,
       noGym: noGym,
+      endAt: r.endAt,
     );
   }
 }
@@ -248,6 +257,7 @@ ReadyRun gymRun({
   Map<String, ReadyStatus> statuses = const {},
   Map<String, List<ReadyItem>> items = const {},
   String? current,
+  int? endAt,
 }) {
   const plan = [
     ('teeth', 'Brush my teeth', 3),
@@ -270,6 +280,7 @@ ReadyRun gymRun({
     id: 'r1',
     name: 'Gym',
     startAt: startAt,
+    endAt: endAt,
     tasks: tasks,
     current: current ?? tasks.where((t) => t.open).firstOrNull?.id ?? arrival,
     done: false,

@@ -17,6 +17,7 @@ import java.util.List;
  *   RINGING ──In 5 min──▶ SNOOZED ──(5 min)──▶ RINGING
  *   RINGING ──10 min, no answer──▶ QUIET (the notification stays)
  *   RINGING, SNOOZED or QUIET ──Start──▶ STARTED ──I'm at the gym / no gym──▶ DONE
+ *   any of them ──Not today, or the commitment is over (ADR 0038)──▶ DONE
  * </pre>
  *
  * The checklist (locked board screen, "Get ready checklist"): the current task is the first open
@@ -136,6 +137,11 @@ final class CommitmentRun {
         return alarm.optLong("startAt");
     }
 
+    /** When the commitment itself is over (the gym's 9:30). */
+    long endAt() {
+        return Math.max(alarm.optLong("endAt"), startAt());
+    }
+
     /** The open tasks' minutes, in order (all of them until the checklist starts). */
     int[] taskMinutes() {
         List<Integer> open = new ArrayList<>();
@@ -206,6 +212,42 @@ final class CommitmentRun {
             return;
         }
         end(task(current), "skipped", now);
+    }
+
+    /** "Not today", at any point: what was done stays done, and the checklist is over. */
+    void notToday() {
+        if (phase == Phase.DONE && !unanswered()) return;
+        noGym = true;
+        phase = Phase.DONE;
+        nextAt = 0;
+    }
+
+    /** Undo on "No gym today": the checklist carries on where it was. */
+    void reopen(long now) {
+        if (phase != Phase.DONE || !noGym) return;
+        noGym = false;
+        if (startedAt == 0) {
+            start(now);
+        } else {
+            phase = Phase.STARTED;
+        }
+    }
+
+    /**
+     * The commitment's time is over with nothing said: the checklist ends without a word on
+     * whether you went, since nobody knows. True if it ended now. A ringing one is left to its own
+     * time limit.
+     */
+    boolean endIfOver(long now) {
+        if (phase == Phase.DONE || phase == Phase.RINGING || now < endAt()) return false;
+        phase = Phase.DONE;
+        nextAt = 0;
+        return true;
+    }
+
+    /** Over, with neither "I'm at the gym" nor "Not today". */
+    boolean unanswered() {
+        return phase == Phase.DONE && arrivedAt == 0 && !noGym;
     }
 
     private void end(Task t, String status, long now) {
@@ -355,7 +397,7 @@ final class CommitmentRun {
                 .put("day", day)
                 .put("name", name())
                 .put("startAt", startAt())
-                .put("endAt", alarm.optLong("endAt"))
+                .put("endAt", endAt())
                 .put("phase", phase.name())
                 .put("startedAt", startedAt)
                 .put("arrivedAt", arrivedAt)

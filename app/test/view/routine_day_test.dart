@@ -153,6 +153,21 @@ void main() {
     expect(late.head?.headline, '4 min late for gym');
   });
 
+  test('left unfinished: over with the gym, and it says no more than that', () {
+    final runs = [
+      gym(startedAt: '08:01', done: {'teeth': '08:03'}),
+    ];
+    expect((build(runs, '09:29').rows[1] as ReadyBlock).active, isTrue);
+    final day = build(runs, '09:30');
+    final ready = day.rows[1] as ReadyBlock;
+    expect(
+      (ready.status, ready.active, ready.progress, ready.runId),
+      ('1 of 5', false, null, null),
+    );
+    expect((day.rows[2] as CommitmentRow).line, '8:30 to 9:30 · commitment');
+    expect(day.head, isNull);
+  });
+
   test('rang but not started yet: no headline', () {
     final day = build([gym()], '08:02');
     expect((day.rows[1] as ReadyBlock).status, 'Rang 8:00');

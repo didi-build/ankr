@@ -7,7 +7,7 @@
 //   8:30  Gym          8:30 to 9:30 · commitment
 //
 // Once there: "Ready for gym · 5 of 5" and "Gym · Arrived 8:28" (early or late is only on Trends). While
-// the checklist runs, the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
+// the checklist runs (until the commitment is over, ADR 0038), the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
 // runs (the phone's outbox, then the server's).
@@ -208,14 +208,15 @@ RoutineDay buildRoutineDay({
     final arrivedAt = body['arrivedAt'];
     final skipped = body['skipped'] == true;
     final over = arrivedAt is int || skipped;
-    final running = startedAt is int && !over;
+    // One left unfinished is no longer running once the commitment is over: the phone closes it.
+    final running = startedAt is int && !over && now < at(c.endMinutes);
 
     final String status;
     if (arrivedAt is int) {
       status = '$done of $total';
     } else if (skipped) {
       status = '$done of $total · not today';
-    } else if (running) {
+    } else if (startedAt is int) {
       status = '$done of $total';
     } else if (rangAt is int) {
       status = 'Rang ${clockTime(rangAt, zone)}';
@@ -249,7 +250,7 @@ RoutineDay buildRoutineDay({
       ),
     );
 
-    if (running && head == null && now < at(c.endMinutes)) {
+    if (running && head == null) {
       final left = minutesUntil(startAt, now);
       final open = [
         for (final (i, t) in c.tasks.indexed)

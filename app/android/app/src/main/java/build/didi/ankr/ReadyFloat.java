@@ -34,7 +34,8 @@ import java.util.Locale;
  * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
  * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
- * moment and goes away.
+ * moment and goes away. "Not today" ends it at any point, with a few seconds to undo; once the
+ * commitment is over it goes by itself (ADR 0038).
  *
  * It reads and changes the same checklist the app does ({@link CommitmentAlarms#readyAct}), so
  * either can carry on where the other stopped. Drawn with Display over other apps, like the
@@ -44,6 +45,8 @@ final class ReadyFloat {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long TICK_MS = 15_000;
     private static final long DONE_SHOWS_MS = 2_500;
+    /** "No gym today", with its Undo. */
+    private static final long UNDO_SHOWS_MS = 6_000;
     private static final int BAND_TINT = Color.parseColor("#E6F6F3");
     private static final int SKIP_GREY = Color.parseColor("#D9D9D4");
     private static final int ITEM_LINE = Color.parseColor("#9ADBD3");
@@ -55,6 +58,8 @@ final class ReadyFloat {
     private static boolean small;
     /** The task swiped done too early: its items are asked for until none is open. */
     private static String askedFor;
+    /** Takes the closing words away; null while the checklist itself shows. */
+    private static Runnable closing;
     /** Where the pill was left: from the right edge and from the top, in px; -1 = not moved yet. */
     private static int pillX = 0;
     private static int pillY = -1;
@@ -65,6 +70,7 @@ final class ReadyFloat {
     static void show(Context context, String id) {
         Context app = context.getApplicationContext();
         MAIN.post(() -> {
+            CommitmentAlarms.closeIfOver(app);
             CommitmentRun run = CommitmentAlarms.run(app);
             if (run == null || !run.id.equals(id) || run.phase != CommitmentRun.Phase.STARTED) {
                 return;
@@ -104,7 +110,15 @@ final class ReadyFloat {
         MAIN.post(() -> removeNow(app));
     }
 
+    /** Draws it again, or takes it away if its checklist is over. Safe from any thread. */
+    static void refresh(Context context) {
+        Context app = context.getApplicationContext();
+        MAIN.post(() -> draw(app));
+    }
+
     private static void removeNow(Context app) {
+        if (closing != null) MAIN.removeCallbacks(closing);
+        closing = null;
         if (showing == null) return;
         View view = showing;
         showing = null;
@@ -146,7 +160,8 @@ final class ReadyFloat {
     /** Draws the card or the pill for the checklist as it is now; closes it once it's over. */
     private static void draw(Context c) {
         FrameLayout frame = showing;
-        if (frame == null) return;
+        if (frame == null || closing != null) return;
+        CommitmentAlarms.closeIfOver(c);
         CommitmentRun run = CommitmentAlarms.run(c);
         if (run == null || !run.id.equals(runId) || run.phase != CommitmentRun.Phase.STARTED) {
             removeNow(c);
@@ -219,17 +234,29 @@ final class ReadyFloat {
             card.addView(itemRow(c, run, task, i));
         }
 
-        // What comes after it.
+        // What comes after it, and the way out for a day it doesn't happen.
         String then = thenLine(run, current);
-        if (then != null) {
-            TextView t = AlarmViews.text(c, then, 13, 400, AlarmViews.MUTED);
-            t.setPadding(pad, AlarmViews.dp(c, 10), pad, AlarmViews.dp(c, 12));
-            card.addView(t);
-        } else {
-            View gap = new View(c);
-            card.addView(gap, new LinearLayout.LayoutParams(1, AlarmViews.dp(c, 10)));
-        }
+        LinearLayout foot = new LinearLayout(c);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(pad, 0, 0, 0);
+        foot.addView(AlarmViews.text(c, then == null ? "" : then, 13, 400, AlarmViews.MUTED),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        foot.addView(link(c, "Not today", "No " + WakeText.inLine(run.name()) + " today",
+                AlarmViews.MUTED, () -> step(c, run, "notToday")));
+        card.addView(foot);
         return card;
+    }
+
+    /** A quiet word to tap, with a full touch area. */
+    private static TextView link(Context c, String label, String spoken, int ink, Runnable tap) {
+        TextView t = AlarmViews.text(c, label, 13, 700, ink);
+        t.setGravity(Gravity.CENTER);
+        int pad = AlarmViews.dp(c, 16);
+        t.setPadding(pad, 0, pad, 0);
+        t.setMinHeight(AlarmViews.dp(c, 48));
+        t.setContentDescription(spoken);
+        t.setOnClickListener(v -> tap.run());
+        return t;
     }
 
     /** "Then: Water bottle ~2 min", "Then: I'm at the gym", or null when nothing follows. */
@@ -413,14 +440,17 @@ final class ReadyFloat {
         CommitmentAlarms.readyAct(c, run.id, action, null, -1);
         CommitmentRun after = CommitmentAlarms.run(c);
         if (after != null && after.id.equals(run.id)
-                && after.phase == CommitmentRun.Phase.DONE) {
+                && after.phase == CommitmentRun.Phase.DONE && !after.unanswered()) {
             finish(c, after);
             return;
         }
         draw(c);
     }
 
-    /** "At the gym. Arrived 8:14, 16 min early." for a moment, then gone. */
+    /**
+     * "At the gym. Arrived 8:14, 16 min early." for a moment, then gone; "No gym today." stays a
+     * little longer, with Undo.
+     */
     private static void finish(Context c, CommitmentRun run) {
         FrameLayout frame = showing;
         if (frame == null) return;
@@ -441,7 +471,16 @@ final class ReadyFloat {
         card.setPadding(pad, pad, pad, pad);
         String place = WakeText.inLine(run.name());
         if (run.noGym) {
-            card.addView(AlarmViews.text(c, "No " + place + " today.", 17, 800, AlarmViews.INK));
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(pad, AlarmViews.dp(c, 6), 0, AlarmViews.dp(c, 6));
+            card.addView(AlarmViews.text(c, "No " + place + " today.", 17, 800, AlarmViews.INK),
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            card.addView(link(c, "Undo", "Undo", AlarmViews.SEA, () -> {
+                if (closing != null) MAIN.removeCallbacks(closing);
+                closing = null;
+                step(c, run, "reopen");
+            }));
         } else {
             card.addView(AlarmViews.text(c, "At the " + place + ".", 17, 800, AlarmViews.INK));
             int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
@@ -456,9 +495,11 @@ final class ReadyFloat {
         lp.setMargins(margin, AlarmViews.dp(c, 8), margin, margin);
         frame.addView(card, lp);
         card.announceForAccessibility(((TextView) card.getChildAt(0)).getText());
-        MAIN.postDelayed(() -> {
+        if (closing != null) MAIN.removeCallbacks(closing);
+        closing = () -> {
             if (showing == frame) removeNow(c);
-        }, DONE_SHOWS_MS);
+        };
+        MAIN.postDelayed(closing, run.noGym ? UNDO_SHOWS_MS : DONE_SHOWS_MS);
     }
 
     // --- The pill ---------------------------------------------------------------------------
