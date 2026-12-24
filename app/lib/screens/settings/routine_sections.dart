@@ -27,7 +27,6 @@ class RoutineActions {
     required this.taskMove,
     required this.routineAdd,
     required this.test,
-    required this.undo,
   });
 
   final void Function(String id, int day) day;
@@ -50,9 +49,6 @@ class RoutineActions {
 
   /// Rings this commitment's alarm in a few seconds, to try it out.
   final ValueChanged<String> test;
-
-  /// Puts the last removed task or routine back.
-  final VoidCallback undo;
 }
 
 /// One commitment: name and time, days, get ready tasks, buffer and the live ring time.
@@ -61,7 +57,6 @@ class CommitmentSection extends StatelessWidget {
     super.key,
     required this.commitment,
     required this.routines,
-    this.removed,
     this.actions,
   });
 
@@ -69,9 +64,6 @@ class CommitmentSection extends StatelessWidget {
 
   /// All the settings, for the shared routines behind its tasks.
   final Routines routines;
-
-  /// A task or routine just removed from this commitment, offered back with Undo.
-  final Removal? removed;
   final RoutineActions? actions;
 
   @override
@@ -141,7 +133,6 @@ class CommitmentSection extends StatelessWidget {
             onOpen: a == null ? null : (taskId) => a.taskOpen(c.id, taskId),
             onMove: a == null ? null : (from, to) => a.taskMove(c.id, from, to),
           ),
-        if (removed case final r?) UndoLine(name: r.name, onUndo: a?.undo),
         Wrap(
           spacing: 24,
           children: [

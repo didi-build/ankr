@@ -125,16 +125,20 @@ class _DaysPageState extends State<DaysPage> {
                               trend: trend,
                               onChange: routines == null
                                   ? null
-                                  : (taskId, minutes) => services.outbox
-                                        .saveRoutines(
-                                          withTaskMinutes(
-                                            routines,
-                                            trend.commitmentId,
-                                            taskId,
-                                            minutes,
-                                          ),
-                                        )
-                                        .ignore(),
+                                  : (taskId, minutes) {
+                                      // Undo would put back the settings from before this.
+                                      services.edits.settle().ignore();
+                                      services.outbox
+                                          .saveRoutines(
+                                            withTaskMinutes(
+                                              routines,
+                                              trend.commitmentId,
+                                              taskId,
+                                              minutes,
+                                            ),
+                                          )
+                                          .ignore();
+                                    },
                             ),
                       onTab: (tab) => setState(() => _tab = tab),
                     );

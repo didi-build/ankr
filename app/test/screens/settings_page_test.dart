@@ -11,6 +11,7 @@ import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/routines.dart';
+import 'package:ankr/data/log_edits.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/screens/settings/settings_page.dart';
@@ -668,25 +669,25 @@ void main() {
       expect(find.text('26 min of tasks + 5 min buffer'), findsOneWidget);
     });
 
-    testWidgets('Remove this task closes the sheet, and Undo puts it back', (
-      tester,
-    ) async {
+    testWidgets('Delete this task takes two taps and closes the sheet, and '
+        'Undo puts it back', (tester) async {
       await openGym(tester);
       await openTask(tester, 'Fill my water bottle');
-      await tester.tap(pressLabelled('Remove Fill my water bottle'));
+      await tester.tap(find.text('Delete this task'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSheet), findsOneWidget);
+      await tester.tap(find.text('Tap again to delete'));
       await tester.pumpAndSettle();
       expect(find.byType(TaskSheet), findsNothing);
-      expect(find.text('Removed “Fill my water bottle”.'), findsOneWidget);
+      expect(find.text('Fill my water bottle deleted'), findsOneWidget);
       expect(
         saved()?.commitments.single.tasks.map((t) => t.id),
         isNot(contains('water')),
       );
-      await tester.ensureVisible(pressLabelled('Undo'));
-      await tester.pumpAndSettle();
-      await tester.tap(pressLabelled('Undo'));
+      await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(saved()?.commitments.single.tasks[2].id, 'water');
-      expect(find.textContaining('Removed'), findsNothing);
+      expect(find.text('Undo'), findsNothing);
     });
 
     testWidgets('small items are added one after another, and taken off', (
@@ -699,9 +700,32 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
       await addItem(tester, 'Headphones');
       expect(lastItems(), ['Protein bar', 'Headphones']);
-      await tester.tap(pressLabelled('Remove Protein bar'));
+      // Delete shows only beside the one being edited.
+      expect(find.text('Delete'), findsNothing);
+      await tester.tap(find.text('Protein bar'));
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Delete Protein bar'));
+      await tester.pumpAndSettle();
+      expect(lastItems(), ['Protein bar', 'Headphones']);
+      await tester.tap(find.text('Tap again'));
       await tester.pumpAndSettle();
       expect(lastItems(), ['Headphones']);
+      expect(find.text('Protein bar deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(lastItems(), ['Protein bar', 'Headphones']);
+      // What was typed over it goes with it, not into the one that takes its place.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Protein bar'),
+        'Bar',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(pressLabelled('Delete Protein bar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tap again'));
+      await tester.pumpAndSettle();
+      expect(lastItems(), ['Headphones']);
+      await tester.pump(LogEdits.undoFor);
       await tester.tap(pressLabelled('Close Head out to the gym'));
       await tester.pumpAndSettle();
       expect(find.text('Headphones'), findsOneWidget);
@@ -766,11 +790,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Put on clothes'), findsOneWidget);
       expect(find.text('rings 8:00 am'), findsOneWidget);
-      await show(tester, 'Remove Getting ready');
-      await tester.tap(find.text('Remove Getting ready'));
+      await show(tester, 'Delete getting ready');
+      await tester.tap(find.text('Delete getting ready'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Tap again'));
       await tester.pumpAndSettle();
+      await tester.pump(LogEdits.undoFor);
       final kept = routinesFrom(saved()!.toJson());
       expect(kept.shared, isEmpty);
       expect(kept.commitments.single.tasks.map((t) => t.name), [
@@ -871,10 +896,8 @@ void main() {
       expect(names().first, 'Rinse my face');
       await toggle();
       expect(names(), isNot(contains('Rinse my face')));
-      expect(find.text('Removed “New routine”.'), findsOneWidget);
-      await tester.ensureVisible(pressLabelled('Undo'));
-      await tester.pumpAndSettle();
-      await tester.tap(pressLabelled('Undo'));
+      expect(find.text('New routine left out of gym'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(names().first, 'Rinse my face');
     });
@@ -901,18 +924,44 @@ void main() {
       ]);
     });
 
-    testWidgets('Remove takes two taps, then the commitment is gone', (
-      tester,
-    ) async {
+    testWidgets('Delete takes two taps, then the commitment is gone until '
+        'Undo, which the next change ends', (tester) async {
       await openGym(tester);
-      await show(tester, 'Remove Gym');
-      await tester.tap(pressLabelled('Remove Gym'));
+      await show(tester, 'Delete gym');
+      await tester.tap(find.text('Delete gym'));
       await tester.pumpAndSettle();
       expect(saved(), isNull);
-      await tester.tap(pressLabelled('Tap again to remove Gym'));
+      Future<void> again() async {
+        await tester.tap(find.text('Tap again to delete'));
+        await tester.pumpAndSettle();
+        expect(saved()?.commitments, isEmpty);
+        expect(find.text('MONDAY'), findsOneWidget);
+      }
+
+      await again();
+      // From Today too: the page that deleted it is gone by then.
+      await tester.tap(pressLabelled('Back to Today'));
       await tester.pumpAndSettle();
-      expect(saved()?.commitments, isEmpty);
-      expect(find.text('MONDAY'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(saved()?.commitments.single.name, 'Gym');
+
+      await tester.tap(pressLabelled('My rhythm settings'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      await show(tester, 'Delete gym');
+      await tester.tap(find.text('Delete gym'));
+      await tester.pumpAndSettle();
+      await again();
+      final add = pressLabelled('Add a commitment to Monday');
+      await Scrollable.ensureVisible(tester.element(add), alignment: 0.3);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
     });
 
     testWidgets(

@@ -7,8 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/name_field.dart';
-import '../../ui/page_button.dart';
 import '../../ui/settings_list.dart';
+import '../../ui/two_tap_delete.dart';
+import '../../view/format.dart' show inLine;
 import '../../view/routine_settings.dart';
 import 'settings_screen.dart' show NoticeLine, RhythmPage;
 import 'task_list.dart';
@@ -18,12 +19,10 @@ class RoutinePage extends StatelessWidget {
     super.key,
     required this.routine,
     required this.routines,
-    this.removed,
     this.onRename,
     this.onOpen,
     this.onMove,
     this.onAdd,
-    this.onUndo,
     this.onCommitment,
     this.onRemove,
     this.onBack,
@@ -35,13 +34,10 @@ class RoutinePage extends StatelessWidget {
   /// All the settings, for the plans that use it.
   final Routines routines;
 
-  /// A step just removed, offered back with Undo.
-  final Removal? removed;
   final ValueChanged<String>? onRename;
   final ValueChanged<String>? onOpen;
   final void Function(int from, int to)? onMove;
   final VoidCallback? onAdd;
-  final VoidCallback? onUndo;
 
   /// Open a plan that uses it.
   final ValueChanged<String>? onCommitment;
@@ -83,7 +79,6 @@ class RoutinePage extends StatelessWidget {
                 onOpen: onOpen,
                 onMove: onMove,
               ),
-            if (removed case final r?) UndoLine(name: r.name, onUndo: onUndo),
             AddLink(
               text: '+ Add a step',
               label: 'Add a step to ${x.name}',
@@ -107,15 +102,17 @@ class RoutinePage extends StatelessWidget {
               ),
           ],
         ),
-        RemoveButton(what: x.name, onRemove: onRemove),
         if (users.isNotEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
               'Its steps stay in each plan that uses it.',
+              textAlign: TextAlign.center,
               style: mutedText,
             ),
           ),
+        if (onRemove case final remove?)
+          TwoTapDelete(label: 'Delete ${inLine(x.name)}', onDelete: remove),
       ],
     );
   }

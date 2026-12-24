@@ -94,18 +94,19 @@ void main() {
     expect(setEnd(r, 'gym', 8 * 60), isNull, reason: 'end before start');
   });
 
-  test('a removed task comes back where it was with Undo', () {
-    final done = removeTask(r, 'gym', 'water')!;
-    expect(done.routines.commitments.single.tasks.map((t) => t.id), [
-      'teeth',
-      'clothes',
-      'bag',
-      'out',
-    ]);
-    expect(done.removal.name, 'Fill my water bottle');
-    expect(done.removal.before, same(r));
-    expect(removeTask(r, 'gym', 'nope'), isNull);
-  });
+  test(
+    'a removed task leaves the others in order; a wrong id changes nothing',
+    () {
+      final done = removeTask(r, 'gym', 'water')!;
+      expect(done.commitments.single.tasks.map((t) => t.id), [
+        'teeth',
+        'clothes',
+        'bag',
+        'out',
+      ]);
+      expect(removeTask(r, 'gym', 'nope'), isNull);
+    },
+  );
 
   test('a task gets small items: added, renamed, taken off, at most 8', () {
     final one = addTaskItem(r, 'gym', 'out', '  Grab a protein bar ')!;
@@ -249,27 +250,26 @@ void main() {
     });
 
     test('a step left out of one plan stays out, and in the others', () {
-      final out = removeTask(both, 'gym', 'teeth')!.routines;
+      final out = removeTask(both, 'gym', 'teeth')!;
       expect(plan(out, 'gym').uses.single.leftOut, ['teeth']);
       final later = stepTask(out, 'ready', 'teeth', 1)!;
       expect(names(later, 'gym'), isNot(contains('Brush my teeth')));
       expect(names(later, 'friends'), contains('Brush my teeth'));
       // The last one gone, the plan no longer uses the routine.
-      final none = removeTask(out, 'gym', 'clothes')!.routines;
+      final none = removeTask(out, 'gym', 'clothes')!;
       expect(plan(none, 'gym').uses, isEmpty);
       expect(validRoutines(none), isTrue);
     });
 
     test('a step removed from the routine leaves every plan', () {
-      final gone = removeTask(both, 'ready', 'teeth')!.routines;
+      final gone = removeTask(both, 'ready', 'teeth')!;
       expect(names(gone, 'gym'), isNot(contains('Brush my teeth')));
       expect(names(gone, 'friends'), isNot(contains('Brush my teeth')));
     });
 
     test('a plan stops using one; deleting it leaves the steps', () {
       final stopped = stopUsingRoutine(both, 'friends', 'ready')!;
-      expect(names(stopped.routines, 'friends'), ['New task']);
-      expect(stopped.removal.before, same(both));
+      expect(names(stopped, 'friends'), ['New task']);
       final deleted = removeRoutine(both, 'ready');
       expect(names(deleted, 'friends'), names(both, 'friends'));
       expect(plan(deleted, 'friends').tasks.every((t) => t.link == null), true);

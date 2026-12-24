@@ -231,16 +231,9 @@ Routines? _withItems(
   List<String> Function(List<String>) change,
 ) => _withTask(r, id, taskId, (t) => t.copyWith(items: change(t.items)));
 
-/// Something just taken off a commitment or a routine, for Undo: its name, and the settings from
-/// before. Offered only until the next change, so going back loses nothing.
-typedef Removal = ({String ownerId, String name, Routines before});
-
-/// A change that can be undone.
-typedef Removed = ({Routines routines, Removal removal});
-
 /// Removes a task; null when there is no such task. A shared step is left out of this commitment
 /// only; a routine's step leaves every commitment using it.
-Removed? removeTask(Routines r, String ownerId, String taskId) {
+Routines? removeTask(Routines r, String ownerId, String taskId) {
   final task = tasksOf(r, ownerId)?.where((t) => t.id == taskId).firstOrNull;
   if (task == null) return null;
   var next = _withTasks(
@@ -267,10 +260,7 @@ Removed? removeTask(Routines r, String ownerId, String taskId) {
       ),
     );
   }
-  return (
-    routines: syncShared(next),
-    removal: (ownerId: ownerId, name: task.name, before: r),
-  );
+  return syncShared(next);
 }
 
 /// A task dragged from [from] to [to] (both positions in the list before the move); the order
@@ -358,25 +348,21 @@ Routines? useRoutine(Routines r, String commitmentId, String routineId) {
 }
 
 /// Takes a routine and its steps off a commitment.
-Removed? stopUsingRoutine(Routines r, String commitmentId, String routineId) {
-  final routine = r.shared.where((x) => x.id == routineId).firstOrNull;
-  if (routine == null) return null;
-  return (
-    routines: _withCommitment(
-      r,
-      commitmentId,
-      (c) => c.copyWith(
-        uses: [
-          for (final u in c.uses)
-            if (u.routineId != routineId) u,
-        ],
-        tasks: [
-          for (final t in c.tasks)
-            if (t.link?.routineId != routineId) t,
-        ],
-      ),
+Routines? stopUsingRoutine(Routines r, String commitmentId, String routineId) {
+  if (!r.shared.any((x) => x.id == routineId)) return null;
+  return _withCommitment(
+    r,
+    commitmentId,
+    (c) => c.copyWith(
+      uses: [
+        for (final u in c.uses)
+          if (u.routineId != routineId) u,
+      ],
+      tasks: [
+        for (final t in c.tasks)
+          if (t.link?.routineId != routineId) t,
+      ],
     ),
-    removal: (ownerId: commitmentId, name: routine.name, before: r),
   );
 }
 

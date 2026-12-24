@@ -83,6 +83,29 @@ void main() {
     });
   });
 
+  test('an offered Undo puts the change back once, and ends after 7 s', () {
+    fakeAsync((time) {
+      var back = 0;
+      void offer() {
+        edits.offerUndo('Gym deleted', () => back++).ignore();
+        time.flushMicrotasks();
+        expect(edits.value, (text: 'Gym deleted', canUndo: true));
+      }
+
+      offer();
+      edits
+        ..undo()
+        ..undo();
+      expect(back, 1);
+      expect(edits.value, isNull);
+      offer();
+      time.elapse(LogEdits.undoFor);
+      edits.undo();
+      expect(back, 1);
+      expect(sent, isEmpty);
+    });
+  });
+
   test('a note is trimmed, a blank one taken away, and says so for 3 s', () {
     fakeAsync((time) {
       edits.saveNote('e1', ' Soup ').ignore();
