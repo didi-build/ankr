@@ -42,7 +42,7 @@ import 'ready_items.dart';
 import 'swipe_strip.dart';
 
 const _gold = Color(0xFFB09C00);
-const _red = Color(0xFFA33B30);
+const _red = RhythmColors.danger;
 const _behindTrack = Color(0xFFF3DEDB);
 const _behindBar = Color(0xFFC2564A);
 

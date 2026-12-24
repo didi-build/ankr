@@ -31,6 +31,7 @@ import 'core/types.dart';
 import 'data/api.dart';
 import 'data/data_cache.dart';
 import 'data/database.dart';
+import 'data/log_edits.dart';
 import 'data/outbox.dart';
 import 'data/photo_store.dart';
 import 'data/today_planner.dart';
@@ -99,6 +100,7 @@ class AppServices {
       clock: clock,
       onSent: cache.invalidateAll,
     );
+    edits = LogEdits(outbox: outbox, photos: photos);
     signIn.addListener(_signInChanged);
     alarms = AlarmPlanner(
       cache: cache,
@@ -179,6 +181,9 @@ class AppServices {
   late final AnkrApi api;
   late final Outbox outbox;
   late final PhotoStore photos;
+
+  /// Changing and deleting what was logged, with Undo (ADR 0040).
+  late final LogEdits edits;
 
   /// What My rhythm and the Account sheet ask of the phone's alarms (a fake in tests).
   final PhoneAlarms phoneAlarms;
@@ -280,8 +285,12 @@ class AppServices {
     phoneAlarms.opened().ignore();
   }
 
-  /// The app left the screen: hand the frame counts to the phone for the Developer log.
-  void paused() => phoneAlarms.frames(speed.stats).ignore();
+  /// The app left the screen: a delete still waiting for its Undo goes now, and the phone gets
+  /// the frame counts for the Developer log.
+  void paused() {
+    edits.settle().ignore();
+    phoneAlarms.frames(speed.stats).ignore();
+  }
 
   void resumed() {
     _refreshZone().ignore();
@@ -320,6 +329,7 @@ class AppServices {
 
   /// Sign out: the server session, the token and every kept answer.
   Future<void> signOut() async {
+    await edits.settle();
     await signIn.signOut();
     await cache.clear();
     await photos.clear();
@@ -339,6 +349,7 @@ class AppServices {
   /// logs too. A failure leaves the phone signed in, to try again.
   Future<void> deleteAccount() async {
     await api.deleteAccount();
+    edits.undo();
     await outbox.clear();
     await signIn.sessionEnded();
     await cache.clear();

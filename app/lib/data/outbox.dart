@@ -15,6 +15,7 @@ import 'package:uuid/uuid.dart';
 import '../core/routines.dart';
 import '../core/types.dart';
 import 'api.dart';
+import 'models.dart' show DayRun;
 
 /// One request still to send.
 sealed class OutboxItem {
@@ -78,6 +79,38 @@ final class PhotoItem extends OutboxItem {
   final Uint8List jpeg;
 }
 
+/// `PUT /api/entries/{entryId}/note`: a note changed after saving (ADR 0040).
+final class NoteItem extends OutboxItem {
+  const NoteItem({
+    required this.entryId,
+    required this.note,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String entryId;
+
+  /// Null takes the note away.
+  final String? note;
+}
+
+/// `DELETE /api/entries/{entryId}`: a log and its photos, for good (ADR 0040).
+final class DeleteEntryItem extends OutboxItem {
+  const DeleteEntryItem({
+    required this.entryId,
+    super.seq,
+    super.createdAt,
+    super.attempts,
+    super.lastError,
+    super.stuck,
+  });
+
+  final String entryId;
+}
+
 /// `POST /api/days/{day}/close` (Going to bed; closing twice keeps the first close).
 final class CloseDayItem extends OutboxItem {
   const CloseDayItem({
@@ -128,6 +161,9 @@ final class RunItem extends OutboxItem {
 
   /// The run's JSON (`RunBody` in src/core/routines.ts).
   final Map<String, Object?> body;
+
+  DayRun get run =>
+      DayRun(id: runId, day: day, updatedAt: updatedAt, body: body);
 }
 
 /// Where the outbox lives (SQLite on the phone, memory in tests).
@@ -158,6 +194,8 @@ abstract interface class OutboxTransport {
     required int takenAt,
     required Uint8List jpeg,
   });
+  Future<void> putNote(String entryId, String? note);
+  Future<void> deleteEntry(String id);
   Future<void> closeDay(String day);
   Future<void> putRoutines(Routines routines);
   Future<void> putRun(
@@ -214,6 +252,15 @@ class Outbox extends ChangeNotifier {
   /// Everything not yet confirmed, in order.
   List<OutboxItem> get items => _items;
 
+  /// A delete that can still be undone: the screens already show the day without it, but it isn't
+  /// in the line yet (ADR 0040). Memory only.
+  OutboxItem? get held => _held;
+  OutboxItem? _held;
+
+  /// What this phone knows that the server's answer may not have yet, oldest first: just sent,
+  /// waiting, and the delete that can still be undone. Every screen and planner draws from this.
+  List<OutboxItem> get local => [..._delivered, ..._items, ?_held];
+
   /// How many requests are waiting to send (the "waiting to send" state); stuck ones not counted.
   int get waiting => _items.where((i) => !i.stuck).length;
 
@@ -233,7 +280,7 @@ class Outbox extends ChangeNotifier {
   /// The newest routines saved on this phone and not yet confirmed (or confirmed since the app
   /// opened, until the server's answer catches up); null when there are none.
   Routines? get latestRoutines =>
-      [..._delivered, ..._items].whereType<RoutinesItem>().lastOrNull?.routines;
+      local.whereType<RoutinesItem>().lastOrNull?.routines;
 
   /// Reads what the phone kept. Call once at open; sending starts with [flush].
   Future<void> restore() async {
@@ -285,6 +332,86 @@ class Outbox extends ChangeNotifier {
     ]);
   }
 
+  /// Replaces the note of an entry already saved (ADR 0040). A change still waiting is replaced.
+  Future<void> saveNote(String entryId, String? note) async {
+    await _drop((i) => i is NoteItem && i.entryId == entryId && !i.stuck);
+    await _add([
+      NoteItem(entryId: entryId, note: note, createdAt: _clock.now()),
+    ]);
+  }
+
+  /// Takes a log off the screens at once, but keeps the delete back until [releaseHeld], so
+  /// [undoHeld] can bring it back. One delete at a time: an earlier one goes out first.
+  Future<void> holdDeleteEntry(String entryId) =>
+      _hold(DeleteEntryItem(entryId: entryId, createdAt: _clock.now()));
+
+  /// The same for one alarm's morning, such as a gym that never was.
+  Future<void> holdDeleteRun(DayRun run) {
+    final now = _clock.now();
+    final gone = run.asDeleted(now);
+    return _hold(
+      RunItem(
+        runId: gone.id,
+        day: gone.day,
+        updatedAt: gone.updatedAt,
+        body: gone.body,
+        createdAt: now,
+      ),
+    );
+  }
+
+  Future<void> _hold(OutboxItem item) async {
+    await releaseHeld();
+    _held = item;
+    notifyListeners();
+  }
+
+  /// Undo: the held delete never happened.
+  void undoHeld() {
+    if (_held == null || _releasing != null) return;
+    _held = null;
+    notifyListeners();
+  }
+
+  /// Sends the held delete, if any: from here on it can't be undone. What was still waiting to
+  /// send for the same log or run is dropped, so a log deleted offline never leaves the phone.
+  Future<void> releaseHeld() =>
+      _releasing ??= _release().whenComplete(() => _releasing = null);
+  Future<void>? _releasing;
+
+  Future<void> _release() async {
+    final item = _held;
+    if (item == null) return;
+    switch (item) {
+      case DeleteEntryItem(:final entryId):
+        await _drop((i) => _entryOf(i) == entryId);
+      case RunItem(:final runId):
+        await _drop((i) => i is RunItem && i.runId == runId);
+      default:
+    }
+    await _store.addAll([item]);
+    _items = await _store.list();
+    _held = null;
+    notifyListeners();
+    unawaited(flush());
+  }
+
+  /// Takes waiting requests out of the line.
+  Future<void> _drop(bool Function(OutboxItem) test) async {
+    for (final old in _items.where(test).toList()) {
+      await _store.remove(old.seq);
+    }
+  }
+
+  /// The entry [item] is about, if it is about one.
+  static String? _entryOf(OutboxItem item) => switch (item) {
+    EntryItem(:final entryId) ||
+    PhotoItem(:final entryId) ||
+    NoteItem(:final entryId) ||
+    DeleteEntryItem(:final entryId) => entryId,
+    CloseDayItem() || RoutinesItem() || RunItem() => null,
+  };
+
   /// Going to bed for [day].
   Future<void> closeDay(String day) =>
       _add([CloseDayItem(day: day, createdAt: _clock.now())]);
@@ -293,24 +420,24 @@ class Outbox extends ChangeNotifier {
   /// once; the server gets them when there is signal.
   /// Routines still waiting are replaced, so a run of taps sends only the last.
   Future<void> saveRoutines(Routines routines) async {
-    for (final old in _items.whereType<RoutinesItem>()) {
-      if (!old.stuck) await _store.remove(old.seq);
-    }
+    await _drop((i) => i is RoutinesItem && !i.stuck);
     await _add([RoutinesItem(routines: routines, createdAt: _clock.now())]);
   }
 
   /// Saves one alarm's morning as it stands now. [updatedAt] is this phone's clock when it
   /// changed (now, unless the phone's alarm code says when). An older version of the same run
-  /// still waiting is replaced, so a morning of taps sends its latest state, not every step.
+  /// still waiting is replaced, so a morning of taps sends its latest state, not every step. A run
+  /// deleted here stays deleted (ADR 0040).
   Future<void> saveRun({
     required String runId,
     required String day,
     required Map<String, Object?> body,
     int? updatedAt,
   }) async {
-    for (final old in _items.whereType<RunItem>()) {
-      if (old.runId == runId && !old.stuck) await _store.remove(old.seq);
+    if (local.any((i) => i is RunItem && i.runId == runId && i.run.deleted)) {
+      return;
     }
+    await _drop((i) => i is RunItem && i.runId == runId && !i.stuck);
     final now = _clock.now();
     await _add([
       RunItem(
@@ -358,6 +485,8 @@ class Outbox extends ChangeNotifier {
     final stuckEntries = <String>{};
     try {
       for (final item in List.of(_items)) {
+        // Replaced or deleted since this round began.
+        if (!_items.any((i) => i.seq == item.seq)) continue;
         if (item.stuck) {
           if (item is EntryItem) stuckEntries.add(item.entryId);
           continue;
@@ -413,6 +542,8 @@ class Outbox extends ChangeNotifier {
       takenAt: item.takenAt,
       jpeg: item.jpeg,
     ),
+    NoteItem() => _transport.putNote(item.entryId, item.note),
+    DeleteEntryItem() => _transport.deleteEntry(item.entryId),
     CloseDayItem() => _transport.closeDay(item.day),
     RoutinesItem() => _transport.putRoutines(item.routines),
     RunItem() => _transport.putRun(
@@ -454,6 +585,7 @@ class Outbox extends ChangeNotifier {
     _retry?.cancel();
     await _store.clear();
     _items = const [];
+    _held = null;
     notifyListeners();
   }
 
@@ -483,6 +615,8 @@ Map<String, Object?> outboxRow(OutboxItem item) => {
       'taken_at': item.takenAt,
       'jpeg': item.jpeg,
     },
+    NoteItem() => {'kind': 'note', 'entry_id': item.entryId, 'note': item.note},
+    DeleteEntryItem() => {'kind': 'delete', 'entry_id': item.entryId},
     CloseDayItem() => {'kind': 'close', 'day': item.day},
     RoutinesItem() => {
       'kind': 'routines',
@@ -522,6 +656,23 @@ OutboxItem outboxItem(Map<String, Object?> row) {
       photoId: row['photo_id']! as String,
       takenAt: row['taken_at']! as int,
       jpeg: row['jpeg']! as Uint8List,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'note' => NoteItem(
+      entryId: row['entry_id']! as String,
+      note: row['note'] as String?,
+      seq: seq,
+      createdAt: createdAt,
+      attempts: attempts,
+      lastError: lastError,
+      stuck: stuck,
+    ),
+    'delete' => DeleteEntryItem(
+      entryId: row['entry_id']! as String,
       seq: seq,
       createdAt: createdAt,
       attempts: attempts,

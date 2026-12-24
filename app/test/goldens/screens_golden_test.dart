@@ -627,4 +627,77 @@ void main() {
     await tester.pumpAndSettle();
     await expectScreen(tester, 'account');
   });
+
+  testWidgets('Edit and delete, on Today and Looking back', (tester) async {
+    server.routes['/api/runs'] = {
+      'runs': [
+        {
+          'id': 'w1',
+          'day': monday,
+          'updatedAt': 1,
+          'body': {
+            'kind': 'wake',
+            'rangAt': at('2026-12-14T07:45'),
+            'snoozes': 0,
+            'upAt': at('2026-12-14T07:52'),
+            'stillUpAt': null,
+            'rangAgain': false,
+          },
+        },
+        {
+          'id': 'r1',
+          'day': monday,
+          'updatedAt': 1,
+          'body': {
+            'kind': 'commitment',
+            'commitmentId': 'gym',
+            'rangAt': at('2026-12-14T08:00'),
+            'snoozedMinutes': 0,
+            'startedAt': at('2026-12-14T08:01'),
+            'arrivedAt': at('2026-12-14T08:28'),
+            'skipped': false,
+            'tasks': [
+              {
+                'taskId': 'teeth',
+                'name': 'Brush my teeth',
+                'plannedMinutes': 3,
+                'status': 'done',
+                'startedAt': at('2026-12-14T08:01'),
+                'at': at('2026-12-14T08:04'),
+              },
+            ],
+          },
+        },
+      ],
+    };
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester);
+    await tap(find.text('Ready for gym'));
+    await expectScreen(tester, 'edit-gym-open');
+    await tap(find.text('Delete gym from today'));
+    await expectScreen(tester, 'edit-gym-armed');
+    await tap(find.text('Tap again to delete'));
+    await expectScreen(tester, 'edit-gym-deleted');
+    await tap(find.text('Undo'));
+
+    await tap(find.text('Up'));
+    await expectScreen(tester, 'edit-wake');
+    await tap(find.text('Keep it'));
+
+    await tap(pressLabelled('Open Lunch, 12:10'));
+    await expectScreen(tester, 'edit-log-open');
+    await tap(pressLabelled('Edit Lunch'));
+    await expectScreen(tester, 'edit-log-sheet');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(pressLabelled('Close'));
+
+    await go(tester, 'Days');
+    await tap(find.text('1/5'));
+    await expectScreen(tester, 'edit-days-gym');
+  });
 }

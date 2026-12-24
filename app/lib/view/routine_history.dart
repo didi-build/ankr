@@ -21,6 +21,9 @@ typedef CommitmentDay = ({
   /// The run's id, with the routine's on a routine without its commitment.
   String id,
 
+  /// What Delete removes (ADR 0040).
+  DayRun run,
+
   /// "Gym", "Getting ready"
   String name,
 
@@ -58,7 +61,7 @@ Map<String, RoutineHistoryDay> buildRoutineHistory(
 ) {
   final byDay = <String, List<DayRun>>{};
   for (final r in runs) {
-    (byDay[r.day] ??= []).add(r);
+    if (!r.deleted) (byDay[r.day] ??= []).add(r);
   }
   return {
     for (final MapEntry(key: day, value: dayRuns) in byDay.entries)
@@ -104,6 +107,7 @@ List<CommitmentDay> _routines(
         if (lines.last.at case final at?)
           (
             id: '${run.id}/${r.routineId}',
+            run: run,
             name: r.name,
             hour: (at - instantOf(day, 0, zone)) / 3600000,
             time: clockTime(at, zone),
@@ -139,6 +143,7 @@ CommitmentDay? _commitment(
   final clock = clockTime(arrivedAt, zone);
   return (
     id: run.id,
+    run: run,
     name: name,
     hour: (arrivedAt - instantOf(day, 0, zone)) / 3600000,
     time: clock,
@@ -191,7 +196,10 @@ CommitmentTrend? buildCommitmentTrend(
   for (final c in routines.commitments) {
     final mine = [
       for (final r in runs)
-        if (r.kind == 'commitment' && r.body['commitmentId'] == c.id) r,
+        if (r.kind == 'commitment' &&
+            r.body['commitmentId'] == c.id &&
+            !r.deleted)
+          r,
     ]..sort((a, b) => a.day.compareTo(b.day));
     if (mine.isEmpty) continue;
 

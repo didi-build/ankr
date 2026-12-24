@@ -13,6 +13,8 @@
 // shown (Didi, 2026-12-23; ADR 0038). What was ticked of a shared routine on the way stays, under
 // the routine's own name: "Getting ready · 2 of 3" (ADR 0039).
 //
+// A run the user deleted (ADR 0040) takes its rows with it, plan and all: that day didn't have it.
+//
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
 // runs (the phone's outbox, then the server's).
 
@@ -22,12 +24,17 @@ import '../data/models.dart' show DayRun;
 import 'format.dart';
 import 'get_ready.dart' show minutesUntil;
 
-/// One copy of each run, the newest `updatedAt` (the phone's or the server's).
+/// One copy of each run, the newest `updatedAt` (the phone's or the server's); a deleted one stays
+/// deleted, whatever comes later.
 List<DayRun> newestRuns(Iterable<DayRun> runs) {
   final byId = <String, DayRun>{};
   for (final r in runs) {
     final had = byId[r.id];
-    if (had == null || r.updatedAt > had.updatedAt) byId[r.id] = r;
+    if (had == null ||
+        (r.deleted && !had.deleted) ||
+        (r.deleted == had.deleted && r.updatedAt > had.updatedAt)) {
+      byId[r.id] = r;
+    }
   }
   return byId.values.toList();
 }
@@ -46,12 +53,18 @@ sealed class RoutineRow {
 
 /// The wake alarm: "Up", "Wake alarm · up at 7:52".
 final class WakeRow extends RoutineRow {
-  const WakeRow({required super.time, required this.line, required this.up});
+  const WakeRow({required super.time, required this.line, this.upAt, this.run});
 
   final String line;
 
+  /// "7:52", once up.
+  final String? upAt;
+
   /// Up (filled dot) or still to come (ring).
-  final bool up;
+  bool get up => upAt != null;
+
+  /// What Delete removes, once up.
+  final DayRun? run;
 }
 
 /// One get-ready task inside the block.
@@ -87,6 +100,8 @@ final class ReadyBlock extends RoutineRow {
     this.active = false,
     this.finished = false,
     this.runId,
+    this.name = '',
+    this.run,
   });
 
   /// The commitment's id, with the routine's on a routine kept without its commitment.
@@ -110,6 +125,10 @@ final class ReadyBlock extends RoutineRow {
 
   /// The run to open the checklist on, while it runs.
   final String? runId;
+
+  /// What Delete calls it ("Gym", "Getting ready") and removes, once [finished].
+  final String name;
+  final DayRun? run;
 }
 
 /// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28".
@@ -166,25 +185,34 @@ RoutineDay buildRoutineDay({
   int at(int minutes) => instantOf(day, minutes, zone);
 
   String clockOf(int minutes) => minuteAsClock(minutes).time;
-  DayRun? newest(bool Function(DayRun) test) {
+
+  /// The newest run that fits, and whether the only ones that do were deleted.
+  ({DayRun? run, bool deleted}) newest(bool Function(DayRun) test) {
     DayRun? best;
-    for (final r in runs) {
-      if (test(r) && (best == null || r.updatedAt > best.updatedAt)) best = r;
+    var deleted = false;
+    for (final r in runs.where(test)) {
+      if (r.deleted) {
+        deleted = true;
+      } else if (best == null || r.updatedAt > best.updatedAt) {
+        best = r;
+      }
     }
-    return best;
+    return (run: best, deleted: deleted && best == null);
   }
 
   final rows = <RoutineRow>[];
   ReadyHead? head;
 
-  if (wakesOn(routines, day)) {
-    final run = newest((r) => r.kind == 'wake');
+  final wake = newest((r) => r.kind == 'wake');
+  if (wakesOn(routines, day) && !wake.deleted) {
+    final run = wake.run;
     final upAt = run?.body['upAt'];
     final rangAt = run?.body['rangAt'];
     rows.add(
       WakeRow(
         time: clockOf(wakeMinutesOn(routines.wake, isoWeekday(day))),
-        up: upAt is int,
+        upAt: upAt is int ? clockTime(upAt, zone) : null,
+        run: upAt is int ? run : null,
         line: upAt is int
             ? 'Wake alarm · up at ${clockTime(upAt, zone)}'
             : rangAt is int
@@ -195,9 +223,10 @@ RoutineDay buildRoutineDay({
   }
 
   for (final c in commitmentsOn(routines, day)) {
-    final run = newest(
+    final (:run, :deleted) = newest(
       (r) => r.kind == 'commitment' && r.body['commitmentId'] == c.id,
     );
+    if (deleted) continue;
     final body = run?.body ?? const <String, Object?>{};
     // Once it has rung, the start it rang for: a new time set later today doesn't make this
     // arrival early or late.
@@ -224,6 +253,8 @@ RoutineDay buildRoutineDay({
             status: '${r.done.length} of ${r.total}',
             tasks: r.done,
             finished: true,
+            name: r.name,
+            run: run,
           ),
         );
       }
@@ -253,6 +284,8 @@ RoutineDay buildRoutineDay({
         active: running,
         finished: arrived,
         runId: running ? run!.id : null,
+        name: c.name,
+        run: arrived ? run : null,
       ),
     );
     rows.add(

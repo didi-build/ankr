@@ -5,12 +5,15 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../data/models.dart' show DayRun;
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
+import '../view/format.dart' show inLine;
 import '../view/routine_day.dart';
 import 'press.dart';
 import 'rhythm_button.dart';
+import 'two_tap_delete.dart';
 
 const _timeWidth = 40.0;
 const _railWidth = 14.0;
@@ -41,12 +44,24 @@ const _line = TextStyle(
 );
 
 class RoutineTimeline extends StatefulWidget {
-  const RoutineTimeline({super.key, required this.rows, this.onOpenReady});
+  const RoutineTimeline({
+    super.key,
+    required this.rows,
+    this.onOpenReady,
+    this.onWake,
+    this.onDelete,
+  });
 
   final List<RoutineRow> rows;
 
   /// "Open checklist" on a running get-ready block.
   final void Function(String runId)? onOpenReady;
+
+  /// A tap on "Up", once up.
+  final ValueChanged<WakeRow>? onWake;
+
+  /// Takes a finished block, called [name], off the day (ADR 0040).
+  final void Function(DayRun run, String name)? onDelete;
 
   @override
   State<RoutineTimeline> createState() => _RoutineTimelineState();
@@ -75,13 +90,7 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                   key: const ValueKey('routine-wake'),
                   time: row.time,
                   dot: _Dot(filled: row.up),
-                  body: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Up', style: _title),
-                      Text(row.line, style: _line),
-                    ],
-                  ),
+                  body: _Wake(row: row, onTap: widget.onWake),
                 ),
                 ReadyBlock() => _Row(
                   key: ValueKey('routine-ready-${row.id}'),
@@ -99,6 +108,7 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                       }
                     }),
                     onOpenReady: widget.onOpenReady,
+                    onDelete: widget.onDelete,
                   ),
                 ),
                 CommitmentRow() => _Row(
@@ -131,6 +141,32 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// "Up", and once up, a tap to take it off the day.
+class _Wake extends StatelessWidget {
+  const _Wake({required this.row, this.onTap});
+
+  final WakeRow row;
+  final ValueChanged<WakeRow>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Up', style: _title),
+        Text(row.line, style: _line),
+      ],
+    );
+    final tap = onTap;
+    if (tap == null || row.run == null) return words;
+    return Press(
+      onTap: () => tap(row),
+      label: 'Up. ${row.line}. Change',
+      child: ExcludeSemantics(child: words),
     );
   }
 }
@@ -249,12 +285,14 @@ class _ReadyCard extends StatelessWidget {
     required this.open,
     required this.onToggle,
     this.onOpenReady,
+    this.onDelete,
   });
 
   final ReadyBlock block;
   final bool open;
   final VoidCallback onToggle;
   final void Function(String runId)? onOpenReady;
+  final void Function(DayRun run, String name)? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -341,6 +379,12 @@ class _ReadyCard extends StatelessWidget {
                   onPressed: () => onOpenReady!(runId),
                 ),
               ],
+              if (block.run case final run? when onDelete != null)
+                DeleteFromDay(
+                  name: inLine(block.name),
+                  day: 'today',
+                  onDelete: () => onDelete!(run, block.name),
+                ),
             ],
           ],
         ),

@@ -1,7 +1,8 @@
 // The server's day plus the logs this phone saved that the server's answer doesn't have yet:
 // waiting in the outbox (no signal), or just sent and not yet in a refreshed answer. Today shows
 // them at once, with their photos from the phone, so saving feels instant and a log never blinks
-// out between the send and the refresh (ADR 0010). Pure.
+// out between the send and the refresh (ADR 0010). A note changed or a log deleted on this phone
+// shows at once too, with the day's names and gaps worked out again (ADR 0040). Pure.
 
 import '../core/day_rules.dart';
 import '../core/entry_rules.dart';
@@ -15,10 +16,22 @@ DayView withLocalLogs(
   required String zone,
   required int cutoffMinutes,
 }) {
+  final deleted = {
+    for (final item in local.whereType<DeleteEntryItem>()) item.entryId,
+  };
+  // The last change wins.
+  final notes = {
+    for (final item in local.whereType<NoteItem>()) item.entryId: item.note,
+  };
+  final stored = [
+    for (final e in server.entries)
+      if (!deleted.contains(e.id)) e,
+  ];
   final known = {for (final e in server.entries) e.id};
   final entries = [
     for (final item in local.whereType<EntryItem>())
       if (!known.contains(item.entryId) &&
+          !deleted.contains(item.entryId) &&
           dayFor(
                 item.startedAt,
                 item.tz.isEmpty ? zone : item.tz,
@@ -30,7 +43,10 @@ DayView withLocalLogs(
   final photos = local.whereType<PhotoItem>().toList();
   final photoBytes = {for (final p in photos) p.photoId: p.jpeg};
   // Nothing of this day on the phone: the server's answer as it is.
-  if (entries.isEmpty && !photos.any((p) => known.contains(p.entryId))) {
+  if (entries.isEmpty &&
+      stored.length == server.entries.length &&
+      !notes.keys.any(known.contains) &&
+      !photos.any((p) => known.contains(p.entryId))) {
     return server;
   }
 
@@ -63,15 +79,18 @@ DayView withLocalLogs(
     return out;
   }
 
+  String? noteOf(String id, String? saved) =>
+      notes.containsKey(id) ? notes[id] : saved;
+
   final all = <_Timed>[
-    for (final e in server.entries)
-      _Timed(e.id, e.startedAt, e.tz, e.note, e.createdAt),
+    for (final e in stored)
+      _Timed(e.id, e.startedAt, e.tz, noteOf(e.id, e.note), e.createdAt),
     for (final e in entries)
       _Timed(
         e.entryId,
         e.startedAt,
         e.tz.isEmpty ? zone : e.tz,
-        e.note,
+        noteOf(e.entryId, e.note),
         e.createdAt,
       ),
   ];
@@ -126,9 +145,12 @@ class _Timed implements TimedEntry {
   final int createdAt;
 }
 
-/// The entries still waiting on this phone to send: their own request, or a photo of theirs.
+/// The entries still waiting on this phone to send: their own request, a photo or a new note.
 Set<String> waitingEntryIds(Iterable<OutboxItem> waiting) => {
   for (final item in waiting)
-    if (item case EntryItem(:final entryId) || PhotoItem(:final entryId))
+    if (item
+        case EntryItem(:final entryId) ||
+            PhotoItem(:final entryId) ||
+            NoteItem(:final entryId))
       entryId,
 };

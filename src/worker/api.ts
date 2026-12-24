@@ -2,6 +2,8 @@
 // entries, photos, days and settings (tickets 5 and 7).
 //
 //   PUT  /api/entries/{id}        create an entry; the same id again is the same entry (ADR 0010)
+//   DELETE /api/entries/{id}      delete an entry and its photos; a missing one is fine (ADR 0040)
+//   PUT  /api/entries/{id}/note   replace an entry's note (ADR 0040)
 //   PUT  /api/entries/{id}/photos/{photoId}
 //                                 upload one photo (JPEG bytes, `?takenAt=`); idempotent (ADR 0009)
 //   GET  /api/photos/{photoId}    the photo's file, after the ownership check, cached privately
@@ -14,7 +16,8 @@
 //   PUT  /api/alerts              replace the nudge settings (src/core/alerts.ts); answers them
 //   GET  /api/routines            the wake alarm and time commitments (ADR 0031)
 //   PUT  /api/routines            replace them (src/core/routines.ts); answers them
-//   PUT  /api/runs/{id}           store one alarm's run; a newer `updatedAt` replaces an older one
+//   PUT  /api/runs/{id}           store one alarm's run; a newer `updatedAt` replaces an older one,
+//                                 and a deleted one stays deleted (ADR 0040)
 //   GET  /api/runs?from=&to=      the runs in a range of days
 //
 // Handlers depend only on ports (`EntryRepo`, `PhotoStore`, `Clock`) and an `Authenticator`;
@@ -32,6 +35,7 @@ import { DEFAULT_ROUTINES, type RoutineRun } from "../core/routines.ts";
 import { cleanJpeg, NotAJpegError, type CleanJpeg } from "../core/jpeg.ts";
 import { addDays, toDayKey, type DayKey } from "../core/local-time.ts";
 import {
+  entryPrefix,
   photoKey,
   type Clock,
   type EntryRepo,
@@ -52,6 +56,7 @@ import {
   parseId,
   parseAlertsInput,
   parseLogTime,
+  parseNoteInput,
   parseRoutinesInput,
   parseRunInput,
   parseSettingsInput,
@@ -93,7 +98,8 @@ interface Route {
 }
 
 const ROUTES: Route[] = [
-  { path: ["entries", "*"], methods: { PUT: putEntry } },
+  { path: ["entries", "*"], methods: { PUT: putEntry, DELETE: deleteEntry } },
+  { path: ["entries", "*", "note"], methods: { PUT: putNote } },
   { path: ["entries", "*", "photos", "*"], methods: { PUT: putPhoto } },
   { path: ["photos", "*"], methods: { GET: getPhoto } },
   { path: ["days"], methods: { GET: getDayRange } },
@@ -171,8 +177,8 @@ function safeDecode(segment: string): string {
 
 /**
  * `PUT /api/entries/{id}`: 201 with the entry when it is new, 200 with the stored entry when this id
- * was already stored for the caller (a retry; the body is not compared, since PUT is create-once
- * in v1), 409 when the id belongs to someone else.
+ * was already stored for the caller (a retry; the body is not compared, since PUT is
+ * create-once), 409 when the id belongs to someone else.
  */
 async function putEntry({
   request,
@@ -199,6 +205,29 @@ async function putEntry({
   const stored = await repo.getEntry(userId, id);
   if (!stored) throw new ApiError(409, "id_taken", { field: "id" });
   return json(entryView(stored), 200);
+}
+
+/** `PUT /api/entries/{id}/note`: replaces the note and answers the entry; 404 when not the caller's. */
+async function putNote({ request, params, userId, repo }: Call): Promise<Response> {
+  const id = parseId(params[0]!);
+  const note = parseNoteInput(await readJsonObject(request));
+  const { updated } = await repo.setNote(userId, id, note);
+  const entry = updated ? await repo.getEntry(userId, id) : null;
+  if (!entry) throw new ApiError(404, "entry_not_found");
+  return json(entryView(entry));
+}
+
+/**
+ * `DELETE /api/entries/{id}`: removes the entry, its photo records and their files for good. The
+ * files go first, so a retry after a failure in between still finds the entry and finishes. 204
+ * whether or not the caller had such an entry, so a retry changes nothing and the answer never
+ * tells whether another user's exists.
+ */
+async function deleteEntry({ params, userId, repo, photos }: Call): Promise<Response> {
+  const id = parseId(params[0]!);
+  await photos.deleteUnder(entryPrefix(userId, id));
+  await repo.deleteEntry(userId, id);
+  return new Response(null, { status: 204 });
 }
 
 // --- Photos ----------------------------------------------------------------------------------
@@ -485,7 +514,8 @@ async function putRoutines({ request, userId, repo, clock }: Call): Promise<Resp
 
 /**
  * `PUT /api/runs/{id}`: stores one alarm's run. A retry, or an older copy arriving late, changes
- * nothing and still answers 200 with `stored: false`; 409 when the id is another user's.
+ * nothing and still answers 200 with `stored: false`; 409 when the id is another user's. Deleting
+ * one is a run too (`DeletedRun`), so it goes through here and any later copy changes nothing.
  */
 async function putRun({ request, params, userId, repo }: Call): Promise<Response> {
   const id = parseId(params[0]!);

@@ -8,6 +8,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../data/models.dart' show DayRun;
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
@@ -22,9 +23,20 @@ import 'photo_stack.dart';
 import 'press.dart';
 
 class DayStrip extends StatefulWidget {
-  const DayStrip({super.key, required this.day});
+  const DayStrip({
+    super.key,
+    required this.day,
+    this.onEditLog,
+    this.onDeleteRun,
+  });
 
   final DayStripData day;
+
+  /// Edit on an opened log.
+  final ValueChanged<DayLog>? onEditLog;
+
+  /// Takes an opened commitment, called [name], off this day (ADR 0040).
+  final void Function(DayRun run, String name)? onDeleteRun;
 
   @override
   State<DayStrip> createState() => _DayStripState();
@@ -121,6 +133,11 @@ class _DayStripState extends State<DayStrip>
   Widget build(BuildContext context) {
     final items = _items;
     final open = items.indexWhere((i) => _id(i) == _open);
+    // What was open is gone (deleted): an Undo brings it back closed.
+    if (open < 0 && _open != null) {
+      _open = null;
+      _fold.value = 0;
+    }
     return RhythmEnter.rise(
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -184,8 +201,19 @@ class _DayStripState extends State<DayStrip>
                   onPage: (i) => setState(() => _open = _id(items[i])),
                   onMeasured: _unfoldNow,
                   pageBuilder: (context, i) => switch (items[i]) {
-                    final DayLog log => LogDetail(log: log),
-                    final CommitmentDay c => CommitmentDetail(commitment: c),
+                    final DayLog log => LogDetail(
+                      log: log,
+                      onEdit: widget.onEditLog == null
+                          ? null
+                          : () => widget.onEditLog!(log),
+                    ),
+                    final CommitmentDay c => CommitmentDetail(
+                      commitment: c,
+                      day: dayInLine(day.label),
+                      onDelete: widget.onDeleteRun == null
+                          ? null
+                          : () => widget.onDeleteRun!(c.run, c.name),
+                    ),
                     _ => const SizedBox(),
                   },
                 ),

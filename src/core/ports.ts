@@ -45,6 +45,14 @@ export interface EntryRepo {
   /** Stores an entry; `created` is false when an entry with this id already existed. */
   putEntry(userId: string, entry: Entry): Promise<{ created: boolean }>;
   getEntry(userId: string, entryId: string): Promise<Entry | null>;
+  /** Replaces an entry's note; `updated` is false when `userId` has no such entry. */
+  setNote(
+    userId: string,
+    entryId: string,
+    note: string | null,
+  ): Promise<{ updated: boolean }>;
+  /** Removes an entry and its photo records (ADR 0040). One that isn't `userId`'s stays. */
+  deleteEntry(userId: string, entryId: string): Promise<void>;
   /** Entries that count for `day`, oldest first. */
   listDay(userId: string, day: DayKey): Promise<Entry[]>;
   /** Entries for the days `from` to `to` inclusive, oldest first. */
@@ -88,7 +96,7 @@ export interface EntryRepo {
   /**
    * Stores one alarm's run, keyed by its phone-made id. A run already stored with a later or equal
    * `updatedAt` is kept (`stale`, so a late retry can't undo a newer change); `taken` means the
-   * id is another user's run.
+   * id is another user's run. A deleted run (ADR 0040) replaces any copy and is never replaced.
    */
   putRun(userId: string, run: RoutineRun): Promise<"saved" | "stale" | "taken">;
   /** Runs for the days `from` to `to` inclusive, by day then id. */
@@ -197,8 +205,9 @@ export interface PhotoStore {
   /** Removes the file at `key`; a missing key is not an error. */
   delete(key: string): Promise<void>;
   /**
-   * Removes every file whose key starts with `prefix` (Delete account, ADR 0020), however many,
-   * and answers how many went. `prefix` comes from `userPrefix`.
+   * Removes every file whose key starts with `prefix`, however many, and answers how many went.
+   * `prefix` comes from `userPrefix` (Delete account, ADR 0020) or `entryPrefix` (one log,
+   * ADR 0040).
    */
   deleteUnder(prefix: string): Promise<number>;
 }
@@ -208,7 +217,12 @@ export function userPrefix(userId: string): string {
   return `users/${userId}/`;
 }
 
+/** The start of every storage key of one entry's photos: `users/{user_id}/entries/{entry_id}/`. */
+export function entryPrefix(userId: string, entryId: string): string {
+  return `${userPrefix(userId)}entries/${entryId}/`;
+}
+
 /** The storage key for a photo: `users/{user_id}/entries/{entry_id}/{photo_id}.jpg` (ADR 0013). */
 export function photoKey(userId: string, entryId: string, photoId: string): string {
-  return `${userPrefix(userId)}entries/${entryId}/${photoId}.jpg`;
+  return `${entryPrefix(userId, entryId)}${photoId}.jpg`;
 }

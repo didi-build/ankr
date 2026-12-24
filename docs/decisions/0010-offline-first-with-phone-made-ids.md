@@ -29,4 +29,4 @@ Meals are logged wherever Didi is, often with weak or no signal. A log must neve
 
 - The Worker must validate client IDs (UUID format, owned by the caller) and never trust any other client-computed value.
 - Photos can arrive after their entry; the API and screens handle an entry whose photos are not uploaded yet.
-- Editing an entry later needs its own design (revisions), since `PUT` here means create-once.
+- Editing an entry later needs its own design, since `PUT` here means create-once ([0040](./0040-edit-and-delete-logs.md)).

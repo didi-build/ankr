@@ -46,7 +46,7 @@ class AddReviewView extends StatelessWidget {
   final bool saving;
   final RecentEntry? recent;
 
-  /// While joined: the joined entry's note, shown as plain text (entries aren't edited in v1).
+  /// While joined: the joined entry's note, shown as plain text (it is edited from the log itself, ADR 0040).
   final String? joinedNote;
   final VoidCallback? onTime;
   final VoidCallback? onToggleJoin;

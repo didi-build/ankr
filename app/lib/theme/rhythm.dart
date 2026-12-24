@@ -20,6 +20,9 @@ abstract final class RhythmColors {
   static const accentSoft = Color(0xFFD5F5F1);
   static const accentSoftText = Color(0xFF0D6B63);
 
+  /// Muted red, for deleting and for a task that won't fit only (Didi, 2026-12-17). Not a token.
+  static const danger = Color(0xFFA33B30);
+
   /// Every token by its CSS name (without `--r-`), for the drift test.
   static const byCssName = <String, Color>{
     'ground': ground,

@@ -19,6 +19,7 @@ import 'shell/routes.dart';
 import 'splash/splash.dart';
 import 'startup_log.dart';
 import 'theme/rhythm.dart';
+import 'ui/edit_notice.dart';
 import 'ui/photo.dart';
 
 /// The server the app talks to. `--dart-define=ANKR_BASE_URL=...` points a build elsewhere.
@@ -133,7 +134,7 @@ class _AnkrAppState extends State<AnkrApp> {
           home: ListenableBuilder(
             listenable: signIn,
             builder: (context, _) => signIn.step == SignInStep.signedIn
-                ? _WithChecklist(
+                ? _OverApp(
                     services: widget.services,
                     child: AppShell(
                       links: widget.services.links,
@@ -163,10 +164,10 @@ class _AnkrAppState extends State<AnkrApp> {
   }
 }
 
-/// The get-ready checklist over the app while a commitment alarm's run is open (ADR 0031). Back
-/// closes it.
-class _WithChecklist extends StatelessWidget {
-  const _WithChecklist({required this.services, required this.child});
+/// Over the app: what was just changed or deleted, with its Undo (ADR 0040), and the get-ready
+/// checklist while a commitment alarm's run is open (ADR 0031). Back closes the checklist.
+class _OverApp extends StatelessWidget {
+  const _OverApp({required this.services, required this.child});
 
   final AppServices services;
   final Widget child;
@@ -179,6 +180,12 @@ class _WithChecklist extends StatelessWidget {
       return Stack(
         children: [
           child,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: EditNoticeBar(edits: services.edits),
+          ),
           if (run != null)
             Positioned.fill(
               child: ReadyPage(key: ValueKey(run), runId: run, onClose: close),

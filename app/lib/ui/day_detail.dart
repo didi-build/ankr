@@ -6,8 +6,11 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
 import '../view/days.dart';
+import '../view/format.dart' show inLine;
 import '../view/routine_history.dart';
+import 'edit_pill.dart';
 import 'photo.dart';
+import 'two_tap_delete.dart';
 
 const _padding = EdgeInsets.fromLTRB(10, 4, 10, 4);
 
@@ -19,11 +22,20 @@ const _row = TextStyle(
   fontFeatures: RhythmType.tabular,
 );
 
-/// Each task with its done time (or skipped), then the arrival.
+/// Each task with its done time (or skipped), then the arrival, and Delete for that day.
 class CommitmentDetail extends StatelessWidget {
-  const CommitmentDetail({super.key, required this.commitment});
+  const CommitmentDetail({
+    super.key,
+    required this.commitment,
+    this.day = '',
+    this.onDelete,
+  });
 
   final CommitmentDay commitment;
+
+  /// "today", "Monday"
+  final String day;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +77,12 @@ class CommitmentDetail extends StatelessWidget {
                 style: _row.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
+          if (onDelete case final delete?)
+            DeleteFromDay(
+              name: inLine(commitment.name),
+              day: day,
+              onDelete: delete,
+            ),
         ],
       ),
     );
@@ -74,9 +92,10 @@ class CommitmentDetail extends StatelessWidget {
 /// A log's name and time, all of its photos at once (a swipe goes to the next log, so none may
 /// hide behind one), and its note.
 class LogDetail extends StatelessWidget {
-  const LogDetail({super.key, required this.log});
+  const LogDetail({super.key, required this.log, this.onEdit});
 
   final DayLog log;
+  final VoidCallback? onEdit;
 
   static const _gap = 8.0;
 
@@ -97,7 +116,8 @@ class LogDetail extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            // The pill brings its own room.
+            padding: EdgeInsets.symmetric(vertical: onEdit == null ? 4 : 0),
             child: Row(
               children: [
                 Expanded(child: Text(log.name, style: _row)),
@@ -105,6 +125,14 @@ class LogDetail extends StatelessWidget {
                   log.time,
                   style: _row.copyWith(color: RhythmColors.inkMuted),
                 ),
+                if (onEdit case final edit?) ...[
+                  const SizedBox(width: 8),
+                  EditPill(
+                    what: log.name,
+                    color: RhythmColors.surface,
+                    onTap: edit,
+                  ),
+                ],
               ],
             ),
           ),

@@ -12,6 +12,9 @@ import 'package:flutter/foundation.dart';
 abstract interface class PhotoFiles {
   Future<Uint8List?> read(String id);
   Future<void> write(String id, Uint8List bytes);
+
+  /// A photo not kept is fine.
+  Future<void> remove(String id);
   Future<void> clear();
 }
 
@@ -23,6 +26,9 @@ class MemoryPhotoFiles implements PhotoFiles {
 
   @override
   Future<void> write(String id, Uint8List bytes) async => files[id] = bytes;
+
+  @override
+  Future<void> remove(String id) async => files.remove(id);
 
   @override
   Future<void> clear() async => files.clear();
@@ -55,6 +61,12 @@ class DirPhotoFiles implements PhotoFiles {
     final part = File('${file.path}.part');
     await part.writeAsBytes(bytes, flush: true);
     await part.rename(file.path);
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    final file = _file(id);
+    if (file != null && await file.exists()) await file.delete();
   }
 
   @override
@@ -115,6 +127,18 @@ class PhotoStore {
   void prefetch(Iterable<(String, String)> photos) {
     for (final (id, url) in photos) {
       if (peek(id) == null) bytes(id, url).ignore();
+    }
+  }
+
+  /// Drops photos of a deleted log (ADR 0040), from memory and the phone.
+  Future<void> forget(Iterable<String> ids) async {
+    for (final id in ids) {
+      _memory.remove(id);
+      try {
+        await _files.remove(id);
+      } on Object {
+        // Goes with the rest at sign-out.
+      }
     }
   }
 

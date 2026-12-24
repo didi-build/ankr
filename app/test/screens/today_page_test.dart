@@ -14,6 +14,7 @@ import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/data/log_edits.dart';
 import 'package:ankr/data/outbox.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/update/apk_downloads.dart';
@@ -21,8 +22,10 @@ import 'package:ankr/update/phone_updates.dart';
 import 'package:ankr/ui/timeline.dart';
 import 'package:ankr/ui/press.dart';
 import 'package:ankr/ui/pull_refresh.dart';
+import 'package:ankr/ui/two_tap_delete.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../support/fakes.dart';
 
@@ -449,5 +452,178 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('12:10 · MONDAY, DEC 14'), findsNothing);
+  });
+
+  group('edit and delete (ADR 0040)', () {
+    Iterable<String> writes() => server.requests
+        .where((r) => r.method != 'GET' && r.url.path.startsWith('/api/e'))
+        .map((r) => '${r.method} ${r.url.path} ${r.body}'.trim());
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    /// Lets Undo run out and what was held go.
+    Future<void> undoRunsOut(WidgetTester tester) async {
+      await tester.pump(LogEdits.undoFor);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Edit changes the note, on the card and the server', (
+      tester,
+    ) async {
+      server.routes['/api/entries/e1/note'] = {'ok': true};
+      await open(tester);
+      await tap(tester, pressLabelled('Open Lunch, 12:10'));
+      await tap(tester, pressLabelled('Edit Lunch'));
+      expect(find.text('Today · 12:10'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Leftover curry');
+      await tap(tester, find.text('Save'));
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Note saved'), findsOneWidget);
+      expect(pressLabelled('Leftover curry. Edit the note'), findsOneWidget);
+      expect(writes(), ['PUT /api/entries/e1/note {"note":"Leftover curry"}']);
+      await undoRunsOut(tester);
+    });
+
+    testWidgets('back closes the sheet, not the log under it, and saves '
+        'nothing', (tester) async {
+      await open(tester);
+      await tap(tester, pressLabelled('Open Lunch, 12:10'));
+      await tap(tester, pressLabelled('Edit Lunch'));
+      await tester.enterText(find.byType(TextField), 'Never mind');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('12:10 · MONDAY, DEC 14'), findsOneWidget);
+      expect(writes(), isEmpty);
+    });
+
+    testWidgets('a log goes on the second tap, Undo brings it back, and '
+        'without Undo it is deleted for good', (tester) async {
+      server.routes['DELETE /api/entries/e1'] = {'ok': true};
+      await open(tester);
+      Future<void> deleteLunch() async {
+        await tap(tester, pressLabelled('Open Lunch, 12:10'));
+        await tap(tester, pressLabelled('Edit Lunch'));
+        await tap(tester, find.text('Delete this log'));
+        expect(find.text('Lunch deleted'), findsNothing);
+        await tap(tester, find.text('Tap again to delete'));
+      }
+
+      await deleteLunch();
+      expect(find.text('Lunch deleted'), findsOneWidget);
+      expect(pressLabelled('Open Lunch, 12:10'), findsNothing);
+      // 3 h after breakfast has passed by now.
+      expect(find.text('Lunch time'), findsOneWidget);
+      await tap(tester, find.text('Undo'));
+      expect(pressLabelled('Open Lunch, 12:10'), findsOneWidget);
+      expect(find.text('Next: snack'), findsOneWidget);
+      await undoRunsOut(tester);
+      expect(writes(), isEmpty);
+
+      await deleteLunch();
+      await undoRunsOut(tester);
+      expect(writes(), ['DELETE /api/entries/e1']);
+      expect(find.text('Lunch deleted'), findsNothing);
+      expect(pressLabelled('Open Lunch, 12:10'), findsNothing);
+    });
+
+    testWidgets('Delete calms down when it is not tapped again', (
+      tester,
+    ) async {
+      await open(tester);
+      await tap(tester, pressLabelled('Open Lunch, 12:10'));
+      await tap(tester, pressLabelled('Edit Lunch'));
+      await tap(tester, find.text('Delete this log'));
+      await tester.pump(TwoTapDelete.calmAfter);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this log'), findsOneWidget);
+    });
+
+    testWidgets('the gym goes from under its task list, the wake-up from its '
+        'own sheet', (tester) async {
+      server
+        ..routes['/api/routines'] = defaultRoutines
+            .copyWith(
+              wake: defaultRoutines.wake.copyWith(on: true),
+              commitments: [
+                defaultRoutines.commitments.single.copyWith(days: everyDay),
+              ],
+            )
+            .toJson()
+        ..routes['/api/runs'] = {
+          'runs': [
+            {
+              'id': 'w1',
+              'day': monday,
+              'updatedAt': 1,
+              'body': {
+                'kind': 'wake',
+                'rangAt': at('2026-12-14T07:45'),
+                'snoozes': 0,
+                'upAt': at('2026-12-14T07:52'),
+                'stillUpAt': null,
+                'rangAgain': false,
+              },
+            },
+            {
+              'id': 'r1',
+              'day': monday,
+              'updatedAt': 1,
+              'body': {
+                'kind': 'commitment',
+                'commitmentId': 'gym',
+                'rangAt': at('2026-12-14T08:00'),
+                'snoozedMinutes': 0,
+                'startedAt': at('2026-12-14T08:01'),
+                'arrivedAt': at('2026-12-14T08:28'),
+                'skipped': false,
+                'tasks': [
+                  {
+                    'taskId': 'teeth',
+                    'name': 'Brush my teeth',
+                    'plannedMinutes': 3,
+                    'status': 'done',
+                    'startedAt': at('2026-12-14T08:01'),
+                    'at': at('2026-12-14T08:04'),
+                  },
+                ],
+              },
+            },
+          ],
+        }
+        ..routes['/api/runs/r1'] = {'stored': true}
+        ..routes['/api/runs/w1'] = {'stored': true};
+      await open(tester);
+      await tap(tester, find.text('Ready for gym'));
+      await tap(tester, find.text('Delete gym from today'));
+      expect(
+        find.text('Only this day changes. Your plan and alarms stay set.'),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('Tap again to delete'));
+      expect(find.text('Gym deleted'), findsOneWidget);
+      expect(find.text('Ready for gym'), findsNothing);
+      expect(find.text('Gym'), findsNothing);
+
+      await tap(tester, find.text('Up'));
+      expect(find.text('Up at 7:52'), findsOneWidget);
+      await tap(tester, find.text('Delete from today'));
+      await tap(tester, find.text('Tap again to delete'));
+      expect(find.text('Wake-up deleted'), findsOneWidget);
+      expect(find.text('Up'), findsNothing);
+      await undoRunsOut(tester);
+      expect(
+        server.requests
+            .where((r) => r.method == 'PUT' && r.url.path.contains('/runs/'))
+            .map((r) => (jsonDecode(r.body) as Map)['body']),
+        [
+          {'kind': 'commitment', 'commitmentId': 'gym', 'deleted': true},
+          {'kind': 'wake', 'deleted': true},
+        ],
+      );
+    });
   });
 }

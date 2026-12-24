@@ -1,7 +1,7 @@
 // Delete account (components/delete-account), staged so it can't happen by accident (Didi,
 // 2026-12-17): tap "Are you sure?", tap "Are you really sure?", tap "Hold for 5 seconds to delete",
 // then hold while the red fill crosses the button. Letting go early empties it; Keep my account
-// starts over. Muted red is used here only (ADR 0027).
+// starts over. Muted red is for destructive actions (ADR 0027).
 
 import 'package:flutter/widgets.dart';
 
@@ -10,7 +10,7 @@ import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
 import 'press.dart';
 
-const _danger = Color(0xFFA33B30);
+const _danger = RhythmColors.danger;
 const _dangerTint = Color(0xFFFDF3F2);
 
 const _labels = [
