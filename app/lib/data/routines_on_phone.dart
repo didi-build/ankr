@@ -8,6 +8,7 @@ import 'data_cache.dart';
 import 'models.dart' show DayRun;
 import 'outbox.dart';
 import 'queries.dart';
+import '../view/routine_day.dart' show runsOfDay;
 
 Routines? routinesOnPhone({
   required DataCache cache,
@@ -20,3 +21,15 @@ Routines? routinesOnPhone({
 List<DayRun> runsOnPhone(Outbox outbox) => [
   for (final item in outbox.local.whereType<RunItem>()) item.run,
 ];
+
+/// Every run of [day] known here, the newest copy of each: this phone's, and the server's last
+/// answer.
+List<DayRun> runsToday({
+  required DataCache cache,
+  required AnkrApi api,
+  required Outbox outbox,
+  required String day,
+}) => runsOfDay(day, [
+  ...runsOnPhone(outbox),
+  ...cache.peek(runsQuery(api, day)).data ?? const [],
+]);

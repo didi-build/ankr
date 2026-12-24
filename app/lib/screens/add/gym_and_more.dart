@@ -1,0 +1,179 @@
+// The + button's other side (ADR 0042): what isn't food. Each commitment and each shared routine
+// with where it stands today, and "Something else…", which turns into a box to name it in. Draws what
+// it is given; AddPage opens the sheet for what is picked.
+
+import 'package:flutter/services.dart' show TextCapitalization;
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
+
+import '../../core/routines.dart' show nameLength;
+import '../../theme/rhythm.dart';
+import '../../ui/any_time_sheet.dart' show ChoiceRow;
+import '../../ui/press.dart';
+import '../../ui/rhythm_button.dart';
+import '../../ui/routine_timeline.dart' show CommitmentFlag;
+import '../settings/task_list.dart' show SharedMark;
+
+typedef AnyTimeOption = ({
+  String name,
+  String line,
+
+  /// A routine on its own, rather than somewhere to be.
+  bool routine,
+  VoidCallback onPick,
+});
+
+class GymAndMore extends StatefulWidget {
+  const GymAndMore({super.key, required this.options, required this.onName});
+
+  final List<AnyTimeOption> options;
+
+  /// "Something else", named.
+  final ValueChanged<String> onName;
+
+  @override
+  State<GymAndMore> createState() => _GymAndMoreState();
+}
+
+class _GymAndMoreState extends State<GymAndMore> {
+  final _name = TextEditingController();
+  bool _naming = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    widget.onName(name[0].toUpperCase() + name.substring(1));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+    children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 8, 18),
+        child: Text(
+          'What are you up to?',
+          style: TextStyle(
+            fontFamily: RhythmType.family,
+            fontSize: 32,
+            height: 1.1,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 32 * -0.02,
+            color: RhythmColors.ink,
+          ),
+        ),
+      ),
+      for (final o in widget.options)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: ChoiceRow(
+            title: o.name,
+            line: o.line,
+            leading: o.routine ? const SharedMark() : const CommitmentFlag(),
+            onTap: o.onPick,
+          ),
+        ),
+      if (_naming) _box() else _else(),
+    ],
+  );
+
+  Widget _else() => Press(
+    onTap: () => setState(() => _naming = true),
+    label: 'Something else',
+    child: Container(
+      height: 56,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: RhythmColors.lineSoft,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: const ExcludeSemantics(
+        child: Text(
+          'Something else…',
+          style: TextStyle(
+            fontFamily: RhythmType.family,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: RhythmColors.accentText,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _box() => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+    decoration: BoxDecoration(
+      color: RhythmColors.surface,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ExcludeSemantics(
+          child: Text(
+            'What is it?',
+            style: TextStyle(
+              fontFamily: RhythmType.family,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: RhythmColors.ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: RhythmColors.accent, width: 2),
+          ),
+          child: Semantics(
+            label: 'What is it?',
+            child: Material(
+              type: MaterialType.transparency,
+              child: TextField(
+                controller: _name,
+                autofocus: true,
+                maxLength: nameLength,
+                textCapitalization: TextCapitalization.sentences,
+                cursorColor: RhythmColors.accentText,
+                onSubmitted: (_) => _next(),
+                style: const TextStyle(
+                  fontFamily: RhythmType.family,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: RhythmColors.ink,
+                ),
+                decoration: const InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  counterText: '',
+                  hintText: 'A walk, a friend, an errand',
+                  hintStyle: TextStyle(color: RhythmColors.inkMuted),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        RhythmButton(
+          label: 'Next',
+          variant: RhythmButtonVariant.accent,
+          size: RhythmButtonSize.lg,
+          full: true,
+          onPressed: _next,
+        ),
+      ],
+    ),
+  );
+}

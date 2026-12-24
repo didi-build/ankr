@@ -23,6 +23,22 @@ final class CommitmentText {
         return (int) Math.max(0, (at - now + 59_999) / 60_000);
     }
 
+    /** The big number: minutes until the start, or of steps left where there is no start. */
+    static int bigNumber(CommitmentRun run, int minutesLeft) {
+        return run.countdown() ? minutesLeft : sum(run.taskMinutes());
+    }
+
+    /** What follows it and "min": "until gym", "of steps left". */
+    static String bigUnit(CommitmentRun run) {
+        return run.countdown() ? "until " + WakeText.inLine(run.name()) : "of steps left";
+    }
+
+    /** "3 min ahead", "2 min behind", or "no rush" without a start. */
+    static String pace(CommitmentRun run, int spare) {
+        if (!run.countdown()) return "no rush";
+        return spare >= 0 ? spare + " min ahead" : -spare + " min behind";
+    }
+
     static int sum(int[] minutes) {
         int total = 0;
         for (int m : minutes) total += m;

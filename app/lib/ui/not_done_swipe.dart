@@ -1,5 +1,6 @@
 // A row marked done, by mistake or not: swipe it left and a Not done button shows at its end; a
 // tap there opens it again (Didi, 2026-12-22). Swipe back, or tap the row, to hide the button.
+// On a task done earlier in the day the button says Do again (ADR 0042).
 // Used by the get-ready checklist's done tasks and by their ticked small items.
 
 import 'package:flutter/semantics.dart';
@@ -15,6 +16,7 @@ class NotDoneSwipe extends StatefulWidget {
     required this.onUndo,
     required this.child,
     this.end = 24,
+    this.action = 'Not done',
   });
 
   /// What the row stands for, for TalkBack.
@@ -26,6 +28,9 @@ class NotDoneSwipe extends StatefulWidget {
 
   /// The button's distance from the row's end.
   final double end;
+
+  /// What the button says.
+  final String action;
 
   @override
   State<NotDoneSwipe> createState() => _NotDoneSwipeState();
@@ -63,7 +68,7 @@ class _NotDoneSwipeState extends State<NotDoneSwipe>
       label: '${widget.name}, done',
       excludeSemantics: true,
       customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Not done'): widget.onUndo,
+        CustomSemanticsAction(label: widget.action): widget.onUndo,
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -103,16 +108,18 @@ class _NotDoneSwipeState extends State<NotDoneSwipe>
 
   Widget _button() => Press(
     onTap: _open.value > _reveal / 2 ? widget.onUndo : null,
-    label: 'Mark ${widget.name} not done',
+    label: widget.action == 'Not done'
+        ? 'Mark ${widget.name} not done'
+        : '${widget.name}: ${widget.action}',
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: RhythmColors.ink,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: const Text(
-        'Not done',
-        style: TextStyle(
+      child: Text(
+        widget.action,
+        style: const TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w700,
           color: RhythmColors.surface,

@@ -15,8 +15,10 @@ import '../../ui/rhythm_button.dart';
 import '../../ui/skeleton.dart';
 import '../../ui/routine_timeline.dart';
 import '../../ui/timeline.dart';
+import '../../view/day_parts.dart';
 import '../../view/routine_day.dart';
 import '../../view/today.dart';
+import '../../data/models.dart' show DayRun;
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
@@ -34,6 +36,8 @@ class TodayScreen extends StatefulWidget {
     this.onOpenReady,
     this.onEditWake,
     this.onEditReady,
+    this.onEditCommitment,
+    this.onPlanned,
     this.onEditEntry,
     this.onOverlay,
     this.onLogFood,
@@ -59,7 +63,7 @@ class TodayScreen extends StatefulWidget {
   final bool showBed;
   final List<TimelineRow> rows;
 
-  /// The wake alarm and commitments, above the food (ADR 0031).
+  /// The wake alarm and commitments, among the food by time (ADR 0031, 0042).
   final List<RoutineRow> routine;
 
   /// A tap on the headline (the get-ready countdown opens its checklist).
@@ -71,6 +75,12 @@ class TodayScreen extends StatefulWidget {
   /// Edit on "Up" and on a finished get-ready block, once opened (ADR 0040).
   final ValueChanged<WakeRow>? onEditWake;
   final ValueChanged<ReadyBlock>? onEditReady;
+
+  /// Edit on a commitment with no get-ready block, once opened (ADR 0042).
+  final ValueChanged<CommitmentRow>? onEditCommitment;
+
+  /// A tap on something set for later today.
+  final ValueChanged<DayRun>? onPlanned;
 
   /// Edit on an opened entry.
   final ValueChanged<PagerEntry>? onEditEntry;
@@ -103,6 +113,15 @@ class TodayScreen extends StatefulWidget {
 class TodayScreenState extends State<TodayScreen> {
   final _cards = <String, GlobalKey>{};
   final _pager = GlobalKey<EntryPagerState>();
+
+  /// The routine rows opened, by key: kept here, since a log can move a row to another part.
+  final _opened = ValueNotifier<Set<String>>(const {});
+
+  @override
+  void dispose() {
+    _opened.dispose();
+    super.dispose();
+  }
 
   /// The entry the pager opened on, while it is open.
   String? _openId;
@@ -262,22 +281,33 @@ class TodayScreenState extends State<TodayScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (routine.isNotEmpty) ...[
-                            RoutineTimeline(
-                              rows: routine,
-                              onOpenReady: widget.onOpenReady,
-                              onEditWake: widget.onEditWake,
-                              onEditReady: widget.onEditReady,
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                          Timeline(
-                            rows: rows,
-                            onOpenEntry: _open,
-                            onLogFood: onLogFood,
-                            hiddenEntryId: shownId,
-                            cardKey: _cardKey,
-                          ),
+                          for (final (i, part) in dayParts(
+                            routine,
+                            rows,
+                          ).indexed)
+                            switch (part) {
+                              RoutinePart(:final rows) => Padding(
+                                key: ValueKey(routineRowKey(rows.first)),
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: RoutineTimeline(
+                                  rows: rows,
+                                  opened: _opened,
+                                  onOpenReady: widget.onOpenReady,
+                                  onEditWake: widget.onEditWake,
+                                  onEditReady: widget.onEditReady,
+                                  onEditCommitment: widget.onEditCommitment,
+                                  onPlanned: widget.onPlanned,
+                                ),
+                              ),
+                              FoodPart(:final rows) => Timeline(
+                                key: ValueKey('food-$i'),
+                                rows: rows,
+                                onOpenEntry: _open,
+                                onLogFood: onLogFood,
+                                hiddenEntryId: shownId,
+                                cardKey: _cardKey,
+                              ),
+                            },
                         ],
                       ),
               ),

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/api.dart';
 import 'package:ankr/data/log_edits.dart';
+import 'package:ankr/data/models.dart';
 import 'package:ankr/data/outbox.dart';
 import 'package:ankr/data/photo_store.dart';
 import 'package:fake_async/fake_async.dart';
@@ -119,6 +120,41 @@ void main() {
         'PUT /api/entries/e1/note {"note":"Soup"}',
         'PUT /api/entries/e1/note {"note":null}',
       ]);
+    });
+  });
+
+  test('a run set by hand: Undo takes it away, or puts the last one back', () {
+    fakeAsync((time) {
+      void put(int startAt, [DayRun? before]) {
+        edits
+            .putRun(
+              runId: 'r1',
+              day: '2026-12-14',
+              body: {'kind': 'commitment', 'startAt': startAt},
+              text: 'Gym set',
+              before: before,
+            )
+            .ignore();
+        time.flushMicrotasks();
+        expect(edits.value, (text: 'Gym set', canUndo: true));
+      }
+
+      Object? startAt() {
+        final run = outbox.local.whereType<RunItem>().last.run;
+        return run.deleted ? 'deleted' : run.body['startAt'];
+      }
+
+      put(1);
+      final first = outbox.local.whereType<RunItem>().last.run;
+      put(2, first);
+      expect(startAt(), 2);
+      edits.undo();
+      time.flushMicrotasks();
+      expect(startAt(), 1);
+      put(3);
+      edits.undo();
+      time.flushMicrotasks();
+      expect(startAt(), 'deleted');
     });
   });
 }

@@ -638,8 +638,24 @@ export interface RunPlan {
   tasks: { id: string; name: string; minutes: number }[];
 }
 
+/** What a run started by hand is for: a commitment, a shared routine alone, or just a name. */
+export type OnceOf = "commitment" | "routine" | "other";
+
+/**
+ * On a run that didn't come from the week's plan (ADR 0042): the gym at another time, getting ready
+ * with no gym after it, a walk.
+ */
+export interface OnceRun {
+  of: OnceOf;
+  /** Whether it was given a time. Without one, nothing on it is early or late. */
+  timed: boolean;
+  /** When its list closes by itself (UTC ms). */
+  endAt: number;
+}
+
 export interface CommitmentRun {
   kind: "commitment";
+  /** The commitment's id; on a `once` run also a shared routine's, or one of its own. */
   commitmentId: string;
   rangAt: number;
   /** Minutes pushed back with "In 5 min". */
@@ -656,6 +672,8 @@ export interface CommitmentRun {
    * was. Missing on runs from before 2026-12-22.
    */
   plan?: RunPlan;
+  /** Only on a run started or planned by hand. Until it rings, `rangAt` is 0. */
+  once?: OnceRun;
 }
 
 /**
@@ -882,7 +900,8 @@ export function parseRunBody(value: unknown): RunBody | null {
       });
     }
     const plan = value.plan === undefined ? undefined : parseRunPlan(value.plan);
-    if (plan === null) return null;
+    const once = value.once === undefined ? undefined : parseOnce(value.once);
+    if (plan === null || once === null) return null;
     return {
       kind: "commitment",
       commitmentId: value.commitmentId as string,
@@ -893,9 +912,28 @@ export function parseRunBody(value: unknown): RunBody | null {
       skipped: value.skipped as boolean,
       tasks,
       ...(plan && { plan }),
+      ...(once && { once }),
     };
   }
   return null;
+}
+
+const ONCE_OF: readonly unknown[] = ["commitment", "routine", "other"];
+
+function parseOnce(value: unknown): OnceRun | null {
+  if (
+    !isObject(value) ||
+    !ONCE_OF.includes(value.of) ||
+    typeof value.timed !== "boolean" ||
+    !TIME(value.endAt)
+  ) {
+    return null;
+  }
+  return {
+    of: value.of as OnceOf,
+    timed: value.timed,
+    endAt: value.endAt as number,
+  };
 }
 
 function parseRunPlan(value: unknown): RunPlan | null {

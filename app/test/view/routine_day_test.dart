@@ -8,6 +8,7 @@ import 'package:ankr/view/routine_day.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../screens/today_page_test.dart' show at, zone;
+import '../support/any_time_runs.dart';
 
 const monday = '2026-12-14';
 
@@ -275,5 +276,107 @@ void main() {
     final day = build([wake(), gym(startedAt: '08:01')], '08:10');
     expect((day.rows[0] as WakeRow).run, isNull);
     expect((day.rows[1] as ReadyBlock).run, isNull);
+  });
+
+  group('at any time (ADR 0042)', () {
+    final prep = defaultRoutines.shared.single;
+
+    /// Each row but the wake-up: its time, title, status or line, and its steps with their times.
+    List<String> shown(List<DayRun> runs, String now) => [
+      for (final r in build(runs, now).rows)
+        if (r is ReadyBlock)
+          [
+            r.time,
+            r.title,
+            r.status,
+            for (final t in r.tasks) '${t.name} ${t.trailing}',
+            ?r.note,
+          ].join(' | ')
+        else if (r is CommitmentRow)
+          '${r.time} | ${r.name} | ${r.line}',
+    ];
+
+    final missed = usualGym(
+      skipped: true,
+      done: {'teeth': '08:04', 'water': '08:09'},
+    );
+
+    test('two steps in the morning, the gym in the evening: each is at the '
+        'time it was done', () {
+      final runs = [
+        missed,
+        byHand(
+          startedAt: '16:58',
+          arrivedAt: '17:24',
+          done: {'clothes': '17:01', 'bag': '17:06', 'out': '17:14'},
+        ),
+      ];
+      expect(shown(runs, '17:40'), [
+        '8:00 | Getting ready | 2 steps | Brush my teeth 8:04 | Fill my water bottle 8:09',
+        '4:58 | Ready for gym | 3 steps | Put on gym clothes 5:01 | Pack my gym bag 5:06 | Head out to the gym 5:14 | 2 steps done this morning',
+        '5:24 | Gym | Arrived 5:24 · 5 of 5 ready',
+      ]);
+    });
+
+    test('set for later: the steps left before it, and today only', () {
+      final rows = build([missed, byHand()], '12:00').rows;
+      final ready = rows.whereType<ReadyBlock>().last;
+      expect((ready.time, ready.status), ('5:05', '~20 min left'));
+      final gym = rows.last as CommitmentRow;
+      expect((gym.time, gym.line), ('5:30', 'Today only · alarm at 5:05'));
+      expect(gym.planned?.id, 'hand');
+    });
+
+    test('set for later and never started leaves the day', () {
+      expect(shown([byHand()], '18:40'), isEmpty);
+    });
+
+    test('a list with no set time says nothing about early or late', () {
+      final day = build([
+        byHand(timed: false, startAt: '16:58', startedAt: '16:58'),
+      ], '17:10');
+      expect(day.head?.headline, 'Off to the gym');
+      expect(day.head?.sub, '0 of 5 ready');
+    });
+
+    test('getting ready on its own, with no gym', () {
+      expect(
+        shown([
+          byHand(
+            of: 'routine',
+            commitmentId: prep.id,
+            name: prep.name,
+            tasks: prep.tasks,
+            timed: false,
+            startAt: '10:00',
+            endAt: '14:00',
+            startedAt: '10:00',
+            arrivedAt: '10:09',
+            done: {'teeth': '10:04', 'clothes': '10:09'},
+          ),
+        ], '12:00'),
+        [
+          '10:00 | Getting ready | 2 steps | Brush my teeth 10:04 | Put on clothes 10:09',
+        ],
+      );
+    });
+
+    test('something else is only its name and time', () {
+      expect(
+        shown([
+          byHand(
+            of: 'other',
+            commitmentId: 'x',
+            name: 'Dentist',
+            tasks: const [],
+            timed: false,
+            startAt: '13:00',
+            endAt: '13:00',
+            arrivedAt: '13:00',
+          ),
+        ], '14:00').last,
+        startsWith('1:00 | Dentist | '),
+      );
+    });
   });
 }

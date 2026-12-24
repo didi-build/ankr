@@ -13,9 +13,11 @@ data class ReadyLook(
     val runId: String,
     /** "gym", as it reads mid-sentence. */
     val place: String,
-    /** Minutes until the start; negative once late. */
+    /** Minutes until the start, negative once late; of steps left where there is no start. */
     val minutesLeft: Int,
-    /** "3 min ahead", "2 min behind". */
+    /** Whether there is a start to count down to (ADR 0042). */
+    val countdown: Boolean,
+    /** "3 min ahead", "2 min behind", "no rush". */
     val pace: String,
     val behind: Boolean,
     /** "Pack my gym bag", "I'm at the gym". */
@@ -26,8 +28,13 @@ data class ReadyLook(
     /** "22", or "+4" once late. */
     val number: String get() = if (minutesLeft >= 0) "$minutesLeft" else "+${-minutesLeft}"
 
-    /** "min until gym", "min late for gym". */
-    val unit: String get() = if (minutesLeft >= 0) "min until $place" else "min late for $place"
+    /** "min until gym", "min late for gym", "min of steps left". */
+    val unit: String
+        get() = when {
+            !countdown -> "min of steps left"
+            minutesLeft >= 0 -> "min until $place"
+            else -> "min late for $place"
+        }
 
     companion object {
         /** The running checklist at [now], or null when none runs. */
@@ -52,9 +59,10 @@ data class ReadyLook(
             return ReadyLook(
                 runId = run.id,
                 place = place,
-                minutesLeft = left,
-                pace = if (spare >= 0) "$spare min ahead" else "${-spare} min behind",
-                behind = spare < 0,
+                minutesLeft = CommitmentText.bigNumber(run, left),
+                countdown = run.countdown(),
+                pace = CommitmentText.pace(run, spare),
+                behind = run.countdown() && spare < 0,
                 now = nowName,
                 progress = if (total == 0) 0f else run.doneCount().toFloat() / total,
             )

@@ -1,6 +1,7 @@
 // What the get-ready checklist shows at a moment (ADR 0031; locked board screen): minutes until
 // the commitment, each open task's risk colour, and ahead or behind. Pure; the rules are
-// lib/core/routines.dart.
+// lib/core/routines.dart. A list with no set start (ADR 0042) counts its steps instead, and nothing on
+// it is late.
 
 import '../alarms/phone_ready.dart';
 import '../core/routines.dart';
@@ -37,13 +38,21 @@ class GetReadyView {
   /// Ahead (positive) or behind (negative): minutes left less the open tasks.
   late final int pace;
 
-  bool get behind => pace < 0;
+  bool get behind => run.countdown && pace < 0;
+
+  /// Minutes of steps still open.
+  int get stepsLeft => taskMinutes(run.openTasks.map((t) => t.minutes));
 
   /// An open task's risk; fits for any other.
-  TaskRisk riskOf(ReadyTask task) => _risk[task.id] ?? TaskRisk.fits;
+  TaskRisk riskOf(ReadyTask task) =>
+      run.countdown ? _risk[task.id] ?? TaskRisk.fits : TaskRisk.fits;
 
-  /// "14 min ahead", "3 min behind".
-  String get paceLabel => behind ? '${-pace} min behind' : '$pace min ahead';
+  /// "14 min ahead", "3 min behind", "No rush".
+  String get paceLabel => !run.countdown
+      ? 'No rush'
+      : behind
+      ? '${-pace} min behind'
+      : '$pace min ahead';
 
   /// The arrival band's kick: "GYM AT 8:30 · 12 MIN LEFT" or "· 4 MIN LATE".
   String arrivalLeft() =>

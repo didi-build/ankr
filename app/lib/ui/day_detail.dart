@@ -60,6 +60,14 @@ class CommitmentDetail extends StatelessWidget {
                 ],
               ),
             ),
+          if (commitment.note case final note?)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                note,
+                style: _row.copyWith(color: RhythmColors.inkMuted),
+              ),
+            ),
           if (commitment.arrival case final arrival?)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

@@ -35,6 +35,7 @@ import '../../view/local_logs.dart';
 import '../../view/routine_day.dart';
 import '../../view/today.dart';
 import '../../view/update.dart';
+import '../any_time.dart';
 import 'today_screen.dart';
 
 class TodayPage extends StatefulWidget {
@@ -92,6 +93,20 @@ class _TodayPageState extends State<TodayPage> {
       context,
       title: name,
       when: arrivedAt == null ? 'Today' : 'Today · arrived $arrivedAt',
+      name: name,
+    )) {
+      await services.edits.deleteRun(run, name: name);
+    }
+  }
+
+  /// A commitment kept with only its time (ADR 0042).
+  Future<void> _editCommitment(AppServices services, CommitmentRow row) async {
+    final CommitmentRow(:run, :name, :line) = row;
+    if (run == null) return;
+    if (await showRunSheet(
+      context,
+      title: name,
+      when: 'Today · ${inLine(line)}',
       name: name,
     )) {
       await services.edits.deleteRun(run, name: name);
@@ -245,6 +260,8 @@ class _TodayPageState extends State<TodayPage> {
       onOpenReady: openReady,
       onEditWake: (row) => _editWake(services, row),
       onEditReady: (block) => _editReady(services, block),
+      onEditCommitment: (row) => _editCommitment(services, row),
+      onPlanned: (run) => openPlanned(context, services, run).ignore(),
       onEditEntry: (entry) => _editEntry(services, entry),
       showBed: view.showBed,
       rows: view.rows,

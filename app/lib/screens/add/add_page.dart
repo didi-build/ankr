@@ -13,6 +13,8 @@
 //   name, the join offer and the saved screen follow it; photos keep their spacing from it.
 // - Within an hour of the last entry, the new photos join it by default (ADR 0011); the chip
 //   makes it separate (view/add.dart).
+// - The viewfinder has a switch on top, "Food | Gym and more" (ADR 0042): the other side starts, plans
+//   or logs a commitment or a routine at any time. It opens on Food every time.
 // - After Save, a "saved" moment, then Today by itself (a tap skips the wait).
 
 import 'dart:async';
@@ -20,6 +22,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show TimeOfDay, showTimePicker;
+import 'package:uuid/uuid.dart';
 
 import '../../add/camera.dart';
 import '../../add/photo_prep.dart';
@@ -29,6 +32,7 @@ import '../../core/alerts.dart';
 import '../../core/day_rules.dart';
 import '../../core/local_time.dart';
 import '../../core/entry_rules.dart';
+import '../../core/routines.dart';
 import '../../core/types.dart';
 import '../../data/load.dart';
 import '../../data/models.dart';
@@ -45,6 +49,10 @@ import '../../view/format.dart';
 import '../../view/local_logs.dart';
 import '../../view/photos.dart';
 import '../../view/time_pick.dart';
+import '../../ui/segmented.dart';
+import '../../view/any_time.dart';
+import '../any_time.dart';
+import 'gym_and_more.dart';
 import 'review.dart';
 import 'saved.dart';
 import 'viewfinder.dart';
@@ -118,8 +126,17 @@ class _AddPageState extends State<AddPage> {
   /// What the review showed last (the day's entries come through the cache), for Save.
   AddReview? _review;
 
+  /// The switch is on "Gym and more".
+  bool _more = false;
+
+  /// Nothing taken yet, so the switch shows.
+  bool get _starting =>
+      _saved == null && _shots.isEmpty && !_noPhoto && _capturing == null;
+
   bool get _showCamera =>
-      _saved == null && ((_shots.isEmpty && !_noPhoto) || _capturing != null);
+      _saved == null &&
+      !_more &&
+      ((_shots.isEmpty && !_noPhoto) || _capturing != null);
 
   @override
   void initState() {
@@ -340,6 +357,80 @@ class _AddPageState extends State<AddPage> {
     if (mounted) ShellScope.of(context).go(AppPage.today);
   }
 
+  // --- Gym and more --------------------------------------------------------------------------------
+
+  static const _food = 'Food';
+  static const _gymAndMore = 'Gym and more';
+
+  void _switch(String side) {
+    FocusScope.of(context).unfocus();
+    if (side == _gymAndMore) {
+      _services.cache.prefetch(routinesQuery(_services.api));
+      _services.cache.prefetch(
+        runsQuery(_services.api, calendarDay(_services)),
+      );
+    }
+    _update(() {
+      _more = side == _gymAndMore;
+      _toast = null;
+    });
+  }
+
+  Future<void> _pick(AnyTimeThing thing, ThingToday today) async {
+    if (today.runningId case final running?) {
+      _toToday();
+      _services.readyRun.value = running;
+      return;
+    }
+    if (await openAnyTime(context, _services, thing, planned: today.planned)) {
+      _toToday();
+    }
+  }
+
+  Widget _moreStep() => ListenableBuilder(
+    listenable: Listenable.merge([
+      _services.cache,
+      _services.outbox,
+      _services.zone,
+    ]),
+    builder: (context, _) => MinuteTick(
+      clock: _services.clock,
+      builder: (context, now) {
+        final routines = routinesNow(_services);
+        final runs = runsNow(_services);
+        AnyTimeOption option(AnyTimeThing thing, [Commitment? commitment]) {
+          final today = thingToday(
+            thing,
+            commitment: commitment,
+            runs: runs,
+            day: calendarDay(_services),
+            zone: _services.zone.value,
+            now: now,
+          );
+          return (
+            name: thing.name,
+            line: today.line,
+            routine: thing.of == OnceOf.routine,
+            onPick: () => _pick(thing, today).ignore(),
+          );
+        }
+
+        return GymAndMore(
+          options: [
+            for (final c in routines?.commitments ?? const <Commitment>[])
+              option(AnyTimeThing.commitment(c), c),
+            for (final r in routines?.shared ?? const <SharedRoutine>[])
+              option(AnyTimeThing.routine(r)),
+          ],
+          onName: (name) => _pick(
+            AnyTimeThing.named(name, id: const Uuid().v4()),
+            (line: '', runningId: null, planned: null),
+          ).ignore(),
+        );
+      },
+    ),
+  );
+
   // --- Drawing ------------------------------------------------------------------------------------
 
   @override
@@ -354,6 +445,8 @@ class _AddPageState extends State<AddPage> {
         next: saved.next,
         onTap: _toToday,
       );
+    } else if (_starting && _more) {
+      step = KeyedSubtree(key: const ValueKey('more'), child: _moreStep());
     } else if (_showCamera) {
       step = MinuteTick(
         key: const ValueKey('viewfinder'),
@@ -367,6 +460,7 @@ class _AddPageState extends State<AddPage> {
             live: camera.state is CameraLive ? camera.preview() : null,
             note: cameraNote(camera.state),
             busy: _shooting,
+            underSwitch: _starting,
             onCancel: _capturing == null ? null : _cancelShot,
             onTakePhoto: () => _shoot().ignore(),
             onChoosePhoto: () => _choose().ignore(),
@@ -393,7 +487,26 @@ class _AddPageState extends State<AddPage> {
             padding: EdgeInsets.only(
               bottom: navBarHeight + MediaQuery.paddingOf(context).bottom,
             ),
-            child: step,
+            child: _starting
+                ? Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          MediaQuery.paddingOf(context).top + 12,
+                          16,
+                          0,
+                        ),
+                        child: Segmented(
+                          options: const (_food, _gymAndMore),
+                          value: _more ? _gymAndMore : _food,
+                          onChanged: _switch,
+                        ),
+                      ),
+                      Expanded(child: step),
+                    ],
+                  )
+                : step,
           ),
           if (_toast case final toast?)
             Positioned(

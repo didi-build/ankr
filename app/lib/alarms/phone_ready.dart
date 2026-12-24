@@ -28,6 +28,7 @@ class ReadyTask {
     required this.minutes,
     required this.status,
     this.items = const [],
+    this.earlierAt,
   });
 
   final String id;
@@ -39,6 +40,10 @@ class ReadyTask {
 
   /// Its small items; the phone keeps the task open until none of them is (ADR 0035).
   final List<ReadyItem> items;
+
+  /// When it was done, if that was earlier today and not on this list (UTC ms; ADR 0042). Undoing
+  /// it does it again: the earlier time stays on the day.
+  final int? earlierAt;
 
   bool get open => status == ReadyStatus.open;
 }
@@ -71,6 +76,8 @@ class ReadyRun {
     this.arrivedAt,
     this.noGym = false,
     this.endAt,
+    this.countdown = true,
+    this.alone = false,
   });
 
   final String id;
@@ -94,6 +101,13 @@ class ReadyRun {
 
   /// When the commitment is over (UTC ms) and an unfinished checklist ends by itself.
   final int? endAt;
+
+  /// Whether there is a set start to count down to. Without one nothing is early, late or at risk
+  /// (ADR 0042).
+  final bool countdown;
+
+  /// A routine on its own: no arrival, it is over after its last step.
+  final bool alone;
 
   List<ReadyTask> get openTasks => [
     for (final t in tasks)
@@ -135,6 +149,8 @@ class ReadyRun {
       arrivedAt: arrivedAt,
       noGym: noGym,
       endAt: endAt,
+      countdown: countdown,
+      alone: alone,
     );
   }
 
@@ -159,6 +175,8 @@ class ReadyRun {
       arrivedAt: arrived is int && arrived > 0 ? arrived : null,
       noGym: value['noGym'] == true,
       endAt: endAt is int && endAt > 0 ? endAt : null,
+      countdown: value['countdown'] != false,
+      alone: value['alone'] == true,
       tasks: [
         for (final t in tasks)
           if (t is Map &&
@@ -171,6 +189,10 @@ class ReadyRun {
               minutes: t['minutes'] as int,
               items: _items(t['items'], t['itemStatus']),
               status: ReadyStatus._read(t['status']),
+              earlierAt: switch (t['earlierAt']) {
+                final int at when at > 0 && t['status'] == 'done' => at,
+                _ => null,
+              },
             ),
       ],
     );
@@ -244,6 +266,9 @@ abstract interface class PhoneReady {
     int? at,
   });
 
+  /// Starts a list now, with no alarm: [alarm] is AnyTimeThing.alarm's. False when the phone can't.
+  Future<bool> begin(Map<String, Object?> alarm);
+
   /// The app went to the background with the checklist open: it floats over other apps.
   Future<void> float(String runId);
 
@@ -272,6 +297,10 @@ class DevicePhoneReady implements PhoneReady {
     'task': taskId,
     'at': at,
   });
+
+  @override
+  Future<bool> begin(Map<String, Object?> alarm) async =>
+      await _call('readyBegin', {'alarm': jsonEncode(alarm)}) != null;
 
   @override
   Future<void> float(String runId) => _send('readyFloat', {'run': runId});

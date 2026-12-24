@@ -147,6 +147,39 @@ class FakePhoneReady implements PhoneReady {
   ReadyRun? run;
   final steps = <String>[];
 
+  /// The lists started by hand, as the phone gets them (ADR 0042).
+  final begun = <Map<String, Object?>>[];
+
+  @override
+  Future<bool> begin(Map<String, Object?> alarm) async {
+    begun.add(alarm);
+    final once = alarm['once']! as Map;
+    run = ReadyRun(
+      id: alarm['runId']! as String,
+      name: alarm['name']! as String,
+      startAt: alarm['startAt']! as int,
+      tasks: [
+        for (final t in (alarm['tasks']! as List).cast<Map<String, Object?>>())
+          ReadyTask(
+            id: t['id']! as String,
+            name: t['name']! as String,
+            minutes: t['minutes']! as int,
+            status: t['doneAt'] == null ? ReadyStatus.open : ReadyStatus.done,
+            earlierAt: t['doneAt'] as int?,
+          ),
+      ],
+      current: (alarm['tasks']! as List)
+          .cast<Map<String, Object?>>()
+          .where((t) => t['doneAt'] == null)
+          .map((t) => t['id']! as String)
+          .firstOrNull,
+      done: false,
+      countdown: once['timed'] == true,
+      alone: once['of'] == 'routine',
+    );
+    return true;
+  }
+
   /// The run floating over other apps, or null.
   String? floating;
 
@@ -246,6 +279,8 @@ class FakePhoneReady implements PhoneReady {
       arrivedAt: arrivedAt,
       noGym: noGym,
       endAt: r.endAt,
+      countdown: r.countdown,
+      alone: r.alone,
     );
   }
 }

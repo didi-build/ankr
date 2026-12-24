@@ -20,6 +20,10 @@
 // - Then, for a moment: a check that draws itself over "At the gym. Arrived 8:14, 16 min early."
 //   (or "No gym today.", a little longer, with Undo), and the page closes by itself: no page of its own (Didi, 2026-12-22).
 //
+// - Started by hand with no set time (ADR 0042), the top counts the minutes of steps left and nothing
+//   is late. Steps done earlier that day come first, ticked, with when; swiped left they say Do
+//   again. A routine on its own has no arrival row: it is over after its last step.
+//
 // Pure presentation: the checklist and the time come in, steps go out (ReadyPage wires them).
 
 import 'dart:math' as math;
@@ -36,6 +40,7 @@ import '../../ui/not_done_swipe.dart';
 import '../../ui/press.dart';
 import '../../ui/reorder_handle.dart' show liftedRow;
 import '../../ui/rhythm_button.dart';
+import '../../view/any_time.dart' show whenDone;
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 import 'ready_items.dart';
@@ -111,12 +116,18 @@ class ReadyScreen extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 18),
-          child: _Head(
-            minutes: view.minutesLeft,
-            name: _name,
-            at: clockTime(run.startAt, zone),
-            onMore: onMore,
-          ),
+          child: run.countdown
+              ? _Head.until(
+                  minutes: view.minutesLeft,
+                  name: _name,
+                  at: clockTime(run.startAt, zone),
+                  onMore: onMore,
+                )
+              : _Head.steps(
+                  minutes: view.stepsLeft,
+                  name: run.alone ? null : _name,
+                  onMore: onMore,
+                ),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -155,9 +166,18 @@ class ReadyScreen extends StatelessWidget {
             key: ValueKey('done-${t.id}'),
             name: t.name,
             end: _pagePad,
+            action: t.earlierAt == null ? 'Not done' : 'Do again',
             onUndo: () => onUndo(t.id),
             child: _padded(
-              _TaskRow(task: t, risk: TaskRisk.fits, onTap: () {}),
+              _TaskRow(
+                task: t,
+                risk: TaskRisk.fits,
+                earlier: switch (t.earlierAt) {
+                  final at? => clockTime(at, zone),
+                  null => null,
+                },
+                onTap: () {},
+              ),
             ),
           )
         : _padded(
@@ -167,8 +187,10 @@ class ReadyScreen extends StatelessWidget {
         ? _Band(
             key: const ValueKey('band-arrival'),
             kick: Text(
-              '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)} · '
-              '${view.arrivalLeft()}',
+              run.countdown
+                  ? '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)} · '
+                        '${view.arrivalLeft()}'
+                  : '${_name.toUpperCase()} · TODAY',
               style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
             ),
             title: _arrivalTitle,
@@ -181,10 +203,11 @@ class ReadyScreen extends StatelessWidget {
         : _padded(
             _ArrivalRow(
               title: _arrivalTitle,
-              at: clockTime(run.startAt, zone),
+              at: run.countdown ? clockTime(run.startAt, zone) : null,
               onTap: onArrival,
             ),
           );
+    final earlier = run.tasks.where((t) => t.earlierAt != null).toList();
     return Stack(
       children: [
         // The rail line, behind the dots.
@@ -200,6 +223,12 @@ class ReadyScreen extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (earlier.isNotEmpty)
+              _padded(
+                _EarlierHead(
+                  when: whenDone(earlier.map((t) => t.earlierAt!), zone),
+                ),
+              ),
             ReorderableList(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -215,7 +244,7 @@ class ReadyScreen extends StatelessWidget {
                 child: row(run.tasks[i]),
               ),
             ),
-            last,
+            if (!run.alone) last,
           ],
         ),
       ],
@@ -233,6 +262,14 @@ class ReadyScreen extends StatelessWidget {
 
   Widget _finished(BuildContext context) {
     final arrived = run.arrivedAt;
+    if (!run.countdown && arrived != null && !run.noGym) {
+      final clock = clockTime(arrived, zone);
+      return _Acknowledge(
+        title: run.alone ? 'All ready.' : 'At the $_name.',
+        line: run.alone ? 'Done at $clock.' : 'Arrived $clock. Glad you went.',
+        onEnd: onClose,
+      );
+    }
     final line = run.noGym || arrived == null
         ? null
         : GetReadyView.arrivedLine(
@@ -241,7 +278,11 @@ class ReadyScreen extends StatelessWidget {
             arrived,
           );
     return _Acknowledge(
-      title: run.noGym ? '$_notToday.' : 'At the ${run.name.toLowerCase()}.',
+      title: run.noGym && run.alone
+          ? 'Left for now.'
+          : run.noGym
+          ? '$_notToday.'
+          : 'At the ${run.name.toLowerCase()}.',
       line: line,
       onUndo: run.noGym ? onReopen : null,
       onEnd: onClose,
@@ -419,16 +460,23 @@ class _CheckPainter extends CustomPainter {
 }
 
 class _Head extends StatelessWidget {
-  const _Head({
+  /// Minutes until the start.
+  const _Head.until({
     required this.minutes,
-    required this.name,
-    required this.at,
+    required String this.name,
+    required String this.at,
     required this.onMore,
   });
 
+  /// Minutes of steps left, with no start; [name] is what for, if anything.
+  const _Head.steps({required this.minutes, this.name, required this.onMore})
+    : at = null;
+
   final int minutes;
-  final String name;
-  final String at;
+  final String? name;
+
+  /// The start; null without one.
+  final String? at;
   final VoidCallback onMore;
 
   @override
@@ -443,8 +491,14 @@ class _Head extends StatelessWidget {
 
   Widget _countdown() {
     final late = minutes < 0;
+    final ready = at == null && minutes == 0;
+    final forWhat = name == null ? '' : 'for the $name';
     return Semantics(
-      label: late
+      label: ready
+          ? 'All ready $forWhat'
+          : at == null
+          ? '$minutes minutes of steps left'
+          : late
           ? '${-minutes} minutes late for $name'
           : '$minutes minutes until $name',
       excludeSemantics: true,
@@ -452,8 +506,9 @@ class _Head extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
+          // Kept, unseen, once all is ready, so nothing below it jumps.
           Text(
-            '${minutes.abs()}',
+            ready ? '' : '${minutes.abs()}',
             style: const TextStyle(
               fontSize: 80,
               fontWeight: FontWeight.w800,
@@ -463,10 +518,16 @@ class _Head extends StatelessWidget {
               color: RhythmColors.ink,
             ),
           ),
-          const SizedBox(width: 10),
+          if (!ready) const SizedBox(width: 10),
           Expanded(
             child: Text(
-              late ? 'min\nlate' : 'min\nuntil $name',
+              ready
+                  ? 'All ready\n$forWhat'.trim()
+                  : at == null
+                  ? 'min of\nsteps left'
+                  : late
+                  ? 'min\nlate'
+                  : 'min\nuntil $name',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
@@ -476,7 +537,7 @@ class _Head extends StatelessWidget {
             ),
           ),
           Text(
-            'at $at',
+            at == null ? 'no set time' : 'at $at',
             style: const TextStyle(
               fontSize: 14,
               color: RhythmColors.inkMuted,
@@ -529,6 +590,7 @@ class NotTodaySheet extends StatelessWidget {
     super.key,
     required this.sheetKey,
     required this.name,
+    this.alone = false,
     required this.onNotToday,
     required this.onClose,
   });
@@ -537,12 +599,17 @@ class NotTodaySheet extends StatelessWidget {
 
   /// The commitment's name ("Gym").
   final String name;
+
+  /// A routine on its own: there is nowhere not to make it to.
+  final bool alone;
   final VoidCallback onNotToday;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final title = 'Not making it to the ${inLine(name)}?';
+    final title = alone
+        ? 'Leave this for now?'
+        : 'Not making it to the ${inLine(name)}?';
     return DragSheet(
       key: sheetKey,
       label: title,
@@ -564,9 +631,11 @@ class NotTodaySheet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                "That's fine. The list goes away until next time.",
-                style: TextStyle(
+              Text(
+                alone
+                    ? "That's fine. What you ticked stays on your day."
+                    : "That's fine. The list goes away until next time.",
+                style: const TextStyle(
                   fontSize: 15,
                   height: 1.4,
                   color: RhythmColors.inkMuted,
@@ -574,7 +643,7 @@ class NotTodaySheet extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               RhythmButton(
-                label: 'Not today',
+                label: alone ? 'Leave it' : 'Not today',
                 variant: RhythmButtonVariant.outline,
                 size: RhythmButtonSize.lg,
                 full: true,
@@ -650,11 +719,19 @@ class _NowKick extends StatelessWidget {
 }
 
 class _TaskRow extends StatelessWidget {
-  const _TaskRow({required this.task, required this.risk, required this.onTap});
+  const _TaskRow({
+    required this.task,
+    required this.risk,
+    required this.onTap,
+    this.earlier,
+  });
 
   final ReadyTask task;
   final TaskRisk risk;
   final VoidCallback onTap;
+
+  /// When it was done, if before this list ("8:04").
+  final String? earlier;
 
   @override
   Widget build(BuildContext context) {
@@ -685,6 +762,15 @@ class _TaskRow extends StatelessWidget {
           ),
         ),
         if (task.open) _Minutes(minutes: task.minutes, risk: risk),
+        if (earlier case final at?)
+          Text(
+            at,
+            style: const TextStyle(
+              fontSize: 14,
+              color: RhythmColors.inkMuted,
+              fontFeatures: RhythmType.tabular,
+            ),
+          ),
       ],
     );
     final items = task.items.map((i) => i.name);
@@ -728,6 +814,40 @@ class _TaskRow extends StatelessWidget {
   }
 }
 
+/// Over the steps done before this list: "Done this morning", and how to do one again.
+class _EarlierHead extends StatelessWidget {
+  const _EarlierHead({required this.when});
+
+  final String when;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    // Over the rail, which starts at the first step.
+    color: RhythmColors.surface,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Done $when',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: RhythmColors.accentText,
+              ),
+            ),
+          ),
+          const Text(
+            'swipe left to do again',
+            style: TextStyle(fontSize: 13, color: RhythmColors.inkMuted),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _ArrivalRow extends StatelessWidget {
   const _ArrivalRow({
     required this.title,
@@ -736,13 +856,15 @@ class _ArrivalRow extends StatelessWidget {
   });
 
   final String title;
-  final String at;
+
+  /// The start; null without one.
+  final String? at;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Press(
     onTap: onTap,
-    label: '$title, at $at',
+    label: at == null ? title : '$title, at $at',
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -768,7 +890,7 @@ class _ArrivalRow extends StatelessWidget {
             ),
           ),
           Text(
-            at,
+            at ?? '',
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
