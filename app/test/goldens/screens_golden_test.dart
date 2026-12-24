@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:ankr/data/log_edits.dart';
 import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/alarms/phone_ready.dart';
 import 'package:ankr/view/rhythm.dart';
@@ -25,6 +26,7 @@ import 'package:ankr/ui/press.dart';
 import 'package:ankr/update/apk_downloads.dart';
 import 'package:ankr/update/phone_updates.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../screens/today_page_test.dart'
     show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
@@ -440,6 +442,53 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     await expectScreen(tester, 'settings-task');
+  });
+
+  testWidgets('My rhythm: deleting a small item, a task and the gym', (
+    tester,
+  ) async {
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester);
+    await openStop(tester, '8:30 am, Gym');
+    final row = find.byWidgetPredicate(
+      (w) =>
+          w is Press &&
+          (w.label?.startsWith('Head out to the gym, about') ?? false),
+    );
+    await tester.runAsync(
+      () => Scrollable.ensureVisible(tester.element(row), alignment: 0.5),
+    );
+    await tester.pumpAndSettle();
+    await tap(row);
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField && w.decoration?.hintText == 'Add something small',
+      ),
+      'Protein bar',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tap(find.text('Protein bar'));
+    await expectScreen(tester, 'settings-item-delete');
+    await tap(pressLabelled('Delete Protein bar'));
+    await tap(find.text('Tap again'));
+    await expectScreen(tester, 'settings-item-deleted');
+    await tap(pressLabelled('Close Head out to the gym'));
+    final foot = find.text('Delete gym');
+    await tester.runAsync(() => tester.ensureVisible(foot));
+    await tester.pumpAndSettle();
+    await tester.pump(LogEdits.undoFor);
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-commitment-foot');
+    await tap(foot);
+    await tap(find.text('Tap again to delete'));
+    await expectScreen(tester, 'settings-commitment-deleted');
+    await tester.pump(LogEdits.undoFor);
   });
 
   testWidgets('My rhythm: a routine shared from the gym', (tester) async {

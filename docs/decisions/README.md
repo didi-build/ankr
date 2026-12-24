@@ -48,3 +48,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0038](./0038-not-today-and-lists-that-end.md)                                             | "Not today" tucked away, lists that end, and days that show only what happened (proposed)   |
 | [0039](./0039-missed-commitment-keeps-its-routine.md)                                      | A missed commitment leaves the day, and what was done of its routine stays (proposed)       |
 | [0040](./0040-edit-and-delete-logs.md)                                                     | Notes can be changed, and logs, gyms and wake-ups deleted with an Undo (proposed)           |
+| [0041](./0041-my-rhythm-deletes-the-same-way.md)                                           | My rhythm deletes the way Today does (proposed)                                             |

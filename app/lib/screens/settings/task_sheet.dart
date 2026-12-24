@@ -11,9 +11,10 @@ import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/drag_sheet.dart';
 import '../../ui/name_field.dart';
-import '../../ui/press.dart';
 import '../../ui/reorder_handle.dart';
 import '../../ui/settings_list.dart';
+import '../../ui/two_tap_delete.dart';
+import '../../view/format.dart' show inLine;
 import 'task_list.dart' show AddLink;
 
 /// What the sheet asks of the page. Items go by their place in the list.
@@ -47,7 +48,7 @@ class TaskSheet extends StatelessWidget {
     this.about,
     this.onUsual,
     this.onRoutine,
-    this.removeText = 'Remove this task',
+    this.leaveOutOf,
     this.onClosing,
     this.onClose,
   });
@@ -68,7 +69,9 @@ class TaskSheet extends StatelessWidget {
 
   /// Opens the routine it came from, to change it everywhere.
   final VoidCallback? onRoutine;
-  final String removeText;
+
+  /// The commitment a shared step would be left out of; null when removing it deletes it.
+  final String? leaveOutOf;
   final VoidCallback? onClosing;
   final VoidCallback? onClose;
 
@@ -151,24 +154,15 @@ class TaskSheet extends StatelessWidget {
                   style: _hint,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Press(
-                    onTap: a.remove,
-                    label: 'Remove ${t.name}',
-                    child: SizedBox(
-                      height: 48,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: 1,
-                        child: Text(removeText, style: _quiet),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              const SizedBox(height: 8),
+              if (leaveOutOf case final plan?)
+                TwoTapDelete(
+                  label: 'Leave out of ${inLine(plan)}',
+                  again: 'Tap again to leave out',
+                  onDelete: a.remove,
+                )
+              else
+                TwoTapDelete(label: 'Delete this task', onDelete: a.remove),
             ],
           ),
         ),
@@ -177,8 +171,8 @@ class TaskSheet extends StatelessWidget {
   }
 }
 
-/// A small thing: its handle, its name to edit, and × to take it off.
-class _ItemRow extends StatelessWidget {
+/// A small thing: its handle and its name, which opens to edit it, with Delete beside it while open.
+class _ItemRow extends StatefulWidget {
   const _ItemRow({
     super.key,
     required this.item,
@@ -193,44 +187,70 @@ class _ItemRow extends StatelessWidget {
   final TaskActions actions;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 50),
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: RhythmColors.lineSoft)),
-    ),
-    child: Row(
-      children: [
-        NoSheetDrag(
-          child: ReorderHandle(
-            index: index,
-            what: item,
-            onUp: index == 0 ? null : () => actions.itemMove(index, index - 1),
-            onDown: index == count - 1
-                ? null
-                : () => actions.itemMove(index, index + 1),
+  State<_ItemRow> createState() => _ItemRowState();
+}
+
+class _ItemRowState extends State<_ItemRow> {
+  bool _editing = false;
+
+  void _delete() {
+    final _ItemRow(:actions, :index) = widget;
+    // A name still being typed is saved as its field loses focus, and the item goes after that.
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => actions.itemRemove(index))
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _ItemRow(:item, :index, :count, :actions) = widget;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 50),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: RhythmColors.lineSoft)),
+      ),
+      child: Row(
+        children: [
+          NoSheetDrag(
+            child: ReorderHandle(
+              index: index,
+              what: item,
+              onUp: index == 0
+                  ? null
+                  : () => actions.itemMove(index, index - 1),
+              onDown: index == count - 1
+                  ? null
+                  : () => actions.itemMove(index, index + 1),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: NameField(
-            name: item,
-            label: 'Don’t forget',
-            style: _item,
-            onDone: (name) => actions.itemRename(index, name),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (editing) => setState(() => _editing = editing),
+              child: NameField(
+                name: item,
+                label: 'Don’t forget',
+                style: _item,
+                onDone: (name) => actions.itemRename(index, name),
+              ),
+            ),
           ),
-        ),
-        Press(
-          onTap: () => actions.itemRemove(index),
-          label: 'Remove $item',
-          child: const SizedBox(
-            width: 44,
-            height: 44,
-            child: Center(child: Text('×', style: _cross)),
-          ),
-        ),
-      ],
-    ),
-  );
+          if (_editing) ...[
+            const SizedBox(width: 12),
+            TwoTapDelete(
+              label: 'Delete $item',
+              text: 'Delete',
+              again: 'Tap again',
+              onDelete: _delete,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// The empty line at the end of the list: what's typed is added with the keyboard's Done, which
@@ -331,20 +351,6 @@ const _hint = TextStyle(
   fontFamily: RhythmType.family,
   fontSize: 14,
   height: 1.4,
-  fontWeight: FontWeight.w500,
-  color: RhythmColors.inkMuted,
-);
-
-const _quiet = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 14,
-  fontWeight: FontWeight.w700,
-  color: RhythmColors.inkMuted,
-);
-
-const _cross = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 22,
   fontWeight: FontWeight.w500,
   color: RhythmColors.inkMuted,
 );

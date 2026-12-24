@@ -225,41 +225,6 @@ class AddLink extends StatelessWidget {
   );
 }
 
-/// What was just removed, with Undo.
-class UndoLine extends StatelessWidget {
-  const UndoLine({super.key, required this.name, this.onUndo});
-
-  final String name;
-  final VoidCallback? onUndo;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 44,
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              'Removed “$name”.',
-              style: mutedText,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-        Press(
-          onTap: onUndo,
-          label: 'Undo',
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Text('Undo', style: linkText),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 const mutedText = TextStyle(
   fontFamily: RhythmType.family,
   fontSize: 14,

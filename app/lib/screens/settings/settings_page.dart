@@ -39,6 +39,7 @@ import '../../ui/account_sheet.dart';
 import '../../ui/drag_sheet.dart';
 import '../../ui/toast.dart';
 import '../../update/app_updater.dart';
+import '../../view/format.dart' show inLine;
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart';
@@ -208,9 +209,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// What the screen shows after this visit's taps; null shows what the phone knows.
   Routines? _routines;
-
-  /// The task or routine just removed, for Undo, until the next change.
-  Removal? _removed;
   static const _uuid = Uuid();
 
   Routines? _knownRoutines(AppServices services) => routinesOnPhone(
@@ -220,13 +218,29 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 
   /// Shows [next] at once and saves it; null (a tap past a limit) changes nothing.
-  void _change(Routines? next, {Removal? removed}) {
+  void _change(Routines? next) {
     if (next == null) return;
-    setState(() {
-      _routines = next;
-      _removed = removed;
-    });
-    AppScope.of(context).outbox.saveRoutines(next).ignore();
+    final services = AppScope.of(context);
+    // Undo puts all the settings back, so the next change ends it and loses nothing.
+    services.edits.settle().ignore();
+    setState(() => _routines = next);
+    services.outbox.saveRoutines(next).ignore();
+  }
+
+  /// [_change] for something taken away: [said] ("Gym deleted") shows with Undo, which works from
+  /// any page.
+  void _takeAway(Routines Function() current, Routines? next, String said) {
+    if (next == null) return;
+    final AppServices(:edits, :outbox) = AppScope.of(context);
+    final before = current();
+    _change(next);
+    edits
+        .offerUndo(
+          said,
+          () =>
+              mounted ? _change(before) : outbox.saveRoutines(before).ignore(),
+        )
+        .ignore();
   }
 
   Future<int?> _pickTime(int minutes) async {
@@ -257,10 +271,7 @@ class _SettingsPageState extends State<SettingsPage> {
     taskMove: (id, from, to) => _change(moveTask(current(), id, from, to)),
     test: (id) =>
         _testCommitment(current().commitments.firstWhere((c) => c.id == id)),
-    undo: _undo,
   );
-
-  void _undo() => _change(_removed?.before);
 
   /// Adds a task to a commitment or a routine, and opens it to be named.
   void _addTask(Routines Function() current, String ownerId) {
@@ -274,25 +285,34 @@ class _SettingsPageState extends State<SettingsPage> {
   TaskActions _taskActions(
     Routines Function() current,
     String id,
-    String taskId,
-  ) => TaskActions(
-    rename: (name) => _change(renameTask(current(), id, taskId, name)),
-    step: (delta) => _change(stepTask(current(), id, taskId, delta)),
+    RoutineTask task, {
+    String? leaveOutOf,
+  }) => TaskActions(
+    rename: (name) => _change(renameTask(current(), id, task.id, name)),
+    step: (delta) => _change(stepTask(current(), id, task.id, delta)),
     remove: () {
       // Once the sheet has slid away, so it doesn't vanish from under the finger.
       _afterTask = () {
-        final done = removeTask(current(), id, taskId);
-        if (done != null) _change(done.routines, removed: done.removal);
+        _takeAway(
+          current,
+          removeTask(current(), id, task.id),
+          leaveOutOf == null
+              ? '${task.name} deleted'
+              : '${task.name} left out of ${inLine(leaveOutOf)}',
+        );
       };
       _taskSheet.currentState?.close();
     },
-    itemAdd: (item) => _change(addTaskItem(current(), id, taskId, item)),
+    itemAdd: (item) => _change(addTaskItem(current(), id, task.id, item)),
     itemRename: (index, item) =>
-        _change(renameTaskItem(current(), id, taskId, index, item)),
-    itemRemove: (index) =>
-        _change(removeTaskItem(current(), id, taskId, index)),
+        _change(renameTaskItem(current(), id, task.id, index, item)),
+    itemRemove: (index) => _takeAway(
+      current,
+      removeTaskItem(current(), id, task.id, index),
+      '${tasksOf(current(), id)!.firstWhere((t) => t.id == task.id).items[index]} deleted',
+    ),
     itemMove: (from, to) =>
-        _change(moveTaskItem(current(), id, taskId, from, to)),
+        _change(moveTaskItem(current(), id, task.id, from, to)),
   );
 
   WakeActions _wakeActions(Routines Function() current) => WakeActions(
@@ -328,10 +348,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _closeStop() {
     ShellScope.of(context).setBack(null);
-    setState(() {
-      _open = null;
-      _removed = null;
-    });
+    setState(() => _open = null);
   }
 
   // The sheet of a task, over the page of its commitment or routine.
@@ -361,11 +378,17 @@ class _SettingsPageState extends State<SettingsPage> {
         .where((c) => c.id == open.ownerId)
         .firstOrNull;
     final routine = routineOf(routines, task);
+    final leaveOutOf = routine == null ? null : commitment?.name;
     return TaskSheet(
       sheetKey: _taskSheet,
       task: task,
       isNew: open.isNew,
-      actions: _taskActions(current, open.ownerId, open.taskId),
+      actions: _taskActions(
+        current,
+        open.ownerId,
+        task,
+        leaveOutOf: leaveOutOf,
+      ),
       about: switch ((commitment, routine)) {
         (null, _) =>
           usersOf(routines, open.ownerId).isEmpty
@@ -386,9 +409,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _afterTask = () => _openStop(RoutineStop(routine.id));
               _taskSheet.currentState?.close();
             },
-      removeText: routine != null && commitment != null
-          ? 'Leave out of ${commitment.name}'
-          : 'Remove this task',
+      leaveOutOf: leaveOutOf,
       onClosing: _pageSheetClosing,
       onClose: () {
         final after = _afterTask;
@@ -422,8 +443,14 @@ class _SettingsPageState extends State<SettingsPage> {
       shared: routines.shared,
       onToggle: (routineId) {
         if (usesRoutine(commitment, routineId)) {
-          final done = stopUsingRoutine(current(), id, routineId);
-          if (done != null) _change(done.routines, removed: done.removal);
+          final name = routines.shared
+              .firstWhere((x) => x.id == routineId)
+              .name;
+          _takeAway(
+            current,
+            stopUsingRoutine(current(), id, routineId),
+            '$name left out of ${inLine(commitment.name)}',
+          );
         } else {
           _change(useRoutine(current(), id, routineId));
         }
@@ -571,14 +598,18 @@ class _SettingsPageState extends State<SettingsPage> {
           key: ValueKey('page:$id'),
           commitment: routines.commitments.firstWhere((c) => c.id == id),
           routines: routines,
-          removed: _removed?.ownerId == id ? _removed : null,
           actions: _routineActions(current),
           sound: _sounds?[AlarmSoundKind.commitment],
           onSound: pick(AlarmSoundKind.commitment),
           onStyle: (style) => _change(setCommitmentStyle(current(), id, style)),
           onVibrate: (on) => _change(setCommitmentVibrate(current(), id, on)),
           onRemove: () {
-            _change(removeCommitment(current(), id));
+            final gone = current().commitments.firstWhere((c) => c.id == id);
+            _takeAway(
+              current,
+              removeCommitment(current(), id),
+              '${gone.name} deleted',
+            );
             _closeStop();
           },
           onBack: _closeStop,
@@ -590,16 +621,19 @@ class _SettingsPageState extends State<SettingsPage> {
           key: ValueKey('page:$id'),
           routine: routines.shared.firstWhere((x) => x.id == id),
           routines: routines,
-          removed: _removed?.ownerId == id ? _removed : null,
           onRename: (name) => _change(renameRoutine(current(), id, name)),
           onOpen: (taskId) => _openTask(id, taskId),
           onMove: (from, to) => _change(moveTask(current(), id, from, to)),
           onAdd: () => _addTask(current, id),
-          onUndo: _undo,
           onCommitment: (commitmentId) =>
               _openStop(CommitmentStop(commitmentId)),
           onRemove: () {
-            _change(removeRoutine(current(), id));
+            final gone = current().shared.firstWhere((x) => x.id == id);
+            _takeAway(
+              current,
+              removeRoutine(current(), id),
+              '${gone.name} deleted',
+            );
             _closeStop();
           },
           onBack: _closeStop,

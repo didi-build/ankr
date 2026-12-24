@@ -1,4 +1,4 @@
-// Delete at the foot of an edit sheet, in two taps (Didi, 2026-12-24): quiet grey words until the
+// Delete at the foot of where something is edited, in two taps (Didi, 2026-12-24): quiet grey words until the
 // first tap turns them into a red "Tap again to delete"; the second deletes. Left alone they calm
 // down again. Muted red is for deleting only.
 
@@ -10,10 +10,22 @@ import '../theme/rhythm.dart';
 import 'press.dart';
 
 class TwoTapDelete extends StatefulWidget {
-  const TwoTapDelete({super.key, required this.label, required this.onDelete});
+  const TwoTapDelete({
+    super.key,
+    required this.label,
+    this.text,
+    this.again = 'Tap again to delete',
+    required this.onDelete,
+  });
 
   /// "Delete lunch"
   final String label;
+
+  /// Fewer words on screen, where [label] doesn't fit.
+  final String? text;
+
+  /// What it says between the two taps.
+  final String again;
   final VoidCallback onDelete;
 
   /// How long it waits for the second tap.
@@ -48,19 +60,18 @@ class _TwoTapDeleteState extends State<TwoTapDelete> {
 
   @override
   Widget build(BuildContext context) {
-    final label = _armed ? 'Tap again to delete' : widget.label;
     return Semantics(
       liveRegion: _armed,
       child: Press(
         onTap: _tap,
-        label: label,
+        label: _armed ? widget.again : widget.label,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Center(
             heightFactor: 1,
             child: ExcludeSemantics(
               child: Text(
-                label,
+                _armed ? widget.again : widget.text ?? widget.label,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: RhythmType.family,

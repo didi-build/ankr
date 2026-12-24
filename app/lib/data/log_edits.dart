@@ -1,7 +1,7 @@
 // Changing and deleting what was logged (ADR 0040), from Today and Looking back. A deleted log,
 // gym or wake-up leaves the screens at once; for [undoFor] an Undo brings it back, and only then
 // does the delete go in the outbox. Leaving the app sends it straight away, so closing Ankr never
-// loses it. The value is the notice on screen: what just happened, with or without Undo.
+// loses it. What My rhythm deletes gets the same Undo (ADR 0041). The value is the notice on screen: what just happened, with or without Undo.
 
 import 'dart:async';
 
@@ -30,6 +30,9 @@ class LogEdits extends ValueNotifier<EditNotice?> {
   /// The held log's photos, to drop from the phone once its delete can't be undone.
   List<String> _photoIds = const [];
 
+  /// Undoes what [offerUndo] offers; null for a held delete.
+  VoidCallback? _putBack;
+
   /// Replaces a log's note; a blank one takes it away.
   Future<void> saveNote(String entryId, String note) async {
     await settle();
@@ -57,10 +60,19 @@ class LogEdits extends ValueNotifier<EditNotice?> {
     _say((text: '$name deleted', canUndo: true), undoFor);
   }
 
+  /// Offers Undo for a change already made and saved: [undo] puts it back.
+  Future<void> offerUndo(String text, VoidCallback undo) async {
+    await settle();
+    _putBack = undo;
+    _say((text: text, canUndo: true), undoFor);
+  }
+
   void undo() {
+    final putBack = _putBack;
     _outbox.undoHeld();
     _photoIds = const [];
     _close();
+    putBack?.call();
   }
 
   /// Ends the chance to undo now and sends the delete, if there is one.
@@ -79,6 +91,7 @@ class LogEdits extends ValueNotifier<EditNotice?> {
   }
 
   void _close() {
+    _putBack = null;
     _timer?.cancel();
     _timer = null;
     value = null;

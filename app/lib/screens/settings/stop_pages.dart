@@ -10,9 +10,10 @@ import '../../theme/rhythm.dart';
 import '../../ui/page_button.dart';
 import '../../ui/press.dart';
 import '../../ui/settings_list.dart';
+import '../../ui/two_tap_delete.dart';
+import '../../view/format.dart' show inLine;
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
-import '../../view/routine_settings.dart' show Removal;
 import 'routine_sections.dart';
 import 'settings_screen.dart' show NoticeLine, RhythmPage;
 
@@ -261,7 +262,6 @@ class CommitmentPage extends StatelessWidget {
     super.key,
     required this.commitment,
     required this.routines,
-    this.removed,
     this.actions,
     this.sound,
     this.onSound,
@@ -276,7 +276,6 @@ class CommitmentPage extends StatelessWidget {
 
   /// All the settings, for the shared routines behind its tasks.
   final Routines routines;
-  final Removal? removed;
   final RoutineActions? actions;
 
   /// The phone's sound name for commitment alarms (null off a phone: no row).
@@ -303,7 +302,6 @@ class CommitmentPage extends StatelessWidget {
           key: ValueKey('commitment:${c.id}'),
           commitment: c,
           routines: routines,
-          removed: removed,
           actions: a,
         ),
         ReachSection(
@@ -322,21 +320,13 @@ class CommitmentPage extends StatelessWidget {
               ? 'Today still shows it, with its get ready steps.'
               : 'One sound for every commitment.',
         ),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: PageButton(
-                text: 'Test alarm',
-                label: 'Test the ${c.name} alarm',
-                onTap: a == null ? null : () => a.test(c.id),
-              ),
-            ),
-            Expanded(
-              child: RemoveButton(what: c.name, onRemove: onRemove),
-            ),
-          ],
+        PageButton(
+          text: 'Test alarm',
+          label: 'Test the ${c.name} alarm',
+          onTap: a == null ? null : () => a.test(c.id),
         ),
+        if (onRemove case final remove?)
+          TwoTapDelete(label: 'Delete ${inLine(c.name)}', onDelete: remove),
       ],
     );
   }
