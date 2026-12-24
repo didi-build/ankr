@@ -8,7 +8,6 @@
 
 import 'package:flutter/widgets.dart';
 
-import '../data/models.dart' show DayRun;
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
@@ -27,7 +26,7 @@ class DayStrip extends StatefulWidget {
     super.key,
     required this.day,
     this.onEditLog,
-    this.onDeleteRun,
+    this.onEditCommitment,
   });
 
   final DayStripData day;
@@ -35,8 +34,8 @@ class DayStrip extends StatefulWidget {
   /// Edit on an opened log.
   final ValueChanged<DayLog>? onEditLog;
 
-  /// Takes an opened commitment, called [name], off this day (ADR 0040).
-  final void Function(DayRun run, String name)? onDeleteRun;
+  /// Edit on an opened commitment.
+  final ValueChanged<CommitmentDay>? onEditCommitment;
 
   @override
   State<DayStrip> createState() => _DayStripState();
@@ -209,10 +208,9 @@ class _DayStripState extends State<DayStrip>
                     ),
                     final CommitmentDay c => CommitmentDetail(
                       commitment: c,
-                      day: dayInLine(day.label),
-                      onDelete: widget.onDeleteRun == null
+                      onEdit: widget.onEditCommitment == null
                           ? null
-                          : () => widget.onDeleteRun!(c.run, c.name),
+                          : () => widget.onEditCommitment!(c),
                     ),
                     _ => const SizedBox(),
                   },

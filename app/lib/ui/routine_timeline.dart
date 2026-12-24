@@ -5,15 +5,13 @@
 
 import 'package:flutter/widgets.dart';
 
-import '../data/models.dart' show DayRun;
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
-import '../view/format.dart' show inLine;
 import '../view/routine_day.dart';
+import 'edit_pill.dart';
 import 'press.dart';
 import 'rhythm_button.dart';
-import 'two_tap_delete.dart';
 
 const _timeWidth = 40.0;
 const _railWidth = 14.0;
@@ -48,8 +46,8 @@ class RoutineTimeline extends StatefulWidget {
     super.key,
     required this.rows,
     this.onOpenReady,
-    this.onWake,
-    this.onDelete,
+    this.onEditWake,
+    this.onEditReady,
   });
 
   final List<RoutineRow> rows;
@@ -57,18 +55,24 @@ class RoutineTimeline extends StatefulWidget {
   /// "Open checklist" on a running get-ready block.
   final void Function(String runId)? onOpenReady;
 
-  /// A tap on "Up", once up.
-  final ValueChanged<WakeRow>? onWake;
+  /// Edit on "Up", once up and opened (ADR 0040).
+  final ValueChanged<WakeRow>? onEditWake;
 
-  /// Takes a finished block, called [name], off the day (ADR 0040).
-  final void Function(DayRun run, String name)? onDelete;
+  /// Edit on a finished get-ready block, once opened.
+  final ValueChanged<ReadyBlock>? onEditReady;
 
   @override
   State<RoutineTimeline> createState() => _RoutineTimelineState();
 }
 
 class _RoutineTimelineState extends State<RoutineTimeline> {
+  /// What is opened: a block's id, or [_wake].
   final _open = <String>{};
+  static const _wake = 'wake';
+
+  void _toggle(String id) => setState(() {
+    if (!_open.remove(id)) _open.add(id);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +94,12 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                   key: const ValueKey('routine-wake'),
                   time: row.time,
                   dot: _Dot(filled: row.up),
-                  body: _Wake(row: row, onTap: widget.onWake),
+                  body: _Wake(
+                    row: row,
+                    open: _open.contains(_wake),
+                    onToggle: () => _toggle(_wake),
+                    onEdit: widget.onEditWake,
+                  ),
                 ),
                 ReadyBlock() => _Row(
                   key: ValueKey('routine-ready-${row.id}'),
@@ -102,13 +111,9 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                   body: _ReadyCard(
                     block: row,
                     open: _open.contains(row.id),
-                    onToggle: () => setState(() {
-                      if (!_open.remove(row.id)) {
-                        _open.add(row.id);
-                      }
-                    }),
+                    onToggle: () => _toggle(row.id),
                     onOpenReady: widget.onOpenReady,
-                    onDelete: widget.onDelete,
+                    onEdit: widget.onEditReady,
                   ),
                 ),
                 CommitmentRow() => _Row(
@@ -145,12 +150,19 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
   }
 }
 
-/// "Up", and once up, a tap to take it off the day.
+/// "Up", and once up, a tap shows Edit.
 class _Wake extends StatelessWidget {
-  const _Wake({required this.row, this.onTap});
+  const _Wake({
+    required this.row,
+    required this.open,
+    required this.onToggle,
+    this.onEdit,
+  });
 
   final WakeRow row;
-  final ValueChanged<WakeRow>? onTap;
+  final bool open;
+  final VoidCallback onToggle;
+  final ValueChanged<WakeRow>? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -161,12 +173,32 @@ class _Wake extends StatelessWidget {
         Text(row.line, style: _line),
       ],
     );
-    final tap = onTap;
-    if (tap == null || row.run == null) return words;
-    return Press(
-      onTap: () => tap(row),
-      label: 'Up. ${row.line}. Change',
-      child: ExcludeSemantics(child: words),
+    final edit = onEdit;
+    if (edit == null || row.run == null) return words;
+    return Row(
+      children: [
+        Expanded(
+          child: Press(
+            onTap: onToggle,
+            label: 'Up. ${row.line}. ${open ? 'Hide' : 'Show'} Edit',
+            // As tall as the pill, so opening it moves nothing.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: ExcludeSemantics(child: words),
+            ),
+          ),
+        ),
+        if (open)
+          Padding(
+            // In line with the pill in the card below.
+            padding: const EdgeInsets.only(left: 8, right: 16),
+            child: EditPill(
+              what: 'wake-up',
+              color: RhythmColors.surface,
+              onTap: () => edit(row),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -285,25 +317,27 @@ class _ReadyCard extends StatelessWidget {
     required this.open,
     required this.onToggle,
     this.onOpenReady,
-    this.onDelete,
+    this.onEdit,
   });
 
   final ReadyBlock block;
   final bool open;
   final VoidCallback onToggle;
   final void Function(String runId)? onOpenReady;
-  final void Function(DayRun run, String name)? onDelete;
+  final ValueChanged<ReadyBlock>? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final progress = block.progress;
     final runId = block.runId;
+    final editable = open && onEdit != null && block.run != null;
     return Press(
       onTap: onToggle,
       label: '${block.title}, ${block.status}. ${open ? 'Hide' : 'Show'} tasks',
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        // The pill brings its own room.
+        padding: EdgeInsets.fromLTRB(14, editable ? 1 : 12, 14, 12),
         decoration: BoxDecoration(
           color: RhythmColors.surface,
           borderRadius: const BorderRadius.all(Radius.circular(16)),
@@ -317,19 +351,40 @@ class _ReadyCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text(block.title, style: _title)),
-                const SizedBox(width: 8),
-                // Shares the line with the title: a long status wraps.
-                Flexible(
-                  child: Text(
-                    open ? 'Hide' : block.status,
-                    textAlign: TextAlign.end,
-                    style: _line.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: RhythmColors.accentText,
-                    ),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(child: Text(block.title, style: _title)),
+                      if (open)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: RotatedBox(
+                            quarterTurns: 2,
+                            child: RhythmIcon(
+                              RhythmIcons.chevronDown,
+                              size: 16,
+                              color: RhythmColors.inkMuted,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                if (editable)
+                  EditPill(what: block.name, onTap: () => onEdit!(block))
+                else
+                  // Shares the line with the title: a long status wraps.
+                  Flexible(
+                    child: Text(
+                      block.status,
+                      textAlign: TextAlign.end,
+                      style: _line.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: RhythmColors.accentText,
+                      ),
+                    ),
+                  ),
               ],
             ),
             if (progress != null) ...[
@@ -379,12 +434,6 @@ class _ReadyCard extends StatelessWidget {
                   onPressed: () => onOpenReady!(runId),
                 ),
               ],
-              if (block.run case final run? when onDelete != null)
-                DeleteFromDay(
-                  name: inLine(block.name),
-                  day: 'today',
-                  onDelete: () => onDelete!(run, block.name),
-                ),
             ],
           ],
         ),

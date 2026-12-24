@@ -10,9 +10,9 @@ Some logs are accidents, such as a gym from trying out the alarm's real button. 
 
 ## Decision
 
-1. **A food log has an Edit button** where it opens (Today's pager, the day card on Looking back). Its sheet has the note, Save and Delete. Only the note can change.
-2. **A gym is deleted under its opened task list, a wake-up from a tap on "Up"** (Today). That takes off what happened on that day only: the plan in My rhythm and its alarms stay. Only something that happened can be deleted, not a plan or a running checklist ("Not today" does that, 0038).
-3. **Delete takes two taps, then Undo stays for 7 s.** The button calms down after 4 s without a second tap.
+1. **There is one way, for everything that can be changed:** open it, tap the Edit at its top right, and the same sheet comes up. It says what it is, holds what can change, has one button, and has Delete at its foot in quiet grey words. Nothing on Today or Looking back itself says delete.
+2. **What the sheet holds:** a food log has its note and Save. A gym or a wake-up has nothing to change yet, so it says that the plan in My rhythm and its alarms stay, with Done. Only something that happened gets an Edit, not a plan or a running checklist ("Not today" lets that go, 0038).
+3. **Delete takes two taps, then Undo stays for 7 s.** The words turn into a red "Tap again to delete", and calm down after 4 s without a second tap.
 4. **The phone holds the delete until Undo runs out**, then puts it in the outbox. The day shows it as gone at once. Leaving the app, signing out, or another change sends it straight away. What still waited to send for that log is dropped, so a log deleted offline never uploads its photos.
 5. **The server gets two routes:** `PUT /api/entries/{id}/note` replaces the note, the last change winning, and `DELETE /api/entries/{id}` removes the photo files, then the rows. Both can be repeated safely.
 6. **A deleted run leaves a mark.** The phone sends the run once more as `{ kind, commitmentId, deleted: true }` through the existing `PUT /api/runs/{id}`. It replaces everything the run held, and no later copy replaces it.
@@ -20,6 +20,7 @@ Some logs are accidents, such as a gym from trying out the alarm's real button. 
 
 ## Reasons
 
+- Didi asked for one consistent way with Delete further out of sight (2026-12-24), after a first version deleted a log in its sheet, a gym in the page and a wake-up in a popup. "Edit" is a word because three dots alone went unseen.
 - Holding the delete on the phone keeps Undo simple: nothing has to be restored, on the server or in photo storage.
 - A run needs the mark because its alarm code on the phone can still send a later copy (the "Still up?" answer), and because Today would otherwise show the gym as still to come. An entry has no second author, and its requests leave the outbox in order.
 - Files before rows, as in Delete account (0020): a failure in between leaves an entry the retry can finish, never orphan photos.

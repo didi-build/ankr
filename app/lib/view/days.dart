@@ -156,12 +156,6 @@ String _stripLabel(DayKey day, DayKey today) {
   return shortDayLabel(day);
 }
 
-/// A strip's label inside a sentence: "today", "yesterday", "Monday", "Tue, Dec 1".
-String dayInLine(String label) => switch (label) {
-  'Today' || 'Yesterday' => label.toLowerCase(),
-  _ => label,
-};
-
 /// One strip per day with logs or a routine (the wake alarm, a commitment), newest first.
 List<DayStripData> buildStrips(
   List<DayView> days,

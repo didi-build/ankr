@@ -678,15 +678,19 @@ void main() {
     await open(tester);
     await tap(find.text('Ready for gym'));
     await expectScreen(tester, 'edit-gym-open');
-    await tap(find.text('Delete gym from today'));
+    await tap(pressLabelled('Edit Gym'));
+    await expectScreen(tester, 'edit-gym-sheet');
+    await tap(find.text('Delete gym'));
     await expectScreen(tester, 'edit-gym-armed');
     await tap(find.text('Tap again to delete'));
     await expectScreen(tester, 'edit-gym-deleted');
     await tap(find.text('Undo'));
 
     await tap(find.text('Up'));
+    await expectScreen(tester, 'edit-wake-open');
+    await tap(pressLabelled('Edit wake-up'));
     await expectScreen(tester, 'edit-wake');
-    await tap(find.text('Keep it'));
+    await tap(find.text('Done'));
 
     await tap(pressLabelled('Open Lunch, 12:10'));
     await expectScreen(tester, 'edit-log-open');

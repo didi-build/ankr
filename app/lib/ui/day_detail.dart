@@ -6,11 +6,9 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
 import '../view/days.dart';
-import '../view/format.dart' show inLine;
 import '../view/routine_history.dart';
 import 'edit_pill.dart';
 import 'photo.dart';
-import 'two_tap_delete.dart';
 
 const _padding = EdgeInsets.fromLTRB(10, 4, 10, 4);
 
@@ -22,20 +20,12 @@ const _row = TextStyle(
   fontFeatures: RhythmType.tabular,
 );
 
-/// Each task with its done time (or skipped), then the arrival, and Delete for that day.
+/// Its name and time, each task with its done time (or skipped), then the arrival.
 class CommitmentDetail extends StatelessWidget {
-  const CommitmentDetail({
-    super.key,
-    required this.commitment,
-    this.day = '',
-    this.onDelete,
-  });
+  const CommitmentDetail({super.key, required this.commitment, this.onEdit});
 
   final CommitmentDay commitment;
-
-  /// "today", "Monday"
-  final String day;
-  final VoidCallback? onDelete;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +34,7 @@ class CommitmentDetail extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          _Head(name: commitment.name, time: commitment.time, onEdit: onEdit),
           for (final t in commitment.tasks)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -77,16 +68,35 @@ class CommitmentDetail extends StatelessWidget {
                 style: _row.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
-          if (onDelete case final delete?)
-            DeleteFromDay(
-              name: inLine(commitment.name),
-              day: day,
-              onDelete: delete,
-            ),
         ],
       ),
     );
   }
+}
+
+/// What was opened and when, with Edit at the end.
+class _Head extends StatelessWidget {
+  const _Head({required this.name, required this.time, this.onEdit});
+
+  final String name;
+  final String time;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    // The pill brings its own room.
+    padding: EdgeInsets.symmetric(vertical: onEdit == null ? 4 : 0),
+    child: Row(
+      children: [
+        Expanded(child: Text(name, style: _row)),
+        Text(time, style: _row.copyWith(color: RhythmColors.inkMuted)),
+        if (onEdit case final edit?) ...[
+          const SizedBox(width: 8),
+          EditPill(what: name, color: RhythmColors.surface, onTap: edit),
+        ],
+      ],
+    ),
+  );
 }
 
 /// A log's name and time, all of its photos at once (a swipe goes to the next log, so none may
@@ -115,27 +125,7 @@ class LogDetail extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            // The pill brings its own room.
-            padding: EdgeInsets.symmetric(vertical: onEdit == null ? 4 : 0),
-            child: Row(
-              children: [
-                Expanded(child: Text(log.name, style: _row)),
-                Text(
-                  log.time,
-                  style: _row.copyWith(color: RhythmColors.inkMuted),
-                ),
-                if (onEdit case final edit?) ...[
-                  const SizedBox(width: 8),
-                  EditPill(
-                    what: log.name,
-                    color: RhythmColors.surface,
-                    onTap: edit,
-                  ),
-                ],
-              ],
-            ),
-          ),
+          _Head(name: log.name, time: log.time, onEdit: onEdit),
           const SizedBox(height: 2),
           if (wide == 1)
             _photo(

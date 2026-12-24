@@ -326,7 +326,11 @@ void main() {
     }
 
     await tap(find.text('0/5'));
-    await tap(find.text('Delete gym from Friday'));
+    // In view once opened. Scrolling to it would also swipe the day's pages sideways.
+    await tester.tap(pressLabelled('Edit Gym'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friday · arrived 8:33'), findsOneWidget);
+    await tap(find.text('Delete gym'));
     await tap(find.text('Tap again to delete'));
     expect(find.text('Gym deleted'), findsOneWidget);
     expect(find.text('0/5'), findsNothing);
@@ -344,7 +348,7 @@ void main() {
     expect(find.text('Soup and toast').hitTestable(), findsOneWidget);
 
     await tap(pressLabelled('Edit Lunch'));
-    await tap(find.text('Delete this log'));
+    await tap(find.text('Delete lunch'));
     await tap(find.text('Tap again to delete'));
     expect(find.text('Lunch deleted'), findsOneWidget);
     expect(lunch, findsOneWidget, reason: 'today’s own lunch stays');

@@ -1,5 +1,5 @@
-// "Edit" on an opened log (Today's pager, Looking back's day card): a pencil and the word, since
-// three dots alone went unseen (Didi, 2026-12-24).
+// "Edit", at the top right of anything opened on Today or Looking back: the one way to change or
+// delete it (ADR 0040). A pencil and the word, since three dots alone went unseen (Didi, 2026-12-24).
 
 import 'package:flutter/widgets.dart';
 
@@ -16,7 +16,7 @@ class EditPill extends StatelessWidget {
     this.color = RhythmColors.ground,
   });
 
-  /// The log's name, for a screen reader: "Edit Lunch".
+  /// Its name, for a screen reader: "Edit Lunch".
   final String what;
   final VoidCallback onTap;
   final Color color;

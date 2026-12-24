@@ -113,9 +113,8 @@ class _DaysPageState extends State<DaysPage> {
                                 day: strip,
                                 onEditLog: (log) =>
                                     _edit(services, log, strip.label),
-                                onDeleteRun: (run, name) => services.edits
-                                    .deleteRun(run, name: name)
-                                    .ignore(),
+                                onEditCommitment: (c) =>
+                                    _editCommitment(services, c, strip.label),
                               ),
                             ),
                         ],
@@ -167,6 +166,21 @@ class _DaysPageState extends State<DaysPage> {
           photoIds: [for (final p in log.photos) ?p.id],
         );
       case null:
+    }
+  }
+
+  Future<void> _editCommitment(
+    AppServices services,
+    CommitmentDay c,
+    String day,
+  ) async {
+    if (await showRunSheet(
+      context,
+      title: c.name,
+      when: c.arrival == null ? day : '$day · arrived ${c.time}',
+      name: c.name,
+    )) {
+      await services.edits.deleteRun(c.run, name: c.name);
     }
   }
 

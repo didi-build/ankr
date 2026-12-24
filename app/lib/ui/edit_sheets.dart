@@ -1,5 +1,6 @@
-// The sheets behind Edit and behind Today's "Up" (ADR 0040): a log's note with Save and Delete, and
-// taking a wake-up off the day. Each is a route of its own, so Android's back closes the sheet and
+// The sheet behind every Edit (ADR 0040), always built the same: what it is, what can change, one
+// button, and Delete at the foot. A log has its note and Save; a commitment or a wake-up has nothing
+// to change yet, so it says what Delete leaves alone. Each is a route of its own, so Android's back closes the sheet and
 // not the page under it. They answer what was chosen, once the sheet is away.
 
 import 'package:flutter/services.dart' show TextCapitalization;
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 
 import '../theme/rhythm.dart';
+import '../view/format.dart' show inLine;
 import 'drag_sheet.dart';
 import 'rhythm_button.dart';
 import 'two_tap_delete.dart';
@@ -41,19 +43,23 @@ Future<LogEdit?> showLogSheet(
   (choose) => _LogSheet(name: name, when: when, note: note, choose: choose),
 );
 
-/// Asks whether to take the wake-up at [upAt] ("7:52") off today; true to delete it.
-Future<bool> showWakeSheet(
+/// Edits what happened with an alarm on one day: [title] "Up at 7:52", [when] "Today · arrived
+/// 8:28", and [name] "Wake-up" for Delete. True to delete it.
+Future<bool> showRunSheet(
   BuildContext context, {
-  required String upAt,
+  required String title,
+  required String when,
+  required String name,
 }) async =>
     await _show<bool>(
       context,
       (choose) => _EditSheet<bool>(
-        title: 'Up at $upAt',
+        title: title,
+        sub: when,
         choose: choose,
         builder: (close) => [
           const Text(
-            'Deleting takes the time you got up off today only. Your wake alarm stays set.',
+            'Deleting only changes this day. Your plan and alarms stay set.',
             style: TextStyle(
               fontFamily: RhythmType.family,
               fontSize: 15,
@@ -64,14 +70,17 @@ Future<bool> showWakeSheet(
           ),
           const SizedBox(height: 14),
           RhythmButton(
-            label: 'Keep it',
-            variant: RhythmButtonVariant.outline,
+            label: 'Done',
+            variant: RhythmButtonVariant.accent,
             size: RhythmButtonSize.xl,
             full: true,
             onPressed: () => close(false),
           ),
           const SizedBox(height: 6),
-          TwoTapDelete(label: 'Delete from today', onDelete: () => close(true)),
+          TwoTapDelete(
+            label: 'Delete ${inLine(name)}',
+            onDelete: () => close(true),
+          ),
         ],
       ),
     ) ??
@@ -265,7 +274,7 @@ class _LogSheetState extends State<_LogSheet> {
       ),
       const SizedBox(height: 6),
       TwoTapDelete(
-        label: 'Delete this log',
+        label: 'Delete ${inLine(widget.name)}',
         onDelete: () => close(const DeleteLog()),
       ),
     ],

@@ -3,7 +3,6 @@
 
 import 'package:flutter/widgets.dart';
 
-import '../../data/models.dart' show DayRun;
 import '../../shell/nav_bar.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/pull_refresh.dart';
@@ -33,8 +32,8 @@ class TodayScreen extends StatefulWidget {
     this.loading = false,
     this.onHeadline,
     this.onOpenReady,
-    this.onWake,
-    this.onDeleteRun,
+    this.onEditWake,
+    this.onEditReady,
     this.onEditEntry,
     this.onOverlay,
     this.onLogFood,
@@ -69,11 +68,9 @@ class TodayScreen extends StatefulWidget {
   /// "Open checklist" on a running get-ready block.
   final void Function(String runId)? onOpenReady;
 
-  /// A tap on "Up", once up.
-  final ValueChanged<WakeRow>? onWake;
-
-  /// Takes a finished commitment, called [name], off today (ADR 0040).
-  final void Function(DayRun run, String name)? onDeleteRun;
+  /// Edit on "Up" and on a finished get-ready block, once opened (ADR 0040).
+  final ValueChanged<WakeRow>? onEditWake;
+  final ValueChanged<ReadyBlock>? onEditReady;
 
   /// Edit on an opened entry.
   final ValueChanged<PagerEntry>? onEditEntry;
@@ -269,8 +266,8 @@ class TodayScreenState extends State<TodayScreen> {
                             RoutineTimeline(
                               rows: routine,
                               onOpenReady: widget.onOpenReady,
-                              onWake: widget.onWake,
-                              onDelete: widget.onDeleteRun,
+                              onEditWake: widget.onEditWake,
+                              onEditReady: widget.onEditReady,
                             ),
                             const SizedBox(height: 10),
                           ],

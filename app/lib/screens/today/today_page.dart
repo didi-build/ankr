@@ -72,12 +72,29 @@ class _TodayPageState extends State<TodayPage> {
     }
   }
 
-  /// "Up": takes the wake-up off today.
   Future<void> _editWake(AppServices services, WakeRow row) async {
-    final WakeRow(:run, :upAt) = row;
+    final WakeRow(:run, :upAt, :time) = row;
     if (run == null || upAt == null) return;
-    if (await showWakeSheet(context, upAt: upAt)) {
+    if (await showRunSheet(
+      context,
+      title: 'Up at $upAt',
+      when: 'Today · wake alarm at $time',
+      name: 'Wake-up',
+    )) {
       await services.edits.deleteRun(run, name: 'Wake-up');
+    }
+  }
+
+  Future<void> _editReady(AppServices services, ReadyBlock block) async {
+    final ReadyBlock(:run, :name, :arrivedAt) = block;
+    if (run == null) return;
+    if (await showRunSheet(
+      context,
+      title: name,
+      when: arrivedAt == null ? 'Today' : 'Today · arrived $arrivedAt',
+      name: name,
+    )) {
+      await services.edits.deleteRun(run, name: name);
     }
   }
 
@@ -226,9 +243,8 @@ class _TodayPageState extends State<TodayPage> {
       onHeadline: head == null ? null : () => openReady(head.runId),
       routine: routine.rows,
       onOpenReady: openReady,
-      onWake: (row) => _editWake(services, row),
-      onDeleteRun: (run, name) =>
-          services.edits.deleteRun(run, name: name).ignore(),
+      onEditWake: (row) => _editWake(services, row),
+      onEditReady: (block) => _editReady(services, block),
       onEditEntry: (entry) => _editEntry(services, entry),
       showBed: view.showBed,
       rows: view.rows,

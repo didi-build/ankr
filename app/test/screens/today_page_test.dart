@@ -507,7 +507,7 @@ void main() {
       Future<void> deleteLunch() async {
         await tap(tester, pressLabelled('Open Lunch, 12:10'));
         await tap(tester, pressLabelled('Edit Lunch'));
-        await tap(tester, find.text('Delete this log'));
+        await tap(tester, find.text('Delete lunch'));
         expect(find.text('Lunch deleted'), findsNothing);
         await tap(tester, find.text('Tap again to delete'));
       }
@@ -536,14 +536,14 @@ void main() {
       await open(tester);
       await tap(tester, pressLabelled('Open Lunch, 12:10'));
       await tap(tester, pressLabelled('Edit Lunch'));
-      await tap(tester, find.text('Delete this log'));
+      await tap(tester, find.text('Delete lunch'));
       await tester.pump(TwoTapDelete.calmAfter);
       await tester.pumpAndSettle();
-      expect(find.text('Delete this log'), findsOneWidget);
+      expect(find.text('Delete lunch'), findsOneWidget);
     });
 
-    testWidgets('the gym goes from under its task list, the wake-up from its '
-        'own sheet', (tester) async {
+    testWidgets('an opened gym and wake-up have the same Edit, and go from its '
+        'sheet', (tester) async {
       server
         ..routes['/api/routines'] = defaultRoutines
             .copyWith(
@@ -597,10 +597,15 @@ void main() {
         ..routes['/api/runs/r1'] = {'stored': true}
         ..routes['/api/runs/w1'] = {'stored': true};
       await open(tester);
+      expect(pressLabelled('Edit Gym'), findsNothing, reason: 'not opened');
       await tap(tester, find.text('Ready for gym'));
-      await tap(tester, find.text('Delete gym from today'));
+      await tap(tester, pressLabelled('Edit Gym'));
+      expect(find.text('Today · arrived 8:28'), findsOneWidget);
+      await tap(tester, find.text('Delete gym'));
       expect(
-        find.text('Only this day changes. Your plan and alarms stay set.'),
+        find.text(
+          'Deleting only changes this day. Your plan and alarms stay set.',
+        ),
         findsOneWidget,
       );
       await tap(tester, find.text('Tap again to delete'));
@@ -609,8 +614,9 @@ void main() {
       expect(find.text('Gym'), findsNothing);
 
       await tap(tester, find.text('Up'));
+      await tap(tester, pressLabelled('Edit wake-up'));
       expect(find.text('Up at 7:52'), findsOneWidget);
-      await tap(tester, find.text('Delete from today'));
+      await tap(tester, find.text('Delete wake-up'));
       await tap(tester, find.text('Tap again to delete'));
       expect(find.text('Wake-up deleted'), findsOneWidget);
       expect(find.text('Up'), findsNothing);

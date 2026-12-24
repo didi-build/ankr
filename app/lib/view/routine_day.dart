@@ -101,6 +101,7 @@ final class ReadyBlock extends RoutineRow {
     this.finished = false,
     this.runId,
     this.name = '',
+    this.arrivedAt,
     this.run,
   });
 
@@ -129,6 +130,9 @@ final class ReadyBlock extends RoutineRow {
   /// What Delete calls it ("Gym", "Getting ready") and removes, once [finished].
   final String name;
   final DayRun? run;
+
+  /// "8:28", once there.
+  final String? arrivedAt;
 }
 
 /// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28".
@@ -285,6 +289,7 @@ RoutineDay buildRoutineDay({
         finished: arrived,
         runId: running ? run!.id : null,
         name: c.name,
+        arrivedAt: arrivedAt is int ? clockTime(arrivedAt, zone) : null,
         run: arrived ? run : null,
       ),
     );
