@@ -30,6 +30,8 @@ import java.util.UUID;
  *   notification to start from.
  * - "Not today" in the app's checklist ends it at any point, and one left unfinished ends by itself
  *   when the commitment is over (ADR 0038).
+ * - A list can also start with no alarm ({@link #begin}), and one set for later today rings from
+ *   its own run (ADR 0042).
  * - Each change is kept for the app to send ({@link RunOutbox}).
  *
  * Each step is written to the Developer log ("commitment: …").
@@ -59,6 +61,8 @@ final class CommitmentAlarms {
 
     private static final String FILE = "ankr.commitments";
     private static final String RUN = "run";
+    /** The planned alarms that rang, so none rings twice: "day|id|at" each. */
+    private static final String RANG = "rang";
 
     private CommitmentAlarms() {}
 
@@ -73,7 +77,9 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         setOverTimer(context, run);
         am.cancel(runIntent(context));
-        if (run != null && run.phase == CommitmentRun.Phase.SNOOZED && dropIfOff(context, run)) {
+        boolean waiting = run != null && (run.phase == CommitmentRun.Phase.SNOOZED
+                || run.byHand() && run.phase == CommitmentRun.Phase.QUIET);
+        if (waiting && dropIfOff(context, run)) {
             run = null;
         } else if (run != null && run.phase == CommitmentRun.Phase.SNOOZED) {
             setRunTimer(context, Math.max(run.nextAt, now + 1_000));
@@ -110,7 +116,7 @@ final class CommitmentAlarms {
         CommitmentBanner.hide(context);
         ReadyFloat.hide(context);
         clearNotes(context);
-        prefs(context).edit().remove(RUN).apply();
+        prefs(context).edit().remove(RUN).remove(RANG).apply();
         AnkrWidget.refreshAll(context);
     }
 
@@ -122,15 +128,89 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         if (alarm == null) {
             log(context, "skipped " + id + " on " + day + " (no longer planned)");
-        } else if (run != null && !run.isTest() && run.day.equals(day)
-                && run.commitmentId().equals(id)) {
+        } else if (hasRung(context, alarm, run)) {
             log(context, "skipped " + alarm.optString("name") + " (already rang)");
         } else {
-            CommitmentRun fresh = CommitmentRun.fresh(UUID.randomUUID().toString(), day, alarm);
+            CommitmentRun fresh = freshRun(alarm);
+            fresh.carryFrom(run);
             fresh.rangAt = System.currentTimeMillis();
+            // A list started by hand has no time of its own to end at soon, so it ends here.
+            if (run != null && run.byHand()) endUnfinished(context, run);
+            markRung(context, alarm);
             startRinging(context, fresh);
         }
         arm(context);
+    }
+
+    /** A run of {@code alarm}, under the id the app gave it when it was set by hand. */
+    private static CommitmentRun freshRun(JSONObject alarm) {
+        String id = alarm.optString("runId");
+        return CommitmentRun.fresh(id.isEmpty() ? UUID.randomUUID().toString() : id,
+                alarm.optString("day"), alarm);
+    }
+
+    /**
+     * Starts {@code alarm}'s list now, with no alarm (ADR 0042). The phone keeps one list at a
+     * time, so one in progress ends as "Not today" does, with what was done of it kept. Returns the
+     * checklist.
+     */
+    static String begin(Context context, JSONObject alarm) {
+        CommitmentRun next = freshRun(alarm);
+        CommitmentRun last = run(context);
+        if (last != null && !last.id.equals(next.id)) endUnfinished(context, last);
+        AlarmManager am = context.getSystemService(AlarmManager.class);
+        if (am != null) am.cancel(runIntent(context));
+        stopShowing(context);
+        ReadyFloat.hide(context);
+        clearNotes(context);
+        next.start(System.currentTimeMillis());
+        save(context, next);
+        log(context, "started " + next.name() + " by hand");
+        arm(context);
+        return readyRun(context, next.id);
+    }
+
+    private static void endUnfinished(Context context, CommitmentRun run) {
+        if (run.isTest() || run.phase == CommitmentRun.Phase.DONE) return;
+        run.notToday();
+        save(context, run);
+    }
+
+    // --- Which alarms rang ---------------------------------------------------------------------
+
+    /** One set again for another time today is another alarm; a plan's rings once a day. */
+    private static String ringKey(JSONObject alarm) {
+        String run = alarm.optString("runId");
+        return alarm.optString("day") + "|"
+                + (run.isEmpty() ? alarm.optString("id") : run + "|" + alarm.optLong("startAt"));
+    }
+
+    /**
+     * Whether {@code alarm} rang already, or its commitment is on its way or done today without
+     * it: the usual gym alarm stays quiet once the gym list is open.
+     */
+    private static boolean hasRung(Context context, JSONObject alarm, CommitmentRun run) {
+        if (rang(context).contains(ringKey(alarm))) return true;
+        if (run == null || run.isTest() || !alarm.optString("runId").isEmpty()
+                || !run.day.equals(alarm.optString("day"))
+                || !run.commitmentId().equals(alarm.optString("id"))) {
+            return false;
+        }
+        return !run.byHand() || run.phase == CommitmentRun.Phase.STARTED || run.arrivedAt > 0;
+    }
+
+    private static java.util.Set<String> rang(Context context) {
+        return prefs(context).getStringSet(RANG, new java.util.HashSet<>());
+    }
+
+    /** Remembers {@code alarm}, and drops the days before it. */
+    private static void markRung(Context context, JSONObject alarm) {
+        java.util.Set<String> kept = new java.util.HashSet<>();
+        for (String key : rang(context)) {
+            if (key.compareTo(alarm.optString("day")) >= 0) kept.add(key);
+        }
+        kept.add(ringKey(alarm));
+        prefs(context).edit().putStringSet(RANG, kept).apply();
     }
 
     /**
@@ -165,7 +245,8 @@ final class CommitmentAlarms {
 
     /**
      * A snoozed alarm for a commitment since taken off its day in My rhythm (Didi dropped
-     * Monday's gym after it rang, 2026-12-21) doesn't ring again: the run goes. True if it went.
+     * Monday's gym after it rang, 2026-12-21) doesn't ring again: the run goes. So does one set by
+     * hand that was taken off, moved or started another way. True if it went.
      */
     private static boolean dropIfOff(Context context, CommitmentRun run) {
         if (run.isTest()) return false;
@@ -173,8 +254,7 @@ final class CommitmentAlarms {
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
             if (a != null && "commitment".equals(a.optString("kind"))
-                    && run.day.equals(a.optString("day"))
-                    && run.commitmentId().equals(a.optString("id"))) {
+                    && ringKey(run.alarm).equals(ringKey(a))) {
                 return false;
             }
         }
@@ -212,20 +292,18 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         if (run == null || run.phase != CommitmentRun.Phase.RINGING) return;
         long now = System.currentTimeMillis();
-        if (!CommitmentText.canSnooze(CommitmentText.minutesLeft(run.startAt(), now),
-                run.taskMinutes())) {
-            return;
-        }
+        if (!run.canSnooze(now)) return;
         run.snoozedMinutes += CommitmentText.SNOOZE_MINUTES;
         run.phase = CommitmentRun.Phase.SNOOZED;
         run.nextAt = now + CommitmentText.SNOOZE_MINUTES * 60_000L;
         save(context, run);
         stopShowing(context);
         setRunTimer(context, run.nextAt);
-        showNote(context, run, "Rings again at " + WakeAlarms.clock(context, run.nextAt) + " · "
+        String again = "Rings again at " + WakeAlarms.clock(context, run.nextAt);
+        showNote(context, run, run.countdown() ? again + " · "
                 + CommitmentText.spareText(CommitmentText.spare(
                         CommitmentText.minutesLeft(run.startAt(), run.nextAt),
-                        run.taskMinutes())));
+                        run.taskMinutes())) : again);
         log(context, "snoozed 5 min");
     }
 
@@ -253,6 +331,12 @@ final class CommitmentAlarms {
         stopShowing(context);
         clearNotes(context);
         log(context, "started " + run.name());
+        if (run.onlyName()) {
+            // Nothing to tick: it is on the day.
+            android.widget.Toast.makeText(context, run.name() + " logged",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (inPlace && Settings.canDrawOverlays(context)) {
             ReadyFloat.show(context, run.id);
             return;
@@ -348,8 +432,7 @@ final class CommitmentAlarms {
     static void timedOut(Context context) {
         CommitmentRun run = run(context);
         if (run == null || run.phase != CommitmentRun.Phase.RINGING) return;
-        if (CommitmentText.canSnooze(CommitmentText.minutesLeft(run.startAt(),
-                System.currentTimeMillis()), run.taskMinutes())) {
+        if (!run.alone() && run.canSnooze(System.currentTimeMillis())) {
             log(context, "no answer while ringing: snoozing");
             snooze(context);
             return;
@@ -408,9 +491,13 @@ final class CommitmentAlarms {
                 .setContentIntent(screenIntent(context));
         if (run != null) {
             int left = CommitmentText.minutesLeft(run.startAt(), now);
-            b.setContentText(left + " min until " + WakeText.inLine(name) + " · "
-                    + CommitmentText.spareText(CommitmentText.spare(left, run.taskMinutes())));
-            if (CommitmentText.canSnooze(left, run.taskMinutes())) {
+            int[] tasks = run.taskMinutes();
+            String until = left + " min until " + WakeText.inLine(name);
+            if (run.onlyName()) b.setContentTitle(name);
+            b.setContentText(run.alone() ? name + " · " + CommitmentText.sum(tasks) + " min of steps"
+                    : run.onlyName() ? until
+                    : until + " · " + CommitmentText.spareText(CommitmentText.spare(left, tasks)));
+            if (run.canSnooze(now)) {
                 b.addAction(action(context, "In 5 min", snoozeIntent(context)));
             }
         }
@@ -513,10 +600,7 @@ final class CommitmentAlarms {
             if (a == null || !"commitment".equals(a.optString("kind"))) continue;
             // Still to start: a ring time already past (set close to the start) rings at once.
             if (a.optLong("startAt", a.optLong("at")) <= now) continue;
-            if (run != null && !run.isTest() && run.day.equals(a.optString("day"))
-                    && run.commitmentId().equals(a.optString("id"))) {
-                continue;
-            }
+            if (hasRung(context, a, run)) continue;
             return a;
         }
         return null;

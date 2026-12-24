@@ -6,7 +6,10 @@
 import 'package:ankr/alarms/routine_plan.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/core/routines.dart';
+import 'package:ankr/data/models.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/any_time_runs.dart';
 
 const zone = 'America/Toronto';
 
@@ -194,5 +197,53 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  group('at any time (ADR 0042)', () {
+    List<Map<String, Object?>> monday(List<DayRun> runs, String now) => [
+      for (final a in alarms(
+        routinePlanFor(routines, zone: zone, now: mondayAt(now), runs: runs),
+      ))
+        if (a['day'] == '2026-12-14' && a['kind'] == 'commitment') a,
+    ];
+
+    test('a gym set for later rings today only, less what is done', () {
+      final [a] = monday([
+        usualGym(skipped: true, done: {'teeth': '08:04', 'clothes': '08:09'}),
+        byHand(),
+      ], '12:00');
+      expect((a['runId'], a['at']), ('hand', mondayAt('17:08')));
+      expect(a['startAt'], mondayAt('17:30'));
+    });
+
+    test('one that is over, started or taken off rings nothing', () {
+      expect(monday([byHand(startedAt: '17:00')], '17:05'), isEmpty);
+      expect(monday([byHand()], '18:31'), isEmpty);
+      expect(monday([byHand(skipped: true)], '12:00'), isEmpty);
+    });
+
+    test('been already this morning: the usual alarm stays quiet today', () {
+      final went = byHand(arrivedAt: '07:10', timed: false);
+      expect(monday([went], '07:50'), isEmpty);
+      expect(monday(const [], '07:50'), hasLength(1));
+    });
+
+    test('steps already done shorten nothing on the usual alarm', () {
+      final [a] = monday([
+        byHand(
+          of: 'routine',
+          commitmentId: 'ready',
+          timed: false,
+          startedAt: '07:00',
+          arrivedAt: '07:05',
+          done: {'teeth': '07:04'},
+        ),
+      ], '07:50');
+      expect(a['at'], mondayAt('08:00'));
+      expect(
+        (a['tasks']! as List).cast<Map<String, Object?>>().first['doneAt'],
+        mondayAt('07:04'),
+      );
+    });
   });
 }

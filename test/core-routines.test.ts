@@ -135,6 +135,15 @@ describe("strict reading of what the phone sends", () => {
     expect(
       parseRunBody({ ...commitment, tasks: [{ ...task, status: "maybe" }] }),
     ).toBeNull();
+    // Started or planned by hand (ADR 0042).
+    const once = { of: "routine", timed: false, endAt: 7 };
+    expect(parseRunBody({ ...commitment, once: { ...once, extra: 1 } })).toEqual({
+      ...commitment,
+      once,
+    });
+    for (const wrong of [{ of: "nap" }, { timed: "no" }, { endAt: 1.5 }]) {
+      expect(parseRunBody({ ...commitment, once: { ...once, ...wrong } })).toBeNull();
+    }
   });
 });
 

@@ -8,6 +8,7 @@ import 'package:ankr/view/routine_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../screens/today_page_test.dart' show at, zone;
+import '../support/any_time_runs.dart';
 
 final routines = defaultRoutines.copyWith(
   commitments: [defaultRoutines.commitments.single.copyWith(days: everyDay)],
@@ -257,5 +258,39 @@ void main() {
     final runs = [went.asDeleted(9)];
     expect(buildRoutineHistory(runs, routines, zone), isEmpty);
     expect(buildCommitmentTrend(runs, routines, '2026-12-14', zone), isNull);
+  });
+
+  group('at any time (ADR 0042)', () {
+    final runs = [
+      usualGym(skipped: true, done: {'teeth': '08:04', 'water': '08:09'}),
+      byHand(
+        startedAt: '16:58',
+        arrivedAt: '17:24',
+        done: {'clothes': '17:01', 'bag': '17:06', 'out': '17:14'},
+      ),
+    ];
+
+    test('the morning’s steps and the evening’s gym each keep their time', () {
+      final day = buildRoutineHistory(runs, routines, zone)['2026-12-14']!;
+      final [early, late] = day.commitments;
+      expect((early.time, early.caption), ('8:09', 'Getting ready · 2 steps'));
+      expect(early.tasks.map((t) => t.trailing), ['8:04', '8:09']);
+      expect((late.count, late.caption), ('5/5', 'Gym at 5:24 · 5 of 5 tasks'));
+      expect(late.tasks.map((t) => t.trailing), ['5:01', '5:06', '5:14']);
+      expect(late.note, '2 steps done this morning');
+    });
+
+    test('logged with only its time, it counts nothing', () {
+      final went = byHand(arrivedAt: '17:24', tasks: const [], timed: false);
+      final c = buildRoutineHistory(
+        [went],
+        routines,
+        zone,
+      )['2026-12-14']!.commitments.single;
+      expect(
+        (c.count, c.caption, c.arrival),
+        ('', 'Gym at 5:24', 'At the gym 5:24'),
+      );
+    });
   });
 }

@@ -20,6 +20,7 @@ class Viewfinder extends StatelessWidget {
     this.live,
     this.note,
     this.busy = false,
+    this.underSwitch = false,
     this.onCancel,
     this.onTakePhoto,
     this.onChoosePhoto,
@@ -44,6 +45,9 @@ class Viewfinder extends StatelessWidget {
   /// A photo is being taken: the shutter does nothing.
   final bool busy;
 
+  /// The Food | Gym and more switch stands above it and clears the status bar.
+  final bool underSwitch;
+
   /// An extra photo for the review: a back button returns to it, and "No photo" isn't offered.
   final VoidCallback? onCancel;
   final VoidCallback? onTakePhoto;
@@ -57,7 +61,7 @@ class Viewfinder extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top;
     final live = this.live;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, top + 58, 16, 18),
+      padding: EdgeInsets.fromLTRB(16, underSwitch ? 12 : top + 58, 16, 18),
       child: Column(
         children: [
           Expanded(

@@ -26,6 +26,11 @@ import java.util.List;
  * back). After the tasks, or tapped early, "I'm at the gym" is current: swipe right to arrive,
  * left for no gym today. Each task records when it became current and when it ended.
  *
+ * A run can also be made by hand (ADR 0042): its alarm carries "once". A list started with no set
+ * time has no countdown, a routine on its own has no arrival and is over after its last step, and
+ * something with only a name is just logged. Steps already done that day come in as done, first on
+ * the list; they belong to the run they were done in, so this one doesn't record them.
+ *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
  */
@@ -45,6 +50,8 @@ final class CommitmentRun {
         String status = "open";
         long startedAt;
         long at;
+        /** When it was done earlier today, not on this list; 0 if it wasn't. */
+        long earlierAt;
 
         Task(String id, String name, int minutes) {
             this.id = id;
@@ -54,6 +61,18 @@ final class CommitmentRun {
 
         boolean open() {
             return "open".equals(status);
+        }
+
+        /** Done, and not on this list. */
+        boolean carried() {
+            return earlierAt > 0 && at == earlierAt && "done".equals(status);
+        }
+
+        /** Done earlier today, at {@code when}: it needn't be done again. */
+        void carry(long when) {
+            status = "done";
+            earlierAt = when;
+            at = when;
         }
 
         /** Small items still neither ticked nor skipped. */
@@ -115,9 +134,84 @@ final class CommitmentRun {
             if (t == null) continue;
             Task task = new Task(t.optString("id"), t.optString("name"), t.optInt("minutes"));
             readItems(t, task);
+            if (t.optLong("doneAt") > 0) task.carry(t.optLong("doneAt"));
             run.tasks.add(task);
         }
+        run.carriedFirst();
         return run;
+    }
+
+    /**
+     * Takes over what {@code last}, the run before this one, got done today: the app may not have
+     * been open since to hand it over. Arriving used its steps up, and a routine done in full
+     * starts afresh (the app's rules, lib/view/any_time.dart).
+     */
+    void carryFrom(CommitmentRun last) {
+        if (last == null || last.isTest() || !last.day.equals(day) || last.id.equals(id)) return;
+        boolean been = last.arrivedAt > 0 && !last.alone();
+        boolean open = false;
+        for (Task t : tasks) {
+            if (been) {
+                if (t.carried() && t.at <= last.arrivedAt) {
+                    t.status = "open";
+                    t.at = 0;
+                    t.earlierAt = 0;
+                }
+            } else {
+                Task before = last.task(t.id);
+                if (before != null && "done".equals(before.status) && t.open()) t.carry(before.at);
+            }
+            open |= t.open();
+        }
+        if (alone() && !open) {
+            for (Task t : tasks) {
+                t.status = "open";
+                t.at = 0;
+                t.earlierAt = 0;
+            }
+        }
+        carriedFirst();
+    }
+
+    /** Steps done earlier stand together at the top, the others keep their order. */
+    private void carriedFirst() {
+        List<Task> first = new ArrayList<>();
+        for (Task t : tasks) if (t.carried()) first.add(t);
+        tasks.removeAll(first);
+        tasks.addAll(0, first);
+    }
+
+    // --- Made by hand (ADR 0042) -----------------------------------------------------------
+
+    private JSONObject once() {
+        return alarm.optJSONObject("once");
+    }
+
+    /** Not from the week's plan. */
+    boolean byHand() {
+        return once() != null;
+    }
+
+    /** A routine on its own, with nothing to arrive at. */
+    boolean alone() {
+        return byHand() && "routine".equals(once().optString("of"));
+    }
+
+    /** Only a name ("A walk"): starting it is all there is. */
+    boolean onlyName() {
+        return byHand() && "other".equals(once().optString("of"));
+    }
+
+    /** Whether there is a start to count down to. */
+    boolean countdown() {
+        return !byHand() || once().optBoolean("timed") && !alone();
+    }
+
+    /** "In 5 min" while it leaves time for every task; getting ready alone has nothing to miss. */
+    boolean canSnooze(long now) {
+        return alone() ? now + CommitmentText.SNOOZE_MINUTES * 60_000L < endAt()
+                : CommitmentText.canSnooze(CommitmentText.minutesLeft(startAt(), now),
+                        taskMinutes());
     }
 
     String commitmentId() {
@@ -165,7 +259,7 @@ final class CommitmentRun {
 
     /** The current task's id, {@link #ARRIVAL}, or null once done. */
     String current() {
-        if (phase == Phase.DONE) return null;
+        if (phase == Phase.DONE || alone() && firstOpen() == null) return null;
         Task tapped = currentId == null ? null : task(currentId);
         if (!arrivalFirst && tapped != null && tapped.open()) return tapped.id;
         Task first = firstOpen();
@@ -183,6 +277,11 @@ final class CommitmentRun {
         startedAt = now;
         phase = Phase.STARTED;
         nextAt = 0;
+        if (onlyName()) {
+            arrivedAt = now;
+            phase = Phase.DONE;
+            return;
+        }
         markStarted(now);
     }
 
@@ -200,6 +299,16 @@ final class CommitmentRun {
         }
         Task t = task(current);
         if (t.itemsLeft() == 0) end(t, "done", now);
+        endIfAllDone(now);
+    }
+
+    /** A routine on its own is over after its last step. */
+    private void endIfAllDone(long now) {
+        if (!alone() || firstOpen() != null) return;
+        phase = Phase.DONE;
+        nextAt = 0;
+        if (doneCount() > 0) arrivedAt = now;
+        else noGym = true;
     }
 
     /** Swipe left on the current item: the task is skipped, or no gym today. */
@@ -211,7 +320,16 @@ final class CommitmentRun {
             phase = Phase.DONE;
             return;
         }
-        end(task(current), "skipped", now);
+        Task t = task(current);
+        if (t.earlierAt == 0) {
+            end(t, "skipped", now);
+        } else {
+            // Not again after all: it is still done from before.
+            t.carry(t.earlierAt);
+            currentId = null;
+            markStarted(now);
+        }
+        endIfAllDone(now);
     }
 
     /** "Not today", at any point: what was done stays done, and the checklist is over. */
@@ -348,7 +466,7 @@ final class CommitmentRun {
     JSONObject body() throws JSONException {
         JSONArray events = new JSONArray();
         for (Task t : tasks) {
-            if (t.open()) continue;
+            if (t.open() || t.carried()) continue;
             events.put(new JSONObject()
                     .put("taskId", t.id)
                     .put("name", t.name)
@@ -357,7 +475,7 @@ final class CommitmentRun {
                     .put("startedAt", t.startedAt > 0 ? (Object) t.startedAt : JSONObject.NULL)
                     .put("at", t.at));
         }
-        return new JSONObject()
+        JSONObject body = new JSONObject()
                 .put("kind", "commitment")
                 .put("commitmentId", commitmentId())
                 .put("rangAt", rangAt)
@@ -367,6 +485,7 @@ final class CommitmentRun {
                 .put("skipped", noGym)
                 .put("tasks", events)
                 .put("plan", plan());
+        return byHand() ? body.put("once", once()) : body;
     }
 
     /** The commitment as planned when it rang, so later changes in My rhythm leave this day be. */
@@ -402,6 +521,8 @@ final class CommitmentRun {
                 .put("startedAt", startedAt)
                 .put("arrivedAt", arrivedAt)
                 .put("noGym", noGym)
+                .put("countdown", countdown())
+                .put("alone", alone())
                 .put("current", current == null ? JSONObject.NULL : current)
                 .put("tasks", list);
     }
@@ -432,7 +553,8 @@ final class CommitmentRun {
                 .put("itemStatus", statuses)
                 .put("status", t.status)
                 .put("startedAt", t.startedAt)
-                .put("at", t.at);
+                .put("at", t.at)
+                .put("earlierAt", t.earlierAt);
     }
 
     String toJsonString() {
@@ -484,6 +606,7 @@ final class CommitmentRun {
                 task.status = t.optString("status", "open");
                 task.startedAt = t.optLong("startedAt");
                 task.at = t.optLong("at");
+                task.earlierAt = t.optLong("earlierAt");
                 run.tasks.add(task);
             }
             return run;

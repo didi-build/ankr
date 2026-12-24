@@ -1,5 +1,5 @@
-// The morning's routine rows on Today, above the food timeline and on the same rail (board screen
-// 5, ADR 0031): the wake alarm, each commitment's get-ready block (tap to see each task with its
+// The routine rows on Today, among the food timeline and on the same rail (board screen
+// 5, ADR 0031, 0042): the wake alarm, each commitment's get-ready block (tap to see each task with its
 // done time) and the commitment itself with a flag. A get-ready block with no commitment after it
 // is what was done of a routine on a day the commitment didn't happen. Draws what lib/view/routine_day.dart shaped.
 
@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
+import '../data/models.dart' show DayRun;
 import '../view/routine_day.dart';
 import 'edit_pill.dart';
 import 'press.dart';
@@ -41,16 +42,29 @@ const _line = TextStyle(
   fontFeatures: RhythmType.tabular,
 );
 
-class RoutineTimeline extends StatefulWidget {
+/// What tells [row] apart on its day.
+String routineRowKey(RoutineRow row) => switch (row) {
+  WakeRow() => 'routine-wake',
+  ReadyBlock(:final id) => 'routine-ready-$id',
+  CommitmentRow(:final id) => 'routine-commitment-$id',
+};
+
+class RoutineTimeline extends StatelessWidget {
   const RoutineTimeline({
     super.key,
     required this.rows,
+    required this.opened,
     this.onOpenReady,
     this.onEditWake,
     this.onEditReady,
+    this.onEditCommitment,
+    this.onPlanned,
   });
 
   final List<RoutineRow> rows;
+
+  /// The keys of the opened rows ([routineRowKey]); a tap changes it.
+  final ValueNotifier<Set<String>> opened;
 
   /// "Open checklist" on a running get-ready block.
   final void Function(String runId)? onOpenReady;
@@ -61,21 +75,27 @@ class RoutineTimeline extends StatefulWidget {
   /// Edit on a finished get-ready block, once opened.
   final ValueChanged<ReadyBlock>? onEditReady;
 
+  /// Edit on a commitment that has no block, once opened.
+  final ValueChanged<CommitmentRow>? onEditCommitment;
+
+  /// A tap on something set for later today.
+  final ValueChanged<DayRun>? onPlanned;
+
+  void _toggle(RoutineRow row) {
+    final key = routineRowKey(row);
+    opened.value = opened.value.contains(key)
+        ? opened.value.difference({key})
+        : {...opened.value, key};
+  }
+
   @override
-  State<RoutineTimeline> createState() => _RoutineTimelineState();
-}
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: opened,
+    builder: (context, opened, _) => _rows(opened),
+  );
 
-class _RoutineTimelineState extends State<RoutineTimeline> {
-  /// What is opened: a block's id, or [_wake].
-  final _open = <String>{};
-  static const _wake = 'wake';
-
-  void _toggle(String id) => setState(() {
-    if (!_open.remove(id)) _open.add(id);
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _rows(Set<String> opened) {
+    bool open(RoutineRow row) => opened.contains(routineRowKey(row));
     return Stack(
       children: [
         const Positioned(
@@ -88,21 +108,21 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final row in widget.rows)
+            for (final row in rows)
               switch (row) {
                 WakeRow() => _Row(
-                  key: const ValueKey('routine-wake'),
+                  key: ValueKey(routineRowKey(row)),
                   time: row.time,
                   dot: _Dot(filled: row.up),
                   body: _Wake(
                     row: row,
-                    open: _open.contains(_wake),
-                    onToggle: () => _toggle(_wake),
-                    onEdit: widget.onEditWake,
+                    open: open(row),
+                    onToggle: () => _toggle(row),
+                    onEdit: onEditWake,
                   ),
                 ),
                 ReadyBlock() => _Row(
-                  key: ValueKey('routine-ready-${row.id}'),
+                  key: ValueKey(routineRowKey(row)),
                   time: row.time,
                   dotTop: 18,
                   dot: row.active
@@ -110,41 +130,107 @@ class _RoutineTimelineState extends State<RoutineTimeline> {
                       : _Dot(filled: row.finished),
                   body: _ReadyCard(
                     block: row,
-                    open: _open.contains(row.id),
-                    onToggle: () => _toggle(row.id),
-                    onOpenReady: widget.onOpenReady,
-                    onEdit: widget.onEditReady,
+                    open: open(row),
+                    onToggle: switch ((row.planned, onPlanned)) {
+                      (final run?, final show?) => () => show(run),
+                      _ => () => _toggle(row),
+                    },
+                    onOpenReady: onOpenReady,
+                    onEdit: onEditReady,
                   ),
                 ),
                 CommitmentRow() => _Row(
-                  key: ValueKey('routine-commitment-${row.name}'),
+                  key: ValueKey(routineRowKey(row)),
                   time: row.time,
                   dotTop: 16,
-                  dot: const _Flag(),
-                  body: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    decoration: BoxDecoration(
-                      color: row.over
-                          ? RhythmColors.surface
-                          : RhythmColors.accentSoft,
-                      borderRadius: const BorderRadius.all(Radius.circular(16)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(row.name, style: _title),
-                        Text(
-                          row.line,
-                          style: _line.copyWith(color: RhythmColors.accentText),
-                        ),
-                      ],
-                    ),
+                  dot: const CommitmentFlag(),
+                  body: _Commitment(
+                    row: row,
+                    open: open(row),
+                    onTap: switch (row) {
+                      CommitmentRow(planned: final run?)
+                          when onPlanned != null =>
+                        () => onPlanned!(run),
+                      CommitmentRow(run: _?) when onEditCommitment != null =>
+                        () => _toggle(row),
+                      _ => null,
+                    },
+                    onEdit: onEditCommitment,
                   ),
                 ),
               },
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The commitment: its name, and when. A tap opens what can be done about it, if anything.
+class _Commitment extends StatelessWidget {
+  const _Commitment({
+    required this.row,
+    required this.open,
+    this.onTap,
+    this.onEdit,
+  });
+
+  final CommitmentRow row;
+  final bool open;
+  final VoidCallback? onTap;
+  final ValueChanged<CommitmentRow>? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final editable = open && row.run != null && onEdit != null;
+    final card = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: row.over ? RhythmColors.surface : RhythmColors.accentSoft,
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.name, style: _title),
+                Text(
+                  row.line,
+                  style: _line.copyWith(color: RhythmColors.accentText),
+                ),
+              ],
+            ),
+          ),
+          if (row.planned != null && onTap != null)
+            const RhythmIcon(
+              RhythmIcons.chevronRight,
+              size: 18,
+              color: RhythmColors.accentText,
+            ),
+        ],
+      ),
+    );
+    final tap = onTap;
+    if (tap == null) return card;
+    return Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        Press(
+          onTap: tap,
+          label: row.planned != null
+              ? '${row.name}, ${row.line}. Change it'
+              : '${row.name}, ${row.line}. ${open ? 'Hide' : 'Show'} Edit',
+          child: ExcludeSemantics(child: card),
+        ),
+        // Over the card, so opening it moves nothing.
+        if (editable)
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: EditPill(what: row.name, onTap: () => onEdit!(row)),
+          ),
       ],
     );
   }
@@ -275,8 +361,8 @@ class _Dot extends StatelessWidget {
 }
 
 /// The commitment's flag on the rail.
-class _Flag extends StatelessWidget {
-  const _Flag();
+class CommitmentFlag extends StatelessWidget {
+  const CommitmentFlag({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +419,9 @@ class _ReadyCard extends StatelessWidget {
     final editable = open && onEdit != null && block.run != null;
     return Press(
       onTap: onToggle,
-      label: '${block.title}, ${block.status}. ${open ? 'Hide' : 'Show'} tasks',
+      label: block.planned == null
+          ? '${block.title}, ${block.status}. ${open ? 'Hide' : 'Show'} tasks'
+          : '${block.title}, ${block.status}. Change it',
       child: Container(
         width: double.infinity,
         // The pill brings its own room.
@@ -424,6 +512,11 @@ class _ReadyCard extends StatelessWidget {
                       Text(t.trailing, style: _line),
                     ],
                   ),
+                ),
+              if (block.note case final note?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(note, style: _line),
                 ),
               if (runId != null && onOpenReady != null) ...[
                 const SizedBox(height: 8),

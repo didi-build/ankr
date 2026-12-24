@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:ankr/add/camera.dart';
 import 'package:ankr/data/log_edits.dart';
 import 'package:ankr/alarms/phone_alarms.dart';
 import 'package:ankr/alarms/phone_ready.dart';
@@ -19,6 +20,7 @@ import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/data/models.dart';
 import 'package:ankr/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -28,8 +30,10 @@ import 'package:ankr/update/phone_updates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 
+import '../screens/add_page_test.dart' show FakeCamera;
 import '../screens/today_page_test.dart'
     show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
+import '../support/any_time_runs.dart';
 import '../support/fakes.dart';
 
 /// The page's own list: the last up-and-down scrollable (name fields scroll sideways).
@@ -98,6 +102,7 @@ void main() {
     PhoneUpdates updates = const NoPhoneUpdates(),
     FetchApk? fetchApk,
     String now = '2026-12-14T14:22',
+    AddCamera Function() newCamera = DeviceCamera.new,
   }) async {
     tester.view
       ..physicalSize = const Size(400, 860)
@@ -125,6 +130,7 @@ void main() {
       phoneReady: ready ?? FakePhoneReady(null),
       phoneUpdates: updates,
       fetchApk: fetchApk,
+      newCamera: newCamera,
     );
     await tester.pumpWidget(AnkrApp(services: services, splash: false));
     await services.start();
@@ -752,5 +758,85 @@ void main() {
     await go(tester, 'Days');
     await tap(find.text('1/5'));
     await expectScreen(tester, 'edit-days-gym');
+  });
+
+  group('the gym at any time (ADR 0042)', () {
+    // The gym's list started at 8:01 and was left after two steps.
+    final missed = usualGym(
+      skipped: true,
+      done: {'teeth': '08:04', 'clothes': '08:09'},
+    );
+
+    void runs(List<DayRun> runs) => server.routes['/api/runs'] = {
+      'from': '2026-11-17',
+      'to': monday,
+      'runs': [for (final r in runs) asAnswered(r)],
+    };
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    Finder choice(String title) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith('$title. ') ?? false),
+    );
+
+    testWidgets('from the + button to the list', (tester) async {
+      runs([missed]);
+      final phone = FakePhoneReady(null);
+      await open(
+        tester,
+        ready: phone,
+        newCamera: () => FakeCamera(const CameraLive()),
+      );
+      await go(tester, 'Add a log');
+      await expectScreen(tester, 'add');
+      await tap(tester, find.text('Gym and more'));
+      await expectScreen(tester, 'add-more');
+      await tap(tester, choice('Gym'));
+      await expectScreen(tester, 'any-time');
+      await tap(tester, choice('Later today'));
+      await expectScreen(tester, 'any-time-later');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, choice('Gym'));
+      await tap(tester, choice('I already went'));
+      await expectScreen(tester, 'any-time-went');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, choice('Gym'));
+      await tap(tester, choice('Go now'));
+      await expectScreen(tester, 'ready-any-time');
+    });
+
+    testWidgets('set for later, on Today', (tester) async {
+      runs([missed, byHand()]);
+      await open(tester);
+      await expectScreen(tester, 'today-gym-later');
+      await tap(
+        tester,
+        pressLabelled('Gym, Today only · alarm at 5:08. Change it'),
+      );
+      await expectScreen(tester, 'any-time-change');
+    });
+
+    testWidgets('gone to later: each step at its own time', (tester) async {
+      runs([
+        missed,
+        byHand(
+          startedAt: '16:58',
+          arrivedAt: '17:24',
+          done: {'water': '17:01', 'bag': '17:06', 'out': '17:14'},
+        ),
+      ]);
+      await open(tester, now: '2026-12-14T17:40');
+      await expectScreen(tester, 'today-gym-went');
+      await tap(tester, find.text('Ready for gym'));
+      await expectScreen(tester, 'today-gym-went-open');
+      await go(tester, 'Days');
+      await tap(tester, find.text('5/5'));
+      await expectScreen(tester, 'days-gym-later');
+    });
   });
 }

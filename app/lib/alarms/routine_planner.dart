@@ -7,6 +7,7 @@
 
 import 'package:flutter/services.dart';
 
+import '../core/local_time.dart';
 import '../data/data_cache.dart' show freshMs;
 import '../data/queries.dart';
 import '../data/routines_on_phone.dart';
@@ -59,6 +60,13 @@ class RoutinePlanner extends PhonePlanner {
     }
     final routines = routinesOnPhone(cache: cache, api: api, outbox: outbox);
     if (routines == null) return null;
-    return routinePlanFor(routines, zone: zone.value, now: clock.now());
+    final here = localParts(now, zone.value);
+    final today = toDayKey(here.year, here.month, here.day);
+    return routinePlanFor(
+      routines,
+      zone: zone.value,
+      now: now,
+      runs: runsToday(cache: cache, api: api, outbox: outbox, day: today),
+    );
   }
 }

@@ -1,0 +1,218 @@
+// Seam: going to the gym, getting ready or something else at any time (ADR 0042) in the whole app,
+// signed in, against a fake Worker and a fake of the phone's checklist. Proves "Gym and more"
+// behind the + button leads to the list, to a run set for later today or to one logged with only
+// its time, that a set one can be moved and taken off from Today with Undo, and that steps done in
+// the morning reach the phone as done.
+
+import 'package:ankr/add/camera.dart';
+import 'package:ankr/app_services.dart';
+import 'package:ankr/auth/token_store.dart';
+import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
+import 'package:ankr/data/data_cache.dart';
+import 'package:ankr/data/models.dart';
+import 'package:ankr/data/outbox.dart';
+import 'package:ankr/main.dart';
+import 'package:ankr/ui/press.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
+
+import '../support/any_time_runs.dart';
+import '../support/fakes.dart';
+import 'add_page_test.dart' show FakeCamera;
+import 'today_page_test.dart' show MovingClock, monday, mondayAnswer, zone;
+
+void main() {
+  initTimeZones();
+
+  late FakeServer server;
+  late FakePhoneReady phone;
+  late AppServices services;
+  late MovingClock clock;
+
+  final morning = usualGym(
+    skipped: true,
+    done: {'teeth': '08:04', 'clothes': '08:09'},
+  );
+
+  Future<void> open(WidgetTester tester, List<DayRun> runs) async {
+    tester.view
+      ..physicalSize = const Size(400, 860)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    server = FakeServer()
+      ..routes['/api/settings'] = {
+        'tz': zone,
+        'dayCutoffMinutes': 300,
+        'alerts': <String, Object>{},
+      }
+      ..routes['/api/days/$monday'] = mondayAnswer()
+      ..routes['/api/routines'] = defaultRoutines.toJson()
+      ..routes['/api/runs'] = {
+        'from': monday,
+        'to': monday,
+        'runs': [for (final r in runs) asAnswered(r)],
+      };
+    phone = FakePhoneReady(null);
+    services = AppServices(
+      client: server.client,
+      baseUrl: Uri.parse('https://ankr.test'),
+      credentials: FakeCredentials(),
+      tokens: MemoryTokenStore()..token = 'kept',
+      answers: MemoryAnswerStore(),
+      zone: zone,
+      clock: clock = MovingClock(mondayAt('14:22')),
+      newCamera: () => FakeCamera(const CameraLive()),
+      takeLink: () async => null,
+      listenLinks: (_) {},
+      phoneReady: phone,
+    );
+    await tester.pumpWidget(AnkrApp(services: services, splash: false));
+    await services.start();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder what) async {
+    await tester.tap(what);
+    await tester.pumpAndSettle();
+  }
+
+  /// A row by its title.
+  Finder row(String title) => find.byWidgetPredicate(
+    (w) => w is Press && (w.label?.startsWith('$title. ') ?? false),
+  );
+
+  Future<void> openMore(WidgetTester tester) async {
+    await tap(
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Add a log',
+      ),
+    );
+    await tap(tester, find.text('Gym and more'));
+  }
+
+  DayRun saved() => services.outbox.local.whereType<RunItem>().last.run;
+
+  testWidgets('the camera rests while the switch is on Gym and more', (
+    tester,
+  ) async {
+    await open(tester, const []);
+    await openMore(tester);
+    expect(find.text('What are you having?'), findsNothing);
+    expect(find.byKey(const ValueKey('live')), findsNothing);
+    await tap(tester, find.text('Food'));
+    expect(find.byKey(const ValueKey('live')), findsOneWidget);
+  });
+
+  testWidgets('Go now opens the list with this morning’s steps done', (
+    tester,
+  ) async {
+    await open(tester, [morning]);
+    await openMore(tester);
+    await tap(tester, row('Gym'));
+    expect(find.text('2 of 5 steps already done'), findsOneWidget);
+    await tap(tester, row('Go now'));
+
+    final tasks = (phone.begun.single['tasks']! as List)
+        .cast<Map<String, Object?>>();
+    expect(
+      [for (final t in tasks) t['doneAt']],
+      [mondayAt('08:04'), mondayAt('08:09'), null, null, null],
+    );
+    expect(find.text('Done this morning'), findsOneWidget);
+    expect(find.text('no set time'), findsOneWidget);
+    expect(find.textContaining('until gym'), findsNothing);
+
+    await tester.drag(find.text('Brush my teeth'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Do again'));
+    expect(phone.steps.single, contains('teeth'));
+  });
+
+  testWidgets('Getting ready goes on its own, without a gym', (tester) async {
+    await open(tester, const []);
+    await openMore(tester);
+    await tap(tester, row('Getting ready'));
+    await tap(tester, row('Start now'));
+    expect((phone.begun.single['once']! as Map)['of'], 'routine');
+    expect(find.text('Brush my teeth'), findsOneWidget);
+    expect(find.text("I'm at the gym"), findsNothing);
+  });
+
+  testWidgets('Later today: set, moved, and taken off with Undo', (
+    tester,
+  ) async {
+    await open(tester, [morning]);
+    await openMore(tester);
+    await tap(tester, row('Gym'));
+    await tap(tester, row('Later today'));
+    expect(
+      find.text('Alarm rings at 3:08, with 17 min of steps left'),
+      findsOneWidget,
+    );
+    await tap(tester, find.text('Set for today'));
+    expect(startOfRun(saved()), mondayAt('15:30'));
+    expect(saved().body['rangAt'], 0);
+    expect(find.text('Gym set for 3:30'), findsOneWidget);
+    expect(find.text('Today only · alarm at 3:08'), findsOneWidget);
+
+    final id = saved().id;
+    clock.at += 1000;
+    await tap(tester, find.text('Today only · alarm at 3:08'));
+    await tap(tester, row('Change the time'));
+    await tap(
+      tester,
+      find.byWidgetPredicate((w) => w is Press && w.label == 'Later'),
+    );
+    await tap(tester, find.text('Set for today'));
+    expect((saved().id, startOfRun(saved())), (id, mondayAt('15:45')));
+
+    await tap(tester, find.text('Today only · alarm at 3:23'));
+    await tap(tester, find.text('Take off today'));
+    expect(find.text('Today only · alarm at 3:23'), findsWidgets);
+    await tap(tester, find.text('Tap again to take off'));
+    expect(find.text('Gym taken off today'), findsOneWidget);
+    expect(find.text('Today only · alarm at 3:23'), findsNothing);
+    await tap(tester, find.text('Undo'));
+    expect(find.text('Today only · alarm at 3:23'), findsOneWidget);
+    // The notice's own timers.
+    await tester.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('I already went logs only the time', (tester) async {
+    await open(tester, const []);
+    await openMore(tester);
+    await tap(tester, row('Gym'));
+    await tap(tester, row('I already went'));
+    await tap(
+      tester,
+      find.byWidgetPredicate((w) => w is Press && w.label == 'Earlier'),
+    );
+    await tap(tester, find.text('Log gym'));
+    expect(saved().body['arrivedAt'], mondayAt('14:20'));
+    expect(saved().body['tasks'], isEmpty);
+    expect(find.text('Gym logged'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('Something else needs only a name', (tester) async {
+    await open(tester, const []);
+    await openMore(tester);
+    await tap(tester, find.text('Something else…'));
+    await tester.enterText(find.byType(TextField), ' a walk ');
+    await tap(tester, find.text('Next'));
+    await tap(tester, row('Start now'));
+    expect((saved().body['plan']! as Map)['name'], 'A walk');
+    expect(saved().body['arrivedAt'], mondayAt('14:22'));
+    expect(phone.begun, isEmpty);
+    expect(find.text('A walk'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+  });
+}
+
+int startOfRun(DayRun run) => (run.body['plan']! as Map)['startAt']! as int;

@@ -199,17 +199,18 @@ final class ReadyFloat {
         head.setPadding(pad, AlarmViews.dp(c, 12), AlarmViews.dp(c, 6), AlarmViews.dp(c, 10));
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(AlarmViews.text(c, left + " min until " + WakeText.inLine(run.name()), 17,
-                800, AlarmViews.INK));
-        int pace = CommitmentText.spare(left, run.taskMinutes());
-        String paceText = pace >= 0 ? pace + " min ahead" : -pace + " min behind";
+        String until = until(run, left);
+        words.addView(AlarmViews.text(c, until, 17, 800, AlarmViews.INK));
+        int spare = CommitmentText.spare(left, run.taskMinutes());
+        int pace = run.countdown() ? spare : 0;
+        String paceText = CommitmentText.pace(run, spare);
         words.addView(AlarmViews.text(c, run.doneCount() + " of " + run.tasks.size()
                 + " done · " + paceText, 13, pace < 0 ? 700 : 400,
                 pace < 0 ? CommitmentText.RED : AlarmViews.MUTED));
         head.addView(words, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         head.setOnClickListener(v -> openApp(c, run));
-        head.setContentDescription(left + " minutes until " + run.name() + ". Open the checklist");
+        head.setContentDescription(until + ". Open the checklist");
         TextView shrink = AlarmViews.text(c, "—", 20, 700, AlarmViews.MUTED);
         shrink.setGravity(Gravity.CENTER);
         shrink.setContentDescription("Make smaller");
@@ -239,6 +240,14 @@ final class ReadyFloat {
         return card;
     }
 
+    /** "22 min until gym"; without a start "19 min of steps left", then "All ready for the gym". */
+    private static String until(CommitmentRun run, int left) {
+        int number = CommitmentText.bigNumber(run, left);
+        return !run.countdown() && number == 0
+                ? "All ready for the " + WakeText.inLine(run.name())
+                : number + " min " + CommitmentText.bigUnit(run);
+    }
+
     /** "Then: Water bottle ~2 min", "Then: I'm at the gym", or null when nothing follows. */
     private static String thenLine(CommitmentRun run, String current) {
         if (current == null || CommitmentRun.ARRIVAL.equals(current)) return null;
@@ -247,7 +256,7 @@ final class ReadyFloat {
                 return "Then: " + t.name + "  ~" + t.minutes + " min";
             }
         }
-        return "Then: " + arrivalLabel(run);
+        return run.alone() ? null : "Then: " + arrivalLabel(run);
     }
 
     private static String arrivalLabel(CommitmentRun run) {
@@ -397,6 +406,7 @@ final class ReadyFloat {
 
     /** The task's risk, walking the open tasks in their order (the app's rule, taskRisks). */
     private static int risk(CommitmentRun run, CommitmentRun.Task task, int left) {
+        if (!run.countdown()) return CommitmentText.FITS;
         int[] risks = CommitmentText.risks(run.taskMinutes(), left);
         int index = 0;
         for (CommitmentRun.Task t : run.tasks) {
@@ -448,10 +458,13 @@ final class ReadyFloat {
         int pad = AlarmViews.dp(c, 16);
         card.setPadding(pad, pad, pad, pad);
         String place = WakeText.inLine(run.name());
-        card.addView(AlarmViews.text(c, "At the " + place + ".", 17, 800, AlarmViews.INK));
+        String title = !run.alone() ? "At the " + place + "."
+                : run.noGym ? "Left for now." : "All ready.";
+        card.addView(AlarmViews.text(c, title, 17, 800, AlarmViews.INK));
         int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
-        String when = "Arrived " + WakeAlarms.clock(c, run.arrivedAt)
-                + (early > 0 ? ", " + early + " min early." : early < 0
+        String clock = WakeAlarms.clock(c, run.arrivedAt);
+        String when = run.alone() ? (run.noGym ? "" : "Done at " + clock + ".")
+                : "Arrived " + clock + (!run.countdown() ? ". Glad you went." : early > 0 ? ", " + early + " min early." : early < 0
                         ? ", " + -early + " min late." : ", right on time.");
         card.addView(AlarmViews.text(c, when, 14, 400, AlarmViews.MUTED));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -468,14 +481,15 @@ final class ReadyFloat {
     // --- The pill ---------------------------------------------------------------------------
 
     private static View pill(Context c, CommitmentRun run, int left) {
-        TextView pill = AlarmViews.text(c, run.name() + " " + left + "m · "
+        TextView pill = AlarmViews.text(c, run.name() + " "
+                + CommitmentText.bigNumber(run, left) + "m · "
                 + run.doneCount() + "/" + run.tasks.size(), 14, 800, AlarmViews.ON);
         GradientDrawable bg = AlarmViews.rounded(c, AlarmViews.SEA, 22, 0);
         pill.setBackground(bg);
         pill.setElevation(AlarmViews.dp(c, 8));
         int pad = AlarmViews.dp(c, 14);
         pill.setPadding(pad, AlarmViews.dp(c, 12), pad, AlarmViews.dp(c, 12));
-        pill.setContentDescription(left + " minutes until " + run.name() + ", "
+        pill.setContentDescription(until(run, left) + ", "
                 + run.doneCount() + " of " + run.tasks.size() + " done. Show the checklist");
         pill.setOnClickListener(v -> resize(c, false));
         pill.setOnTouchListener(new PillDrag(c));

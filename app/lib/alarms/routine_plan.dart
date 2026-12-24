@@ -3,24 +3,32 @@
 // last plan it was given, so the alarms ring with the app closed and come back after a reboot; the
 // app hands over a new plan whenever the routines, the zone or the sign-in change.
 //
+// The day's runs join in (ADR 0042): something set for later today rings from its own run, a step
+// already ticked today is handed over as done, and a commitment already been to doesn't ring.
+//
 // Pure: no I/O. The rules (ring time, which days) are lib/core/routines.dart.
 
 import '../core/local_time.dart';
 import '../core/nudges.dart' show morningNudgeMinutes;
 import '../core/routines.dart';
+import '../data/models.dart' show DayRun;
+import '../view/any_time.dart';
 
 /// How many days ahead the plan reaches. The app replans whenever it opens, so a week covers a
 /// phone left alone for days.
 const planDays = 7;
 
-/// The JSON plan for [routines] from [now] in [zone]: alarms still to come, soonest first.
+/// The JSON plan for [routines] from [now] in [zone]: alarms still to come, soonest first. [runs]
+/// are today's, the newest copy of each.
 Map<String, Object?> routinePlanFor(
   Routines routines, {
   required String zone,
   required int now,
+  List<DayRun> runs = const [],
 }) {
   final here = localParts(now, zone);
   final today = toDayKey(here.year, here.month, here.day);
+  final ticks = carriedTicks(runs, before: now);
   int instant(String day, int minutes) {
     final d = parseDayKey(day);
     return zonedTimeToUtc(
@@ -36,6 +44,27 @@ Map<String, Object?> routinePlanFor(
   }
 
   final alarms = <Map<String, Object?>>[];
+  final beenTo = <String>{};
+  for (final run in runs) {
+    final once = OnceRun.read(run);
+    if (once == null || run.deleted) continue;
+    switch (onceState(run, once, now)) {
+      case OnceState.there when once.of == OnceOf.commitment:
+        beenTo.add(run.body['commitmentId']! as String);
+      // Kept once its start has passed too: it may be ringing or snoozed.
+      case OnceState.planned when once.timed:
+        alarms.add(
+          thingOf(run, once, routines).alarm(
+            runId: run.id,
+            day: run.day,
+            startAt: startOf(run)!,
+            timed: true,
+            ticks: ticks,
+          ),
+        );
+      default:
+    }
+  }
   for (var i = 0; i < planDays; i++) {
     final day = addDays(today, i);
     final commitments = [
@@ -70,6 +99,7 @@ Map<String, Object?> routinePlanFor(
       // Still to start: kept even when the ring time has passed (set close to the start, or the
       // plan arrived late), so the phone rings straight away instead of skipping it.
       if (x.startAt <= now || !rings(routines, x.c.style)) continue;
+      if (i == 0 && beenTo.contains(x.c.id)) continue;
       alarms.add({
         'kind': 'commitment',
         'id': x.c.id,
@@ -80,7 +110,7 @@ Map<String, Object?> routinePlanFor(
         'vibrate': x.c.vibrate,
         'startAt': x.startAt,
         'endAt': x.endAt,
-        'tasks': [for (final t in x.c.tasks) t.toJson()],
+        'tasks': tasksWithTicks(x.c.tasks, i == 0 ? ticks : const {}),
       });
     }
   }

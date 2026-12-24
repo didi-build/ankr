@@ -18,8 +18,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /**
  * A commitment alarm while the phone is in use (board screen 3, locked by Didi 2026-12-20): a
@@ -129,7 +127,8 @@ final class CommitmentBanner {
 
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(AlarmViews.kick(c, "ANKR · TIME TO GET READY"), new LinearLayout.LayoutParams(
+        head.addView(AlarmViews.kick(c, run.onlyName() ? "ANKR · COMING UP"
+                : "ANKR · TIME TO GET READY"), new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         View dot = new View(c);
         GradientDrawable round = new GradientDrawable();
@@ -142,16 +141,21 @@ final class CommitmentBanner {
 
         LinearLayout big = new LinearLayout(c);
         big.setGravity(Gravity.BOTTOM);
-        TextView number = AlarmViews.text(c, String.valueOf(left), 44, 800, AlarmViews.INK);
+        TextView number = AlarmViews.text(c,
+                String.valueOf(CommitmentText.bigNumber(run, left)), 44, 800, AlarmViews.INK);
         number.setIncludeFontPadding(false);
         big.addView(number);
-        TextView unit = AlarmViews.text(c, "min until " + WakeText.inLine(run.name()), 16, 700,
+        TextView unit = AlarmViews.text(c, "min " + CommitmentText.bigUnit(run), 16, 700,
                 AlarmViews.INK);
         unit.setPadding(AlarmViews.dp(c, 8), 0, 0, AlarmViews.dp(c, 6));
         big.addView(unit, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView spareText = AlarmViews.text(c, CommitmentText.spareText(spare), 13,
-                spare < 0 ? 800 : 400, spare < 0 ? CommitmentText.RED : AlarmViews.MUTED);
+        // Only getting ready for a start can be short of time.
+        boolean race = run.countdown() && !run.onlyName();
+        boolean tight = race && spare < 0;
+        TextView spareText = AlarmViews.text(c, race ? CommitmentText.spareText(spare)
+                : "at " + WakeAlarms.clock(c, run.startAt()), 13,
+                tight ? 800 : 400, tight ? CommitmentText.RED : AlarmViews.MUTED);
         spareText.setPadding(0, 0, 0, AlarmViews.dp(c, 6));
         big.addView(spareText);
         LinearLayout.LayoutParams bigLp = new LinearLayout.LayoutParams(
@@ -159,7 +163,7 @@ final class CommitmentBanner {
         bigLp.topMargin = AlarmViews.dp(c, 6);
         card.addView(big, bigLp);
 
-        CharSequence first = firstTask(run, left);
+        CharSequence first = firstTask(run);
         if (first != null) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -168,7 +172,7 @@ final class CommitmentBanner {
         }
 
         LinearLayout buttons = new LinearLayout(c);
-        if (CommitmentText.canSnooze(left, minutes)) {
+        if (run.canSnooze(now)) {
             Button later = AlarmViews.button(c, "In 5 min", 15, AlarmViews.ON, AlarmViews.GROUND,
                     14, 0);
             later.setOnClickListener(v -> CommitmentAlarms.snooze(c));
@@ -192,17 +196,19 @@ final class CommitmentBanner {
         frame.addView(card, cardLp);
     }
 
-    /** "First: **Brush my teeth** ~3 min", or null with no tasks. */
-    private static CharSequence firstTask(CommitmentRun run, int left) {
-        JSONArray tasks = run.alarm.optJSONArray("tasks");
-        JSONObject t = tasks == null ? null : tasks.optJSONObject(0);
+    /** "First: **Brush my teeth** ~3 min", or null with none left. */
+    private static CharSequence firstTask(CommitmentRun run) {
+        CommitmentRun.Task t = null;
+        for (CommitmentRun.Task task : run.tasks) {
+            if (t == null && task.open()) t = task;
+        }
         if (t == null) return null;
         SpannableStringBuilder s = new SpannableStringBuilder("First: ");
         int at = s.length();
-        s.append(t.optString("name"));
+        s.append(t.name);
         s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), at, s.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.append("  ~").append(String.valueOf(t.optInt("minutes"))).append(" min");
+        s.append("  ~").append(String.valueOf(t.minutes)).append(" min");
         return s;
     }
 }

@@ -32,8 +32,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /**
  * A commitment alarm full screen (board screen 2, locked by Didi 2026-12-20): over the lock
@@ -147,7 +145,6 @@ public class CommitmentActivity extends Activity {
         int left = CommitmentText.minutesLeft(run.startAt(), now);
         int[] minutes = run.taskMinutes();
         int spare = CommitmentText.spare(left, minutes);
-        String name = WakeText.inLine(run.name());
 
         FrameLayout screen = new FrameLayout(this);
         GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -157,19 +154,23 @@ public class CommitmentActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(28), insetTop + dp(40), dp(28), 0);
-        top.addView(AlarmViews.kick(this, "TIME TO GET READY"));
+        top.addView(AlarmViews.kick(this,
+                run.onlyName() ? run.name().toUpperCase(java.util.Locale.ROOT)
+                        : "TIME TO GET READY"));
         LinearLayout big = new LinearLayout(this);
         big.setGravity(Gravity.BOTTOM);
-        TextView number = AlarmViews.text(this, String.valueOf(left), 96, 800, AlarmViews.ON);
+        TextView number = AlarmViews.text(this, 
+                String.valueOf(CommitmentText.bigNumber(run, left)), 96, 800, AlarmViews.ON);
         number.setLetterSpacing(-0.03f);
         number.setIncludeFontPadding(false);
         big.addView(number);
-        TextView unit = AlarmViews.text(this, "min\nuntil " + name, 22, 700, AlarmViews.ON);
+        TextView unit = AlarmViews.text(this, 
+                "min\n" + CommitmentText.bigUnit(run), 22, 700, AlarmViews.ON);
         unit.setPadding(dp(10), 0, 0, dp(12));
         big.addView(unit);
         top.addView(big);
         top.addView(AlarmViews.text(this, spareLine(spare, run), 16, 400, AlarmViews.ON));
-        top.addView(tasks(run, left), withTop(dp(24)));
+        if (minutes.length > 0) top.addView(tasks(run, left), withTop(dp(24)));
         screen.addView(top, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
@@ -179,7 +180,7 @@ public class CommitmentActivity extends Activity {
         bottom.addView(swipe, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(68)));
         if (run.phase == CommitmentRun.Phase.RINGING
-                && CommitmentText.canSnooze(left, minutes)) {
+                && run.canSnooze(now)) {
             Button later = AlarmViews.button(this, "In 5 min", 15, AlarmViews.ON,
                     Color.argb(191, 255, 255, 255), 999, AlarmViews.EDGE);
             later.setOnClickListener(v -> {
@@ -204,6 +205,8 @@ public class CommitmentActivity extends Activity {
     /** "**5 min** to spare · gym at 8:30"; short is red. */
     private CharSequence spareLine(int spare, CommitmentRun run) {
         SpannableStringBuilder s = new SpannableStringBuilder();
+        String at = WakeText.inLine(run.name()) + " at " + WakeAlarms.clock(this, run.startAt());
+        if (!run.countdown() || run.onlyName()) return s.append(at);
         String head = spare > 0 ? spare + " min" : spare == 0 ? "No time" : -spare + " min short";
         s.append(head);
         s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, head.length(),
@@ -214,23 +217,19 @@ public class CommitmentActivity extends Activity {
         } else {
             s.append(" to spare");
         }
-        s.append(" · ").append(WakeText.inLine(run.name())).append(" at ")
-                .append(WakeAlarms.clock(this, run.startAt()));
-        return s;
+        return s.append(" · ").append(at);
     }
 
-    /** The get-ready tasks, the first in bold, each "~N min" in its risk colour. */
+    /** The get-ready tasks still to do, the first in bold, each "~N min" in its risk colour. */
     private View tasks(CommitmentRun run, int left) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(6), dp(16), dp(6));
         card.setBackground(AlarmViews.rounded(this, Color.argb(204, 255, 255, 255), 18, 0));
-        JSONArray tasks = run.alarm.optJSONArray("tasks");
         int[] risks = CommitmentText.risks(run.taskMinutes(), left);
-        int count = tasks == null ? 0 : tasks.length();
-        for (int i = 0; i < count; i++) {
-            JSONObject t = tasks.optJSONObject(i);
-            if (t == null) continue;
+        int i = 0;
+        for (CommitmentRun.Task t : run.tasks) {
+            if (!t.open()) continue;
             if (i > 0) {
                 View line = new View(this);
                 line.setBackgroundColor(AlarmViews.LINE);
@@ -239,15 +238,16 @@ public class CommitmentActivity extends Activity {
             }
             LinearLayout row = new LinearLayout(this);
             row.setPadding(0, dp(8), 0, dp(8));
-            row.addView(AlarmViews.text(this, t.optString("name"), 15, i == 0 ? 800 : 400,
+            row.addView(AlarmViews.text(this, t.name, 15, i == 0 ? 800 : 400,
                     AlarmViews.INK), new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            int risk = risks[i];
+            int risk = run.countdown() ? risks[i] : CommitmentText.FITS;
             int color = risk == CommitmentText.WONT_FINISH ? CommitmentText.GOLD
                     : risk == CommitmentText.WONT_REACH ? CommitmentText.RED : AlarmViews.MUTED;
-            row.addView(AlarmViews.text(this, "~" + t.optInt("minutes") + " min", 14,
+            row.addView(AlarmViews.text(this, "~" + t.minutes + " min", 14,
                     risk == CommitmentText.FITS ? 400 : 800, color));
             card.addView(row);
+            i++;
         }
         return card;
     }

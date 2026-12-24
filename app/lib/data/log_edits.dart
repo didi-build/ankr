@@ -53,12 +53,41 @@ class LogEdits extends ValueNotifier<EditNotice?> {
     _say((text: '$name deleted', canUndo: true), undoFor);
   }
 
-  /// Deletes one alarm's morning, called [name]: that day only.
-  Future<void> deleteRun(DayRun run, {required String name}) async {
+  /// Deletes one alarm's morning, called [name]: that day only. [said] replaces "Gym deleted".
+  Future<void> deleteRun(
+    DayRun run, {
+    required String name,
+    String? said,
+  }) async {
     await settle();
     await _outbox.holdDeleteRun(run);
-    _say((text: '$name deleted', canUndo: true), undoFor);
+    _say((text: said ?? '$name deleted', canUndo: true), undoFor);
   }
+
+  /// Saves [body] as run [runId] of [day], said as [text]; Undo puts [before] back, or takes the
+  /// run away when there was none (ADR 0042).
+  Future<void> putRun({
+    required String runId,
+    required String day,
+    required Map<String, Object?> body,
+    required String text,
+    DayRun? before,
+  }) async {
+    await _outbox.saveRun(runId: runId, day: day, body: body);
+    await offerUndo(text, () async {
+      if (before != null) {
+        await _outbox.saveRun(runId: runId, day: day, body: before.body);
+        return;
+      }
+      await _outbox.holdDeleteRun(
+        DayRun(id: runId, day: day, updatedAt: 0, body: body),
+      );
+      await _outbox.releaseHeld();
+    });
+  }
+
+  /// Says [text], with nothing to undo.
+  void tell(String text) => _say((text: text, canUndo: false), noticeFor);
 
   /// Offers Undo for a change already made and saved: [undo] puts it back.
   Future<void> offerUndo(String text, VoidCallback undo) async {

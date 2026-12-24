@@ -15,12 +15,18 @@
 //
 // A run the user deleted (ADR 0040) takes its rows with it, plan and all: that day didn't have it.
 //
+// Runs made by hand (ADR 0042) have rows of their own, each at the time it happened: a list started
+// later that day is another block, with only the steps ticked on it, and "2 steps done this morning"
+// for the ones it started with. Every row says when it is ([RoutineRow.at]), so Today can put it
+// among the food (day_parts.dart).
+//
 // Pure: the plan comes from the routines (lib/core/routines.dart), what happened from the day's
 // runs (the phone's outbox, then the server's).
 
 import '../core/local_time.dart';
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
+import 'any_time.dart';
 import 'format.dart';
 import 'get_ready.dart' show minutesUntil;
 
@@ -45,15 +51,24 @@ List<DayRun> runsOfDay(String day, Iterable<DayRun> runs) =>
 
 /// A row of the morning, above the food timeline.
 sealed class RoutineRow {
-  const RoutineRow({required this.time});
+  const RoutineRow({required this.time, required this.at});
 
-  /// "7:45"
+  /// "7:45"; empty with no set time.
   final String time;
+
+  /// Where it goes on the day (UTC ms).
+  final int at;
 }
 
 /// The wake alarm: "Up", "Wake alarm · up at 7:52".
 final class WakeRow extends RoutineRow {
-  const WakeRow({required super.time, required this.line, this.upAt, this.run});
+  const WakeRow({
+    required super.time,
+    required super.at,
+    required this.line,
+    this.upAt,
+    this.run,
+  });
 
   final String line;
 
@@ -92,6 +107,7 @@ class ReadyLine {
 final class ReadyBlock extends RoutineRow {
   const ReadyBlock({
     required super.time,
+    required super.at,
     required this.id,
     required this.title,
     required this.status,
@@ -103,9 +119,12 @@ final class ReadyBlock extends RoutineRow {
     this.name = '',
     this.arrivedAt,
     this.run,
+    this.note,
+    this.planned,
   });
 
-  /// The commitment's id, with the routine's on a routine kept without its commitment.
+  /// The commitment's id, with the routine's on a routine kept without its commitment; a run's own
+  /// id when made by hand.
   final String id;
 
   /// "Get ready for gym", "Ready for gym", "Getting ready".
@@ -133,22 +152,41 @@ final class ReadyBlock extends RoutineRow {
 
   /// "8:28", once there.
   final String? arrivedAt;
+
+  /// "2 steps done this morning": what it started with.
+  final String? note;
+
+  /// Getting ready alone, set for later today: a tap offers to start, move or take it off.
+  final DayRun? planned;
 }
 
 /// The commitment itself: "Gym", "8:30 to 9:30 · commitment" or "Arrived 8:28".
 final class CommitmentRow extends RoutineRow {
   const CommitmentRow({
     required super.time,
+    required super.at,
+    required this.id,
     required this.name,
     required this.line,
     this.over = false,
+    this.run,
+    this.planned,
   });
+
+  /// The commitment's id, or a run's own when made by hand.
+  final String id;
 
   final String name;
   final String line;
 
   /// Arrived: drawn quieter.
   final bool over;
+
+  /// What Delete removes, where no get-ready block above it does.
+  final DayRun? run;
+
+  /// Set for later today: a tap offers to start, move or take it off.
+  final DayRun? planned;
 }
 
 /// Today's headline while a checklist runs.
@@ -161,10 +199,10 @@ class ReadyHead {
 
   final String runId;
 
-  /// "22 min until gym", "3 min late for gym".
+  /// "22 min until gym", "3 min late for gym", "Off to the gym", "Getting ready".
   final String headline;
 
-  /// "2 of 5 ready · 3 min ahead"
+  /// "2 of 5 ready · 3 min ahead", "2 of 5 ready".
   final String sub;
 }
 
@@ -206,6 +244,25 @@ RoutineDay buildRoutineDay({
 
   final rows = <RoutineRow>[];
   ReadyHead? head;
+  final byHand = [
+    for (final r in runs)
+      if (!r.deleted)
+        if (OnceRun.read(r) case final once?)
+          (run: r, once: once, state: onceState(r, once, now)),
+  ];
+
+  /// Whether commitment [id] is on its way or done today by hand.
+  bool goneTo(String id) => byHand.any(
+    (h) =>
+        h.once.of == OnceOf.commitment &&
+        h.run.body['commitmentId'] == id &&
+        (h.state == OnceState.running || h.state == OnceState.there),
+  );
+
+  /// Whether the day got ready more than once, so each block counts its own steps.
+  final again = byHand.any(
+    (h) => h.once.of != OnceOf.other && h.state != OnceState.gone,
+  );
 
   final wake = newest((r) => r.kind == 'wake');
   if (wakesOn(routines, day) && !wake.deleted) {
@@ -215,6 +272,7 @@ RoutineDay buildRoutineDay({
     rows.add(
       WakeRow(
         time: clockOf(wakeMinutesOn(routines.wake, isoWeekday(day))),
+        at: at(wakeMinutesOn(routines.wake, isoWeekday(day))),
         upAt: upAt is int ? clockTime(upAt, zone) : null,
         run: upAt is int ? run : null,
         line: upAt is int
@@ -228,9 +286,14 @@ RoutineDay buildRoutineDay({
 
   for (final c in commitmentsOn(routines, day)) {
     final (:run, :deleted) = newest(
-      (r) => r.kind == 'commitment' && r.body['commitmentId'] == c.id,
+      (r) =>
+          r.kind == 'commitment' &&
+          r.body['commitmentId'] == c.id &&
+          OnceRun.read(r) == null,
     );
     if (deleted) continue;
+    // Gone another way today: the usual time has nothing left to say.
+    if (run == null && goneTo(c.id)) continue;
     final body = run?.body ?? const <String, Object?>{};
     // Once it has rung, the start it rang for: a new time set later today doesn't make this
     // arrival early or late.
@@ -238,9 +301,25 @@ RoutineDay buildRoutineDay({
         ? at(c.startMinutes)
         : keptPlan(run)?.startAt ?? at(c.startMinutes);
     final place = inLine(c.name);
-    final lines = readyLines(c.tasks, body, zone);
-    final total = lines.length;
-    final done = lines.where((l) => l.done).length;
+    final carried = carriedInto(
+      c.tasks,
+      body,
+      carriedTicks(
+        runs,
+        except: run?.id,
+        before: body['startedAt'] as int? ?? now,
+      ),
+    );
+    final lines = readyLines(
+      [
+        for (final t in c.tasks)
+          if (!carried.containsKey(t.id)) t,
+      ],
+      body,
+      zone,
+    );
+    final total = lines.length + carried.length;
+    final done = lines.where((l) => l.done).length + carried.length;
     final rangAt = body['rangAt'];
     final startedAt = body['startedAt'];
     final arrivedAt = body['arrivedAt'];
@@ -248,13 +327,19 @@ RoutineDay buildRoutineDay({
     final didNotHappen =
         !arrived && (body['skipped'] == true || now >= at(c.endMinutes));
     if (didNotHappen) {
-      for (final r in routinesDone(c, routines.shared, body, zone)) {
+      final kept = goneTo(c.id) || _plannedFor(byHand, c.id)
+          ? allDone(c, routines.shared, body, zone)
+          : routinesDone(c, routines.shared, body, zone);
+      for (final r in kept) {
         rows.add(
           ReadyBlock(
             time: clockOf(ringMinutes(c)),
+            at: at(ringMinutes(c)),
             id: '${c.id}/${r.routineId}',
             title: r.name,
-            status: '${r.done.length} of ${r.total}',
+            status: again
+                ? stepCount(r.done.length)
+                : '${r.done.length} of ${r.total}',
             tasks: r.done,
             finished: true,
             name: r.name,
@@ -274,12 +359,16 @@ RoutineDay buildRoutineDay({
     } else if (rangAt is int) {
       status = 'Rang ${clockTime(rangAt, zone)}';
     } else {
-      status = '~${taskMinutes(c.tasks.map((t) => t.minutes))} min';
+      status =
+          '~${taskMinutes([for (final t in c.tasks)
+            if (!carried.containsKey(t.id)) t.minutes])} min';
     }
 
     rows.add(
       ReadyBlock(
         time: clockOf(ringMinutes(c)),
+        at: at(ringMinutes(c)),
+        note: carriedNote(carried.values, zone),
         id: c.id,
         title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
         status: status,
@@ -296,6 +385,8 @@ RoutineDay buildRoutineDay({
     rows.add(
       CommitmentRow(
         time: clockOf(c.startMinutes),
+        at: startAt,
+        id: c.id,
         name: c.name,
         over: arrived,
         line: arrivedAt is int
@@ -307,8 +398,9 @@ RoutineDay buildRoutineDay({
     if (running && head == null) {
       final left = minutesUntil(startAt, now);
       final open = [
-        for (final (i, t) in c.tasks.indexed)
-          if (!lines[i].done && !lines[i].skipped) t.minutes,
+        for (final t in c.tasks)
+          if (!carried.containsKey(t.id) && !taskEvents(body).containsKey(t.id))
+            t.minutes,
       ];
       final pace = paceMinutes(left < 0 ? 0 : left, open);
       head = ReadyHead(
@@ -321,7 +413,222 @@ RoutineDay buildRoutineDay({
       );
     }
   }
+  for (final h in byHand) {
+    final made = _byHand(h.run, h.once, h.state, routines, runs, zone, now);
+    rows.addAll(made.rows);
+    head ??= made.head;
+  }
   return RoutineDay(rows: rows, head: head);
+}
+
+typedef _Made = ({DayRun run, OnceRun once, OnceState state});
+
+bool _plannedFor(List<_Made> byHand, String commitmentId) => byHand.any(
+  (h) =>
+      h.state == OnceState.planned &&
+      h.run.body['commitmentId'] == commitmentId,
+);
+
+/// Which of [tasks] a run with [body] started with, of the [ticks] made before it: the ones it has
+/// nothing to say about itself.
+Map<String, int> carriedInto(
+  List<RoutineTask> tasks,
+  Map<String, Object?> body,
+  Map<String, int> ticks,
+) {
+  final events = taskEvents(body);
+  return {
+    for (final t in tasks)
+      if (ticks[t.id] case final at? when !events.containsKey(t.id)) t.id: at,
+  };
+}
+
+/// The rows of [run], made by hand.
+RoutineDay _byHand(
+  DayRun run,
+  OnceRun once,
+  OnceState state,
+  Routines routines,
+  List<DayRun> runs,
+  String zone,
+  int now,
+) {
+  final body = run.body;
+  final thing = thingOf(run, once, routines);
+  final plan = keptPlan(run);
+  if (plan == null) return const RoutineDay();
+  final alone = once.of == OnceOf.routine;
+  final startAt = plan.startAt;
+  final startedAt = body['startedAt'] as int?;
+  final arrivedAt = body['arrivedAt'] as int?;
+  final before = startedAt ?? arrivedAt ?? now;
+  final ticks = carriedTicks(runs, except: run.id, before: before);
+  // Still to come: as My rhythm has it now. Else as it was when it started.
+  final tasks = state == OnceState.planned ? thing.tasks : plan.tasks;
+  final carried = carriedInto(
+    tasks,
+    body,
+    state == OnceState.planned ? thing.startingWith(ticks) : ticks,
+  );
+  final lines = readyLines(
+    [
+      for (final t in tasks)
+        if (!carried.containsKey(t.id)) t,
+    ],
+    body,
+    zone,
+  );
+  final ticked = inDoneOrder([
+    for (final l in lines)
+      if (l.done) l,
+  ]);
+  final total = lines.length + carried.length;
+  final done = ticked.length + carried.length;
+  final note = carriedNote(carried.values, zone);
+  final name = plan.name;
+  final place = inLine(name);
+
+  /// What was ticked on this list, once it is over.
+  ReadyBlock over(String title, List<ReadyLine> lines, {bool there = false}) {
+    final at = startedAt ?? arrivedAt ?? startAt;
+    return ReadyBlock(
+      time: clockTime(at, zone),
+      at: at,
+      id: run.id,
+      title: title,
+      status: stepCount(lines.length),
+      tasks: lines,
+      note: there ? note : null,
+      finished: true,
+      name: there ? name : title,
+      arrivedAt: there && arrivedAt != null ? clockTime(arrivedAt, zone) : null,
+      run: run,
+    );
+  }
+
+  switch (state) {
+    case OnceState.gone:
+      if (alone) {
+        return RoutineDay(rows: [if (ticked.isNotEmpty) over(name, ticked)]);
+      }
+      final c = routines.commitments.where((c) => c.id == thing.id).firstOrNull;
+      return RoutineDay(
+        rows: [
+          if (c != null)
+            for (final r in routinesDone(c, routines.shared, body, zone))
+              over(r.name, inDoneOrder(r.done)),
+        ],
+      );
+
+    case OnceState.there:
+      if (alone) {
+        return RoutineDay(rows: [if (ticked.isNotEmpty) over(name, ticked)]);
+      }
+      final clock = clockTime(arrivedAt!, zone);
+      return RoutineDay(
+        rows: [
+          if (ticked.isNotEmpty) over('Ready for $place', ticked, there: true),
+          CommitmentRow(
+            time: clock,
+            at: arrivedAt,
+            id: run.id,
+            name: name,
+            over: true,
+            line: once.of == OnceOf.other
+                ? 'Started $clock'
+                : startedAt == null
+                ? 'Went at $clock'
+                : total == 0
+                ? 'Arrived $clock'
+                : 'Arrived $clock · $done of $total ready',
+            run: ticked.isEmpty ? run : null,
+          ),
+        ],
+      );
+
+    case OnceState.running:
+      final left = taskMinutes([
+        for (final t in tasks)
+          if (!carried.containsKey(t.id) && !taskEvents(body).containsKey(t.id))
+            t.minutes,
+      ]);
+      final timed = once.timed && !alone;
+      final until = minutesUntil(startAt, now);
+      final pace = until - left;
+      return RoutineDay(
+        rows: [
+          ReadyBlock(
+            time: clockTime(startedAt!, zone),
+            at: startedAt,
+            id: run.id,
+            title: alone ? name : 'Get ready for $place',
+            status: '$done of $total',
+            tasks: lines,
+            note: note,
+            progress: total > 0 ? done / total : null,
+            active: true,
+            runId: run.id,
+            name: name,
+          ),
+          if (!alone)
+            CommitmentRow(
+              time: timed ? clockTime(startAt, zone) : '',
+              at: timed && startAt > now ? startAt : now + left * minuteMs,
+              id: run.id,
+              name: name,
+              line: timed ? 'Today only' : 'Today only · no set time',
+            ),
+        ],
+        head: ReadyHead(
+          runId: run.id,
+          headline: alone
+              ? name
+              : !timed
+              ? 'Off to the $place'
+              : until >= 0
+              ? '$until min until $place'
+              : '${-until} min late for $place',
+          sub: !timed
+              ? '$done of $total ready'
+              : '$done of $total ready · '
+                    '${pace >= 0 ? '$pace min ahead' : '${-pace} min behind'}',
+        ),
+      );
+
+    case OnceState.planned:
+      final rangAt = body['rangAt'];
+      final rang = rangAt is int && rangAt > 0;
+      final ringAt = rang ? rangAt : thing.ringAt(startAt, carried);
+      final alarm = rang
+          ? 'rang ${clockTime(ringAt, zone)}'
+          : 'alarm at ${clockTime(ringAt, zone)}';
+      return RoutineDay(
+        rows: [
+          if (once.of != OnceOf.other)
+            ReadyBlock(
+              time: clockTime(ringAt, zone),
+              at: ringAt,
+              id: run.id,
+              title: alone ? name : 'Get ready for $place',
+              status:
+                  '~${taskMinutes(thing.open(carried).map((t) => t.minutes))} min left',
+              tasks: lines,
+              note: note,
+              name: name,
+              planned: alone ? run : null,
+            ),
+          if (!alone)
+            CommitmentRow(
+              time: clockTime(startAt, zone),
+              at: startAt,
+              id: run.id,
+              name: name,
+              line: 'Today only · $alarm',
+              planned: run,
+            ),
+        ],
+      );
+  }
 }
 
 /// [day]'s [minutes] after local midnight in [zone], as an instant.
@@ -403,6 +710,33 @@ List<RoutineDone> routinesDone(
                 if (l.done) l,
             ],
           ),
+  ];
+}
+
+/// Every step ticked in a run of [c], as one list: what a missed time keeps on a day [c] is still on,
+/// since a later list starts from all of it.
+List<RoutineDone> allDone(
+  Commitment c,
+  List<SharedRoutine> shared,
+  Map<String, Object?> body,
+  String zone,
+) {
+  final lines = readyLines(c.tasks, body, zone);
+  final done = [
+    for (final l in lines)
+      if (l.done) l,
+  ];
+  final id = c.tasks.map((t) => t.link?.routineId).nonNulls.firstOrNull;
+  return [
+    if (done.isNotEmpty)
+      (
+        routineId: id ?? 'all',
+        name:
+            shared.where((r) => r.id == id).firstOrNull?.name ??
+            'Getting ready',
+        total: lines.length,
+        done: done,
+      ),
   ];
 }
 

@@ -97,6 +97,15 @@ class AlarmsChannel(
                     )
                 )
             }
+            // A list started by hand, with no alarm (ADR 0042).
+            "readyBegin" -> {
+                val alarm = call.argument<String>("alarm")
+                if (alarm == null) {
+                    result.error("bad_args", "alarm is needed", null)
+                    return
+                }
+                result.success(CommitmentAlarms.begin(context, org.json.JSONObject(alarm)))
+            }
             // The checklist floats over other apps while the app is in the background (ReadyFloat).
             "readyFloat" -> {
                 call.argument<String>("run")?.let { ReadyFloat.show(context, it) }

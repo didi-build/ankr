@@ -4,6 +4,9 @@
 // late is only on Trends (Didi, 2026-12-22), and always against the start planned that day.
 // One that didn't happen isn't on the week, whether said or not (Didi, 2026-12-23; ADR 0038). What
 // was ticked of a shared routine on the way is, under the routine's own name (ADR 0039).
+// A run made by hand (ADR 0042) is a tile at its own time, with only the steps done on it, and what it
+// started with as a note. Trends counts its steps' real times, but not whether it was on time: it had
+// no usual time to keep.
 // Trends: on time N of M this week, and how long getting ready really takes against the plan,
 // with the one ~time most worth changing.
 //
@@ -13,6 +16,7 @@
 import '../core/local_time.dart' show addDays;
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
+import 'any_time.dart';
 import 'format.dart';
 import 'routine_day.dart';
 
@@ -33,7 +37,7 @@ typedef CommitmentDay = ({
   /// The tile's time: the arrival ("8:28"), or a routine's last ticked step.
   String time,
 
-  /// "3/5"
+  /// "3/5"; empty where no steps were kept.
   String count,
 
   /// "Gym at 8:28 · 5 of 5 tasks", "Getting ready · 2 of 3 tasks".
@@ -44,6 +48,9 @@ typedef CommitmentDay = ({
 
   /// "At the gym 8:28"; null on a routine without its commitment.
   String? arrival,
+
+  /// "2 steps done this morning": done before this one, on a tile of their own.
+  String? note,
 });
 
 /// One day's routine on Looking back.
@@ -80,41 +87,111 @@ RoutineHistoryDay _day(
     final upAt = r.body['upAt'];
     if (r.kind == 'wake' && upAt is int) up = 'Up ${clockTime(upAt, zone)}';
   }
+  bool isRoutine(DayRun r) => OnceRun.read(r)?.of == OnceOf.routine;
   final commitments = [
     for (final r in runs)
       if (r.kind == 'commitment')
-        if (r.body['arrivedAt'] is int)
-          ?_commitment(day, r, routines, zone)
+        if (isRoutine(r))
+          ?_alone(day, r, runs, zone)
+        else if (r.body['arrivedAt'] is int)
+          ?_commitment(day, r, runs, routines, zone)
         else
-          ..._routines(day, r, routines, zone),
+          ..._routines(day, r, runs, routines, zone),
   ]..sort((a, b) => a.hour.compareTo(b.hour));
   return (up: up, commitments: commitments);
 }
+
+double _hour(String day, int at, String zone) =>
+    (at - instantOf(day, 0, zone)) / 3600000;
+
+/// A routine done on its own, once a step of it was.
+CommitmentDay? _alone(String day, DayRun run, List<DayRun> runs, String zone) {
+  final plan = keptPlan(run);
+  if (plan == null) return null;
+  final done = inDoneOrder([
+    for (final l in readyLines(plan.tasks, run.body, zone))
+      if (l.done) l,
+  ]);
+  final at = done.lastOrNull?.at;
+  if (at == null) return null;
+  return (
+    id: run.id,
+    run: run,
+    name: plan.name,
+    hour: _hour(day, at, zone),
+    time: clockTime(at, zone),
+    count: '${done.length}/${plan.tasks.length}',
+    caption: '${plan.name} · ${stepCount(done.length)}',
+    tasks: done,
+    arrival: null,
+    note: _note(run, plan.tasks, runs, zone),
+  );
+}
+
+/// "2 steps done this morning", of [tasks], before [run].
+String? _note(
+  DayRun run,
+  List<RoutineTask> tasks,
+  List<DayRun> runs,
+  String zone,
+) => carriedNote(_before(run, tasks, runs).values, zone);
+
+Map<String, int> _before(
+  DayRun run,
+  List<RoutineTask> tasks,
+  List<DayRun> runs,
+) => switch (run.body['startedAt']) {
+  final int startedAt => carriedInto(
+    tasks,
+    run.body,
+    carriedTicks(runs, except: run.id, before: startedAt),
+  ),
+  _ => const {},
+};
 
 /// What was ticked of each shared routine in [run], whose commitment didn't happen.
 List<CommitmentDay> _routines(
   String day,
   DayRun run,
+  List<DayRun> runs,
   Routines? routines,
   String zone,
 ) {
   final id = run.body['commitmentId'];
+  // Been to later that day: the whole of the earlier try counts, not only its routine.
+  final later = runs.any(
+    (r) =>
+        r.id != run.id &&
+        r.body['commitmentId'] == id &&
+        r.body['arrivedAt'] is int,
+  );
+  final again = runs.any(
+    (r) => (OnceRun.read(r)?.of ?? OnceOf.other) != OnceOf.other,
+  );
   final c = routines?.commitments.where((c) => c.id == id).firstOrNull;
   if (routines == null || c == null) return const [];
   return [
-    for (final r in routinesDone(c, routines.shared, run.body, zone))
+    for (final r in (later ? allDone : routinesDone)(
+      c,
+      routines.shared,
+      run.body,
+      zone,
+    ))
       if (inDoneOrder(r.done) case final lines)
         if (lines.last.at case final at?)
           (
             id: '${run.id}/${r.routineId}',
             run: run,
             name: r.name,
-            hour: (at - instantOf(day, 0, zone)) / 3600000,
+            hour: _hour(day, at, zone),
             time: clockTime(at, zone),
-            count: '${lines.length}/${r.total}',
-            caption: '${r.name} · ${lines.length} of ${r.total} tasks',
+            count: again ? '${lines.length}' : '${lines.length}/${r.total}',
+            caption: again
+                ? '${r.name} · ${stepCount(lines.length)}'
+                : '${r.name} · ${lines.length} of ${r.total} tasks',
             tasks: lines,
             arrival: null,
+            note: null,
           ),
   ];
 }
@@ -123,6 +200,7 @@ List<CommitmentDay> _routines(
 CommitmentDay? _commitment(
   String day,
   DayRun run,
+  List<DayRun> runs,
   Routines? routines,
   String zone,
 ) {
@@ -137,20 +215,36 @@ CommitmentDay? _commitment(
   if (plan == null) return null;
   final name = plan.name;
   final place = inLine(name);
-  final lines = inDoneOrder(readyLines(plan.tasks, body, zone));
-  final done = lines.where((l) => l.done).length;
-  final tasks = '$done of ${lines.length} tasks';
+  final before = _before(run, plan.tasks, runs);
+  final lines = inDoneOrder(
+    readyLines(
+      [
+        for (final t in plan.tasks)
+          if (!before.containsKey(t.id)) t,
+      ],
+      body,
+      zone,
+    ),
+  );
+  final done = lines.where((l) => l.done).length + before.length;
+  final total = lines.length + before.length;
+  // Logged with only its time, there is nothing to count.
+  final bare = OnceRun.read(run) != null && total == 0;
+  final started = OnceRun.read(run)?.of == OnceOf.other;
   final clock = clockTime(arrivedAt, zone);
   return (
     id: run.id,
     run: run,
     name: name,
-    hour: (arrivedAt - instantOf(day, 0, zone)) / 3600000,
+    hour: _hour(day, arrivedAt, zone),
     time: clock,
-    count: '$done/${lines.length}',
-    caption: '$name at $clock · $tasks',
+    count: bare ? '' : '$done/$total',
+    caption: bare
+        ? '$name at $clock'
+        : '$name at $clock · $done of $total tasks',
     tasks: lines,
-    arrival: 'At the $place $clock',
+    arrival: started ? 'Started $clock' : 'At the $place $clock',
+    note: carriedNote(before.values, zone),
   );
 }
 
@@ -206,7 +300,9 @@ CommitmentTrend? buildCommitmentTrend(
     final week = addDays(today, -6);
     final onTime = [
       for (final r in mine)
-        if (r.day.compareTo(week) >= 0 && r.day.compareTo(today) <= 0)
+        if (OnceRun.read(r) == null &&
+            r.day.compareTo(week) >= 0 &&
+            r.day.compareTo(today) <= 0)
           () {
             final arrivedAt = r.body['arrivedAt'];
             final plan = planOfRun(r, c);

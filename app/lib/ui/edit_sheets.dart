@@ -38,7 +38,7 @@ Future<LogEdit?> showLogSheet(
   required String name,
   required String when,
   required String note,
-}) => _show<LogEdit>(
+}) => showEditSheet<LogEdit>(
   context,
   (choose) => _LogSheet(name: name, when: when, note: note, choose: choose),
 );
@@ -51,9 +51,9 @@ Future<bool> showRunSheet(
   required String when,
   required String name,
 }) async =>
-    await _show<bool>(
+    await showEditSheet<bool>(
       context,
-      (choose) => _EditSheet<bool>(
+      (choose) => EditSheet<bool>(
         title: title,
         sub: when,
         choose: choose,
@@ -87,7 +87,7 @@ Future<bool> showRunSheet(
     false;
 
 /// Opens a sheet over the whole app. The sheet moves and dims the page itself.
-Future<T?> _show<T>(
+Future<T?> showEditSheet<T>(
   BuildContext context,
   Widget Function(ValueChanged<T?> choose) sheet,
 ) {
@@ -104,8 +104,9 @@ Future<T?> _show<T>(
 
 /// The shared frame: a title, a line under it, and what [builder] puts there. Choosing slides the
 /// sheet away first.
-class _EditSheet<T> extends StatefulWidget {
-  const _EditSheet({
+class EditSheet<T> extends StatefulWidget {
+  const EditSheet({
+    super.key,
     required this.title,
     this.sub,
     required this.choose,
@@ -118,10 +119,10 @@ class _EditSheet<T> extends StatefulWidget {
   final List<Widget> Function(ValueChanged<T> close) builder;
 
   @override
-  State<_EditSheet<T>> createState() => _EditSheetState<T>();
+  State<EditSheet<T>> createState() => _EditSheetState<T>();
 }
 
-class _EditSheetState<T> extends State<_EditSheet<T>> {
+class _EditSheetState<T> extends State<EditSheet<T>> {
   final _sheet = GlobalKey<DragSheetState>();
   T? _choice;
 
@@ -211,7 +212,7 @@ class _LogSheetState extends State<_LogSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => _EditSheet<LogEdit>(
+  Widget build(BuildContext context) => EditSheet<LogEdit>(
     title: widget.name,
     sub: widget.when,
     choose: widget.choose,

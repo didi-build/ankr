@@ -164,6 +164,7 @@ class _ReadyPageState extends State<ReadyPage> {
               child: NotTodaySheet(
                 sheetKey: _sheet,
                 name: run.name,
+                alone: run.alone,
                 onNotToday: () {
                   setState(() => _asking = false);
                   _act(ReadyAction.notToday);

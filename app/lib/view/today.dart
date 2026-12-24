@@ -26,6 +26,7 @@ sealed class TimelineRow {
 /// A logged entry: its card.
 final class EntryRow extends TimelineRow {
   const EntryRow({
+    required this.at,
     required this.id,
     required this.time,
     required this.name,
@@ -34,6 +35,8 @@ final class EntryRow extends TimelineRow {
     this.onPhone = false,
   });
 
+  /// When it was (UTC ms), as on every row that stands at a time.
+  final int at;
   final String id;
 
   /// Clock time of the entry's first photo, "12:10".
@@ -46,6 +49,7 @@ final class EntryRow extends TimelineRow {
   final bool onPhone;
 
   EntryRow sentFrom({required bool onPhone}) => EntryRow(
+    at: at,
     id: id,
     time: time,
     name: name,
@@ -74,12 +78,15 @@ final class LiveRow extends TimelineRow {
 /// The next eating window; [open] once it has started.
 final class NextRow extends TimelineRow {
   const NextRow({
+    required this.at,
     required this.time,
     required this.name,
     required this.note,
     required this.open,
   });
 
+  /// When it opens, or now once it has.
+  final int at;
   final String time;
   final String name;
   final String note;
@@ -88,8 +95,9 @@ final class NextRow extends TimelineRow {
 
 /// A marker on the rail: Bed.
 final class MarkRow extends TimelineRow {
-  const MarkRow({required this.time, required this.label});
+  const MarkRow({required this.at, required this.time, required this.label});
 
+  final int at;
   final String time;
   final String label;
 }
@@ -190,6 +198,7 @@ ClosedDay? effectiveClose(
 }
 
 EntryRow _entryRow(DayEntryView entry, String zone) => EntryRow(
+  at: entry.startedAt,
   id: entry.id,
   time: clockTime(entry.startedAt, entry.tz.isEmpty ? zone : entry.tz),
   name: entry.name.label,
@@ -342,7 +351,11 @@ TodayView _buildToday(
       rows: [
         ..._entryRows(day, zone),
         if (last != null) _gap(closed.closedAt - last.startedAt),
-        MarkRow(time: clockTime(closed.closedAt, zone), label: 'Bed'),
+        MarkRow(
+          at: closed.closedAt,
+          time: clockTime(closed.closedAt, zone),
+          label: 'Bed',
+        ),
         for (final e in night) _entryRow(e, zone),
       ],
     );
@@ -354,8 +367,9 @@ TodayView _buildToday(
       pages: pages,
       headline: 'Next: breakfast',
       sub: 'Your day starts with your first log.',
-      rows: const [
+      rows: [
         NextRow(
+          at: now,
           time: 'Now',
           name: 'Breakfast',
           note: 'whenever you’re ready',
@@ -404,6 +418,7 @@ TodayView _buildToday(
       rows: [
         ...rows,
         NextRow(
+          at: window.opensAt,
           time: '~$opens',
           name: nextName.label,
           note: 'around $opens to $closes',
@@ -423,6 +438,7 @@ TodayView _buildToday(
     rows: [
       ...rows,
       NextRow(
+        at: now,
         time: 'Now',
         name: nextName.label,
         note: 'whenever you’re ready',
