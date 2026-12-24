@@ -237,6 +237,27 @@ describe("PUT /api/runs/{id} and GET /api/runs", () => {
     ]);
   });
 
+  it("keeps only the mark of a deleted run, for good (ADR 0040)", async () => {
+    const { call } = setup();
+    const id = randomUUID();
+    await call("PUT", `/api/runs/${id}`, { body: wakeRun(1000) });
+    const deleted = {
+      day: "2026-12-14",
+      updatedAt: 2000,
+      body: { kind: "wake", deleted: true },
+    };
+    const put = await call("PUT", `/api/runs/${id}`, {
+      body: { ...deleted, body: { ...wakeRun(1).body, ...deleted.body } },
+    });
+    expect(await put.json()).toEqual({ id, stored: true });
+    const later = await call("PUT", `/api/runs/${id}`, { body: wakeRun(3000) });
+    expect(await later.json()).toEqual({ id, stored: false });
+    const list = await call("GET", "/api/runs?from=2026-12-14&to=2026-12-14");
+    expect(((await list.json()) as { runs: unknown[] }).runs).toEqual([
+      { id, ...deleted },
+    ]);
+  });
+
   it("answers 409 when the id is another user's run", async () => {
     const { call } = setup();
     const id = randomUUID();
@@ -257,6 +278,8 @@ describe("PUT /api/runs/{id} and GET /api/runs", () => {
       [id, { ...wakeRun(1), day: "14 Dec" }, "day"],
       [id, { ...wakeRun(1), updatedAt: -1 }, "updatedAt"],
       [id, { ...wakeRun(1), body: { kind: "nap" } }, "body"],
+      [id, { ...wakeRun(1), body: { kind: "commitment", deleted: true } }, "body"],
+      [id, { ...wakeRun(1), body: { ...wakeRun(1).body, deleted: false } }, "body"],
       [id, { ...wakeRun(1), body: { ...wakeRun(1).body, snoozes: "two" } }, "body"],
     ];
     for (const [runId, body, field] of cases) {

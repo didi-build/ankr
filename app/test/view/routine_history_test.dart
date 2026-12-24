@@ -246,4 +246,16 @@ void main() {
       isNull,
     );
   });
+
+  test('a deleted gym leaves the week and the trends', () {
+    final went = gym(
+      'a',
+      '2026-12-11',
+      arrived: '08:36',
+      tasks: [('teeth', 'done', '08:01', '08:09')],
+    );
+    final runs = [went.asDeleted(9)];
+    expect(buildRoutineHistory(runs, routines, zone), isEmpty);
+    expect(buildCommitmentTrend(runs, routines, '2026-12-14', zone), isNull);
+  });
 }

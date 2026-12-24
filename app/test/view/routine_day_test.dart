@@ -247,4 +247,33 @@ void main() {
     ]);
     expect(runs.single.updatedAt, 9);
   });
+
+  test('a deleted copy of a run wins over a newer one', () {
+    final up = wake(upAt: '07:52', updatedAt: 9);
+    for (final runs in [
+      [up.asDeleted(5), up],
+      [up, up.asDeleted(5)],
+    ]) {
+      expect(runsOfDay(monday, runs).single.deleted, isTrue);
+    }
+  });
+
+  test('a deleted wake-up or gym takes its rows off the day, plan too', () {
+    final up = wake(upAt: '07:52');
+    final there = gym(startedAt: '08:01', arrivedAt: '08:28');
+    final before = build([up, there], '09:00');
+    expect(before.rows, hasLength(3));
+    expect((before.rows[0] as WakeRow).run, same(up));
+    expect((before.rows[1] as ReadyBlock).run, same(there));
+
+    expect(build([up.asDeleted(1), there], '09:00').rows, hasLength(2));
+    final noGym = build([up, there.asDeleted(1)], '09:00');
+    expect(noGym.rows.single, isA<WakeRow>());
+  });
+
+  test('only what happened can be deleted, not a plan or a running list', () {
+    final day = build([wake(), gym(startedAt: '08:01')], '08:10');
+    expect((day.rows[0] as WakeRow).run, isNull);
+    expect((day.rows[1] as ReadyBlock).run, isNull);
+  });
 }

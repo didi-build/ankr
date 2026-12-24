@@ -107,6 +107,15 @@ class AnkrApi implements OutboxTransport {
     json: {'startedAt': startedAt, 'tz': tz, 'note': note},
   );
 
+  /// Replaces an entry's note; null takes it away (ADR 0040).
+  @override
+  Future<void> putNote(String entryId, String? note) =>
+      _send('PUT', '/api/entries/$entryId/note', json: {'note': note});
+
+  /// Deletes an entry and its photos for good; one already gone is fine (ADR 0040).
+  @override
+  Future<void> deleteEntry(String id) => _send('DELETE', '/api/entries/$id');
+
   /// Uploads one prepared JPEG to an entry; the same photo id again is the same photo.
   @override
   Future<void> putPhoto(

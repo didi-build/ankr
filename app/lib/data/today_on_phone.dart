@@ -36,7 +36,7 @@ PhoneToday? todayOnPhone({
   final day = dayFor(now, zone, cutoff);
   final server = cache.peek(dayQuery(api, day));
   if (!server.hasData) return null;
-  final local = [...outbox.delivered, ...outbox.items];
+  final local = outbox.local;
   final merged = withLocalLogs(
     server.data!,
     local: local,

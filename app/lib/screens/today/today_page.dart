@@ -27,6 +27,7 @@ import '../../data/queries.dart';
 import '../../data/routines_on_phone.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
+import '../../ui/edit_sheets.dart';
 import '../../ui/minute_tick.dart';
 import '../../ui/update_toast.dart';
 import '../../view/format.dart';
@@ -46,6 +47,56 @@ class TodayPage extends StatefulWidget {
 class _TodayPageState extends State<TodayPage> {
   /// Going to bed tapped on this phone, by day, until the server's answer shows the close.
   final _bedAt = <String, int>{};
+
+  final _screen = GlobalKey<TodayScreenState>();
+
+  /// An opened entry's sheet: its note, and Delete, which closes the entry first.
+  Future<void> _editEntry(AppServices services, PagerEntry entry) async {
+    final choice = await showLogSheet(
+      context,
+      name: entry.name,
+      when: 'Today · ${entry.time}',
+      note: entry.note,
+    );
+    switch (choice) {
+      case SaveNote(:final note):
+        await services.edits.saveNote(entry.id, note);
+      case DeleteLog():
+        await _screen.currentState?.closePager();
+        await services.edits.deleteEntry(
+          entry.id,
+          name: entry.name,
+          photoIds: [for (final p in entry.photos) ?p.id],
+        );
+      case null:
+    }
+  }
+
+  Future<void> _editWake(AppServices services, WakeRow row) async {
+    final WakeRow(:run, :upAt, :time) = row;
+    if (run == null || upAt == null) return;
+    if (await showRunSheet(
+      context,
+      title: 'Up at $upAt',
+      when: 'Today · wake alarm at $time',
+      name: 'Wake-up',
+    )) {
+      await services.edits.deleteRun(run, name: 'Wake-up');
+    }
+  }
+
+  Future<void> _editReady(AppServices services, ReadyBlock block) async {
+    final ReadyBlock(:run, :name, :arrivedAt) = block;
+    if (run == null) return;
+    if (await showRunSheet(
+      context,
+      title: name,
+      when: arrivedAt == null ? 'Today' : 'Today · arrived $arrivedAt',
+      name: name,
+    )) {
+      await services.edits.deleteRun(run, name: name);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +188,7 @@ class _TodayPageState extends State<TodayPage> {
   bool _savedHere(AppServices services, String day, String zone, int cutoff) =>
       withLocalLogs(
         DayView(day: day, closed: null, entries: const []),
-        local: [...services.outbox.delivered, ...services.outbox.items],
+        local: services.outbox.local,
         zone: zone,
         cutoffMinutes: cutoff,
       ).entries.isNotEmpty;
@@ -157,7 +208,7 @@ class _TodayPageState extends State<TodayPage> {
     // Logs saved on this phone show at once, before the server has them (ADR 0010).
     final day = withLocalLogs(
       data,
-      local: [...outbox.delivered, ...outbox.items],
+      local: outbox.local,
       zone: zone,
       cutoffMinutes: cutoff,
     );
@@ -183,6 +234,7 @@ class _TodayPageState extends State<TodayPage> {
     final head = data.closed == null ? routine.head : null;
     void openReady(String runId) => services.readyRun.value = runId;
     return TodayScreen(
+      key: _screen,
       dateLabel: view.dateLabel,
       toast: _updateToast(services),
       headline: head?.headline ?? view.headline,
@@ -191,6 +243,9 @@ class _TodayPageState extends State<TodayPage> {
       onHeadline: head == null ? null : () => openReady(head.runId),
       routine: routine.rows,
       onOpenReady: openReady,
+      onEditWake: (row) => _editWake(services, row),
+      onEditReady: (block) => _editReady(services, block),
+      onEditEntry: (entry) => _editEntry(services, entry),
       showBed: view.showBed,
       rows: view.rows,
       pages: view.pages,

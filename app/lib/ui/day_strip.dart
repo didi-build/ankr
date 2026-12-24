@@ -22,9 +22,20 @@ import 'photo_stack.dart';
 import 'press.dart';
 
 class DayStrip extends StatefulWidget {
-  const DayStrip({super.key, required this.day});
+  const DayStrip({
+    super.key,
+    required this.day,
+    this.onEditLog,
+    this.onEditCommitment,
+  });
 
   final DayStripData day;
+
+  /// Edit on an opened log.
+  final ValueChanged<DayLog>? onEditLog;
+
+  /// Edit on an opened commitment.
+  final ValueChanged<CommitmentDay>? onEditCommitment;
 
   @override
   State<DayStrip> createState() => _DayStripState();
@@ -121,6 +132,11 @@ class _DayStripState extends State<DayStrip>
   Widget build(BuildContext context) {
     final items = _items;
     final open = items.indexWhere((i) => _id(i) == _open);
+    // What was open is gone (deleted): an Undo brings it back closed.
+    if (open < 0 && _open != null) {
+      _open = null;
+      _fold.value = 0;
+    }
     return RhythmEnter.rise(
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -184,8 +200,18 @@ class _DayStripState extends State<DayStrip>
                   onPage: (i) => setState(() => _open = _id(items[i])),
                   onMeasured: _unfoldNow,
                   pageBuilder: (context, i) => switch (items[i]) {
-                    final DayLog log => LogDetail(log: log),
-                    final CommitmentDay c => CommitmentDetail(commitment: c),
+                    final DayLog log => LogDetail(
+                      log: log,
+                      onEdit: widget.onEditLog == null
+                          ? null
+                          : () => widget.onEditLog!(log),
+                    ),
+                    final CommitmentDay c => CommitmentDetail(
+                      commitment: c,
+                      onEdit: widget.onEditCommitment == null
+                          ? null
+                          : () => widget.onEditCommitment!(c),
+                    ),
                     _ => const SizedBox(),
                   },
                 ),

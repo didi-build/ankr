@@ -153,4 +153,39 @@ void main() {
       );
     },
   );
+
+  test('a changed note shows at once, the last change winning', () {
+    final server = serverDay([stored('e0', '2026-12-14T09:40', 'Breakfast')]);
+    final day = merge(server, const [
+      NoteItem(entryId: 'e0', note: 'Oats'),
+      NoteItem(entryId: 'e0', note: 'Oats and berries'),
+    ]);
+    expect(day.entries.single.note, 'Oats and berries');
+    expect(day.entries.single.photos.single.url, '/api/photos/e0-p0');
+    final cleared = merge(day, const [NoteItem(entryId: 'e0', note: null)]);
+    expect(cleared.entries.single.note, isNull);
+    expect(waitingEntryIds(const [NoteItem(entryId: 'e0', note: '')]), {'e0'});
+  });
+
+  test('a deleted log leaves, and the day is named and spaced without it', () {
+    final server = serverDay([
+      stored('e0', '2026-12-14T09:40', 'Breakfast'),
+      stored('e1', '2026-12-14T12:10', 'Lunch'),
+      stored('e2', '2026-12-14T13:10', 'Afternoon snack'),
+    ]);
+    final day = merge(server, const [DeleteEntryItem(entryId: 'e1')]);
+    expect(day.entries.map((e) => (e.id, e.name.label)), [
+      ('e0', 'Breakfast'),
+      ('e2', 'Lunch'),
+    ]);
+    expect(day.entries.last.gapMs, 210 * minuteMs);
+  });
+
+  test('a log sent and then deleted does not come back from the phone', () {
+    final day = merge(serverDay([]), [
+      EntryItem(entryId: 'n1', startedAt: at('2026-12-14T12:20'), tz: zone),
+      const DeleteEntryItem(entryId: 'n1'),
+    ]);
+    expect(day.entries, isEmpty);
+  });
 }

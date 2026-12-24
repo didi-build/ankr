@@ -295,3 +295,42 @@ describe("photos in the day views", () => {
     expect(day.entries[0].photos).toEqual([]);
   });
 });
+
+describe("DELETE /api/entries/{id} (ADR 0040)", () => {
+  it("removes the entry, its photo and the file; a retry answers the same", async () => {
+    const { call, repo, photos, entryId } = await withEntry();
+    const photoId = randomUUID();
+    await call("PUT", photoPath(entryId, photoId), { bytes: fakeJpeg(1600, 1200) });
+    const key = photoKey(ALICE, entryId, photoId);
+    expect(await photos.get(key)).not.toBeNull();
+
+    for (let i = 0; i < 2; i++) {
+      const answer = await call("DELETE", `/api/entries/${entryId}`);
+      expect(answer.status).toBe(204);
+    }
+    expect(await photos.get(key)).toBeNull();
+    expect(await repo.listAllEntries(ALICE)).toEqual([]);
+    expect((await call("GET", `/api/photos/${photoId}`)).status).toBe(404);
+  });
+
+  it("leaves another user's entry and file alone, with the same answer", async () => {
+    const { call, repo, photos, entryId } = await withEntry();
+    const photoId = randomUUID();
+    await call("PUT", photoPath(entryId, photoId), { bytes: fakeJpeg(1600, 1200) });
+    const answer = await call("DELETE", `/api/entries/${entryId}`, { user: BOB });
+    expect(answer.status).toBe(204);
+    expect(await repo.listAllEntries(ALICE)).toHaveLength(1);
+    expect(await photos.get(photoKey(ALICE, entryId, photoId))).not.toBeNull();
+  });
+
+  it("keeps the entry when its files can't be removed, so a retry finishes", async () => {
+    const { call, repo, photos, entryId } = await withEntry();
+    const remove = photos.deleteUnder.bind(photos);
+    photos.deleteUnder = () => Promise.reject(new Error("storage is down"));
+    expect((await call("DELETE", `/api/entries/${entryId}`)).status).toBe(500);
+    expect(await repo.listAllEntries(ALICE)).toHaveLength(1);
+    photos.deleteUnder = remove;
+    expect((await call("DELETE", `/api/entries/${entryId}`)).status).toBe(204);
+    expect(await repo.listAllEntries(ALICE)).toEqual([]);
+  });
+});

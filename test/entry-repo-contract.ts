@@ -144,6 +144,53 @@ export function entryRepoContract(
       });
     });
 
+    describe("changing and deleting an entry (ADR 0040)", () => {
+      it("replaces the note, takes it away, and leaves the rest as it was", async () => {
+        const { repo, newUser } = await setUp();
+        const user = await newUser();
+        const entry = entryFor(user, { note: "Soup" });
+        await repo.putEntry(user, entry);
+        expect(await repo.setNote(user, entry.id, "Soup and toast")).toEqual({
+          updated: true,
+        });
+        expect(await repo.getEntry(user, entry.id)).toEqual({
+          ...entry,
+          note: "Soup and toast",
+        });
+        await repo.setNote(user, entry.id, null);
+        expect((await repo.getEntry(user, entry.id))?.note).toBeNull();
+        expect(await repo.setNote(user, randomUUID(), "x")).toEqual({ updated: false });
+      });
+
+      it("deletes the entry with its photo records only, and a repeat is fine", async () => {
+        const { repo, newUser } = await setUp();
+        const user = await newUser();
+        const [gone, stays] = [entryFor(user), entryFor(user)];
+        const [goneHas, staysHas] = [photoFor(user, gone.id), photoFor(user, stays.id)];
+        for (const e of [gone, stays]) await repo.putEntry(user, e);
+        for (const p of [goneHas, staysHas]) await repo.putPhoto(user, p);
+
+        await repo.deleteEntry(user, gone.id);
+        await repo.deleteEntry(user, gone.id);
+
+        expect(await repo.listAllEntries(user)).toEqual([stays]);
+        expect(await repo.listAllPhotos(user)).toEqual([staysHas]);
+      });
+
+      it("never touches another user's entry", async () => {
+        const { repo, newUser } = await setUp();
+        const [a, b] = [await newUser(), await newUser()];
+        const entry = entryFor(a, { note: "A's lunch" });
+        const photo = photoFor(a, entry.id);
+        await repo.putEntry(a, entry);
+        await repo.putPhoto(a, photo);
+        expect(await repo.setNote(b, entry.id, "B's")).toEqual({ updated: false });
+        await repo.deleteEntry(b, entry.id);
+        expect(await repo.getEntry(a, entry.id)).toEqual(entry);
+        expect(await repo.listPhotos(a, entry.id)).toEqual([photo]);
+      });
+    });
+
     describe("photos", () => {
       it("stores photo records, ignores a repeat, and lists them by position", async () => {
         const { repo, newUser } = await setUp();
@@ -331,6 +378,25 @@ export function entryRepoContract(
         expect(await repo.putRun(a, first)).toBe("stale");
         expect(await repo.putRun(a, newer)).toBe("stale");
         expect(await repo.listRuns(a, "2026-12-14", "2026-12-14")).toEqual([newer]);
+      });
+
+      it("keeps a deleted run deleted, whatever comes later or earlier (ADR 0040)", async () => {
+        const { repo, newUser } = await setUp();
+        const a = await newUser();
+        const run = runFor(a, { updatedAt: T0 + 9 * MIN });
+        await repo.putRun(a, run);
+        // Deleted by a clock behind the alarm's: it still wins.
+        const deleted: RoutineRun = {
+          ...run,
+          body: { kind: "wake", deleted: true },
+          updatedAt: T0,
+        };
+        expect(await repo.putRun(a, deleted)).toBe("saved");
+        expect(await repo.putRun(a, deleted)).toBe("stale");
+        expect(await repo.putRun(a, { ...run, updatedAt: T0 + 60 * MIN })).toBe(
+          "stale",
+        );
+        expect(await repo.listAllRuns(a)).toEqual([deleted]);
       });
 
       it("lists runs by day within the range, and never another user's", async () => {

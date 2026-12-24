@@ -1,6 +1,7 @@
 // Looking back wired to data (the web's src/app/pages/DaysPage.tsx): the last four weeks through
 // the cache (kept on the phone, so it draws at once), with this phone's waiting and just-sent
-// logs added to today, so a log saved offline counts here too. Tapping a log or the gym on a day
+// logs added to their day, so a log saved offline counts here too; so do notes changed and logs
+// deleted on this phone (ADR 0040). Tapping a log or the gym on a day
 // strip opens it inside the day's card (lib/ui/day_strip.dart).
 //
 // The wake alarm and commitments join in (ADR 0031): each day's runs, the phone's and the
@@ -10,6 +11,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app_scope.dart';
+import '../../app_services.dart';
 import '../../core/alerts.dart';
 import '../../core/day_rules.dart';
 import '../../core/types.dart';
@@ -19,6 +21,7 @@ import '../../data/outbox.dart';
 import '../../data/queries.dart';
 import '../../data/routines_on_phone.dart';
 import '../../ui/day_strip.dart';
+import '../../ui/edit_sheets.dart';
 import '../../ui/minute_tick.dart';
 import '../../ui/routine_trend.dart';
 import '../../view/days.dart';
@@ -81,10 +84,7 @@ class _DaysPageState extends State<DaysPage> {
                       Ready(:final data) => _withLocal(
                         data,
                         today: today,
-                        local: [
-                          ...services.outbox.delivered,
-                          ...services.outbox.items,
-                        ],
+                        local: services.outbox.local,
                         zone: zone,
                         cutoff: cutoff,
                       ),
@@ -109,7 +109,13 @@ class _DaysPageState extends State<DaysPage> {
                             Padding(
                               key: ValueKey(strip.label),
                               padding: const EdgeInsets.only(bottom: 10),
-                              child: DayStrip(day: strip),
+                              child: DayStrip(
+                                day: strip,
+                                onEditLog: (log) =>
+                                    _edit(services, log, strip.label),
+                                onEditCommitment: (c) =>
+                                    _editCommitment(services, c, strip.label),
+                              ),
                             ),
                         ],
                       ),
@@ -142,27 +148,55 @@ class _DaysPageState extends State<DaysPage> {
     );
   }
 
-  /// Today's logs from this phone, merged into today's day (added if the server had none).
+  /// A log's sheet: its note, and Delete.
+  Future<void> _edit(AppServices services, DayLog log, String day) async {
+    final choice = await showLogSheet(
+      context,
+      name: log.name,
+      when: '$day · ${log.time}',
+      note: log.note,
+    );
+    switch (choice) {
+      case SaveNote(:final note):
+        await services.edits.saveNote(log.id, note);
+      case DeleteLog():
+        await services.edits.deleteEntry(
+          log.id,
+          name: log.name,
+          photoIds: [for (final p in log.photos) ?p.id],
+        );
+      case null:
+    }
+  }
+
+  Future<void> _editCommitment(
+    AppServices services,
+    CommitmentDay c,
+    String day,
+  ) async {
+    if (await showRunSheet(
+      context,
+      title: c.name,
+      when: c.arrival == null ? day : '$day · arrived ${c.time}',
+      name: c.name,
+    )) {
+      await services.edits.deleteRun(c.run, name: c.name);
+    }
+  }
+
+  /// This phone's logs and changes, merged into their days (today added if the server had none).
   static List<DayView> _withLocal(
     List<DayView> days, {
     required String today,
     required List<OutboxItem> local,
     required String zone,
     required int cutoff,
-  }) {
-    final index = days.indexWhere((d) => d.day == today);
-    final server = index < 0
-        ? DayView(day: today, closed: null, entries: const [])
-        : days[index];
-    final merged = withLocalLogs(
-      server,
-      local: local,
-      zone: zone,
-      cutoffMinutes: cutoff,
-    );
-    if (identical(merged, server)) return days;
-    return index < 0
-        ? [...days, merged]
-        : [for (final d in days) d.day == today ? merged : d];
-  }
+  }) => [
+    for (final day in [
+      ...days,
+      if (!days.any((d) => d.day == today))
+        DayView(day: today, closed: null, entries: const []),
+    ])
+      withLocalLogs(day, local: local, zone: zone, cutoffMinutes: cutoff),
+  ];
 }

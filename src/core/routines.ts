@@ -658,8 +658,20 @@ export interface CommitmentRun {
   plan?: RunPlan;
 }
 
+/**
+ * What stays of a run the user deleted (ADR 0040): that it was deleted, and nothing of what
+ * happened. It keeps the phone from planning or showing that day's alarm again.
+ */
+export type DeletedRun = { deleted: true } & (
+  { kind: "wake" } | { kind: "commitment"; commitmentId: string }
+);
+
 /** One alarm's morning, made and kept on the phone and sent with an idempotent PUT. */
-export type RunBody = WakeRun | CommitmentRun;
+export type RunBody = WakeRun | CommitmentRun | DeletedRun;
+
+export function isDeletedRun(body: RunBody): body is DeletedRun {
+  return "deleted" in body && body.deleted;
+}
 
 export interface RoutineRun {
   /** Phone-made UUID (ADR 0010). */
@@ -798,9 +810,24 @@ const TEXT = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <
 const NAME = (v: unknown) => typeof v === "string" && v.length <= LIMITS.nameLength;
 const STATUSES: readonly unknown[] = ["done", "skipped", "later"];
 
+/** A deleted run: anything else sent with it is dropped. */
+function parseDeletedRun(value: Record<string, unknown>): DeletedRun | null {
+  if (value.deleted !== true) return null;
+  if (value.kind === "wake") return { kind: "wake", deleted: true };
+  if (value.kind === "commitment" && TEXT(value.commitmentId)) {
+    return {
+      kind: "commitment",
+      commitmentId: value.commitmentId as string,
+      deleted: true,
+    };
+  }
+  return null;
+}
+
 /** A run body as the phone sends it: the right shape for its `kind`, times as whole UTC ms. */
 export function parseRunBody(value: unknown): RunBody | null {
   if (!isObject(value)) return null;
+  if (value.deleted !== undefined) return parseDeletedRun(value);
   if (value.kind === "wake") {
     const ok =
       TIME(value.rangAt) &&

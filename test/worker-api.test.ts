@@ -44,7 +44,7 @@ describe("auth on the data routes", () => {
     expect(wrong.headers.get("allow")).toBe("GET, PUT");
     expect(
       (await call("GET", "/api/entries/" + randomUUID())).headers.get("allow"),
-    ).toBe("PUT");
+    ).toBe("PUT, DELETE");
   });
 });
 
@@ -148,6 +148,40 @@ describe("PUT /api/entries/{id}", () => {
     const entry = await answer.json();
     expect(entry).toMatchObject({ day: "2026-12-14", createdAt: NOW });
     expect(entry).not.toHaveProperty("userId");
+  });
+});
+
+describe("PUT /api/entries/{id}/note (ADR 0040)", () => {
+  const lunch = { startedAt: at("2026-12-14T17:10:00Z"), tz: TZ, note: "Soup" };
+
+  it("replaces the note, trimmed, and a blank one takes it away", async () => {
+    const { call, putEntry } = setup();
+    const id = randomUUID();
+    await putEntry(id, lunch);
+    const note = (body: unknown) => call("PUT", `/api/entries/${id}/note`, { body });
+    const answer = await note({ note: "  Soup and toast " });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ id, note: "Soup and toast" });
+    // A late retry of the first save doesn't bring the old note back.
+    expect(await (await putEntry(id, lunch)).json()).toMatchObject({
+      note: "Soup and toast",
+    });
+    expect(await (await note({ note: " " })).json()).toMatchObject({ note: null });
+  });
+
+  it("answers 404 for an entry that isn't the caller's, and 400 for a bad note", async () => {
+    const { call, putEntry } = setup();
+    const id = randomUUID();
+    await putEntry(id, lunch);
+    const path = `/api/entries/${id}/note`;
+    const other = await call("PUT", path, { body: { note: "Mine" }, user: BOB });
+    expect(other.status).toBe(404);
+    expect(await other.json()).toEqual({ error: "entry_not_found" });
+    for (const body of [{}, { note: 5 }, { note: "x".repeat(1001) }]) {
+      const answer = await call("PUT", path, { body });
+      expect(answer.status).toBe(400);
+      expect(await answer.json()).toEqual({ error: "invalid_request", field: "note" });
+    }
   });
 });
 

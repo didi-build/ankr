@@ -129,6 +129,12 @@ export async function readPhotoBody(request: Request): Promise<Uint8Array> {
   return bytes;
 }
 
+/** The body of `PUT /api/entries/{id}/note`: `{ note }`; null or blank takes the note away. */
+export function parseNoteInput(body: Record<string, unknown>): string | null {
+  if (body.note === undefined) throw invalid("note");
+  return parseNote(body.note);
+}
+
 function parseNote(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string" || value.length > NOTE_MAX_LENGTH)

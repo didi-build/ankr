@@ -183,3 +183,12 @@ export function TrashIcon(p: IconProps) {
     </Svg>
   );
 }
+
+/** A pencil, for Edit on an opened log. */
+export function PencilIcon(p: IconProps) {
+  return (
+    <Svg strokeWidth={2.2} {...p}>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+    </Svg>
+  );
+}

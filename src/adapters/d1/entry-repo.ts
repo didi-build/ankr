@@ -93,6 +93,33 @@ export class D1EntryRepo implements EntryRepo {
     return row ? toEntry(row) : null;
   }
 
+  async setNote(
+    userId: string,
+    entryId: string,
+    note: string | null,
+  ): Promise<{ updated: boolean }> {
+    const result = await this.#db
+      .prepare("UPDATE entries SET note = ? WHERE id = ? AND user_id = ?")
+      .bind(note, entryId, userId)
+      .run();
+    return { updated: result.meta.changes > 0 };
+  }
+
+  async deleteEntry(userId: string, entryId: string): Promise<void> {
+    // One batch, photos first: they reach the user through their entry.
+    await this.#db.batch([
+      this.#db
+        .prepare(
+          `DELETE FROM photos
+           WHERE entry_id IN (SELECT id FROM entries WHERE id = ? AND user_id = ?)`,
+        )
+        .bind(entryId, userId),
+      this.#db
+        .prepare("DELETE FROM entries WHERE id = ? AND user_id = ?")
+        .bind(entryId, userId),
+    ]);
+  }
+
   async listDay(userId: string, day: DayKey): Promise<Entry[]> {
     return this.listRange(userId, day, day);
   }
@@ -257,7 +284,8 @@ export class D1EntryRepo implements EntryRepo {
 
   async putRun(userId: string, run: RoutineRun): Promise<"saved" | "stale" | "taken"> {
     assertOwnedBy(userId, run);
-    // Replaces only the caller's own row, and only with a newer change.
+    // Replaces only the caller's own row, and only with a newer change. A deleted run always wins
+    // and stays (ADR 0040).
     const result = await this.#db
       .prepare(
         `INSERT INTO routine_runs (id, user_id, day, kind, body, updated_at)
@@ -266,7 +294,9 @@ export class D1EntryRepo implements EntryRepo {
            day = excluded.day, kind = excluded.kind, body = excluded.body,
            updated_at = excluded.updated_at
          WHERE routine_runs.user_id = excluded.user_id
-           AND routine_runs.updated_at < excluded.updated_at`,
+           AND json_extract(routine_runs.body, '$.deleted') IS NULL
+           AND (routine_runs.updated_at < excluded.updated_at
+             OR json_extract(excluded.body, '$.deleted') IS NOT NULL)`,
       )
       .bind(
         run.id,

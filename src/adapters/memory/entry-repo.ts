@@ -8,7 +8,12 @@
 import type { DayKey } from "../../core/local-time.ts";
 import { EntryNotFoundError, assertOwnedBy, type EntryRepo } from "../../core/ports.ts";
 import { alertsFrom, type AlertSettings } from "../../core/alerts.ts";
-import { routinesFrom, type RoutineRun, type Routines } from "../../core/routines.ts";
+import {
+  isDeletedRun,
+  routinesFrom,
+  type RoutineRun,
+  type Routines,
+} from "../../core/routines.ts";
 import type { ClosedDay, Entry, Photo, Settings } from "../../core/types.ts";
 
 /** Oldest first; ties broken by id so the order is stable (the D1 adapter sorts the same way). */
@@ -40,6 +45,25 @@ export class MemoryEntryRepo implements EntryRepo {
 
   async getEntry(userId: string, entryId: string): Promise<Entry | null> {
     return copy(this.#ownEntry(userId, entryId));
+  }
+
+  async setNote(
+    userId: string,
+    entryId: string,
+    note: string | null,
+  ): Promise<{ updated: boolean }> {
+    const entry = this.#ownEntry(userId, entryId);
+    if (!entry) return { updated: false };
+    entry.note = note;
+    return { updated: true };
+  }
+
+  async deleteEntry(userId: string, entryId: string): Promise<void> {
+    if (!this.#ownEntry(userId, entryId)) return;
+    for (const [id, photo] of this.#photos) {
+      if (photo.entryId === entryId) this.#photos.delete(id);
+    }
+    this.#entries.delete(entryId);
   }
 
   async listDay(userId: string, day: DayKey): Promise<Entry[]> {
@@ -160,7 +184,10 @@ export class MemoryEntryRepo implements EntryRepo {
     assertOwnedBy(userId, run);
     const stored = this.#runs.get(run.id);
     if (stored && stored.userId !== userId) return "taken";
-    if (stored && stored.updatedAt >= run.updatedAt) return "stale";
+    if (stored && isDeletedRun(stored.body)) return "stale";
+    if (stored && stored.updatedAt >= run.updatedAt && !isDeletedRun(run.body)) {
+      return "stale";
+    }
     this.#runs.set(run.id, structuredClone(run));
     return "saved";
   }

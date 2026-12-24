@@ -10,7 +10,7 @@ This page is the map. Each choice an agent might otherwise guess has its own dec
 
 | Area        | In v1                                                                                                                      | Later                                                                                                                                                    |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing entries with full edit history                                                                                                                   |
+| Log food    | Photo (camera or library), auto time, auto name from time of day, optional note, several photos per entry, join last entry | Editing more than the note ([ADR 0040](../decisions/0040-edit-and-delete-logs.md))                                                                       |
 | Today       | Day timeline, gaps between meals, countdown to the next window, Going to bed                                               | Nudges (lock-screen reminders, snooze)                                                                                                                   |
 | Days        | Photos (per-day timeline) and Trends (week dot chart)                                                                      |                                                                                                                                                          |
 | Day rules   | Day starts at the first log, 5 AM cutoff, Going to bed, auto-close at midnight, night logs                                 | Wake-up capture                                                                                                                                          |
@@ -101,6 +101,8 @@ JSON routes under `/api`. Every route except health and sign-in needs the sessio
 | `POST /api/auth/passkey/login/options`, `.../login/verify`       | Daily sign-in with the passkey                                                                                                                                        | D1         |
 | `GET /api/auth/session`, `POST /api/auth/sign-out`               | Whether the phone is signed in and has a passkey; sign out                                                                                                            | D1         |
 | `PUT /api/entries/{id}`                                          | Create an entry; the same id twice is one entry                                                                                                                       | D1         |
+| `PUT /api/entries/{id}/note`                                     | Replace the note ([ADR 0040](../decisions/0040-edit-and-delete-logs.md))                                                                                              | D1         |
+| `DELETE /api/entries/{id}`                                       | Delete an entry with its photos; a missing one is fine                                                                                                                | R2, D1     |
 | `PUT /api/entries/{id}/photos/{photoId}`                         | Upload one resized photo (JPEG body, `?takenAt=`); idempotent. Strips metadata again, reads the size from the file, writes the row, then R2, then sets `uploaded_at`  | R2, D1     |
 | `GET /api/days/{day}`                                            | One day's entries with photo links, names and gaps                                                                                                                    | D1         |
 | `GET /api/days?from=&to=`                                        | Range summary for Days (Photos and Trends)                                                                                                                            | D1         |
@@ -108,7 +110,7 @@ JSON routes under `/api`. Every route except health and sign-in needs the sessio
 | `GET /api/photos/{photoId}`                                      | Streams a photo from R2 after an auth check, long private caching                                                                                                     | R2         |
 | `GET`, `PUT /api/settings`                                       | Time zone and cutoff                                                                                                                                                  | D1         |
 | `GET`, `PUT /api/routines`                                       | Wake alarm, time commitments and shared routines ([ADR 0031](../decisions/0031-wake-alarm-and-time-commitments.md), [ADR 0033](../decisions/0033-shared-routines.md)) | D1         |
-| `PUT /api/runs/{id}`, `GET /api/runs?from=&to=`                  | One alarm's morning (snoozes, checklist, arrival); a newer `updatedAt` wins                                                                                           | D1         |
+| `PUT /api/runs/{id}`, `GET /api/runs?from=&to=`                  | One alarm's morning (snoozes, checklist, arrival); a newer `updatedAt` wins, and a deleted one stays deleted                                                          | D1         |
 
 Privacy routes for Export and Delete account are added by the privacy ticket ([ADR 0016](../decisions/0016-privacy-by-design-pipeda-on-nodrift.md)).
 
@@ -241,7 +243,7 @@ Rules:
 - **IDs come from the phone**, so a retried upload is recognised and ignored ([ADR 0010](../decisions/0010-offline-first-with-phone-made-ids.md)).
 - **Names and gaps are derived, not stored**, so tuning the naming windows later changes nothing in the data.
 - **Multi-user ready:** R2 keys are `users/{user_id}/entries/{entry_id}/{photo_id}.jpg`, and every repository method takes the user ID. Sign-in stays one allowed email in v1 ([ADR 0013](../decisions/0013-multi-user-ready-single-allowed-email.md)).
-- **Room for editing later:** an `entry_revisions` table can be added without changing these tables.
+- **Changes replace:** a new note takes the old one's place and a deleted entry's rows and files go, with no history ([ADR 0040](../decisions/0040-edit-and-delete-logs.md)). A deleted run keeps only its id, day, kind and a mark.
 
 ## Day rules
 

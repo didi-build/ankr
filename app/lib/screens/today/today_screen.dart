@@ -32,6 +32,9 @@ class TodayScreen extends StatefulWidget {
     this.loading = false,
     this.onHeadline,
     this.onOpenReady,
+    this.onEditWake,
+    this.onEditReady,
+    this.onEditEntry,
     this.onOverlay,
     this.onLogFood,
     this.onGoingToBed,
@@ -64,6 +67,13 @@ class TodayScreen extends StatefulWidget {
 
   /// "Open checklist" on a running get-ready block.
   final void Function(String runId)? onOpenReady;
+
+  /// Edit on "Up" and on a finished get-ready block, once opened (ADR 0040).
+  final ValueChanged<WakeRow>? onEditWake;
+  final ValueChanged<ReadyBlock>? onEditReady;
+
+  /// Edit on an opened entry.
+  final ValueChanged<PagerEntry>? onEditEntry;
 
   /// The entries the pager pages through, in order.
   final List<PagerEntry> pages;
@@ -121,8 +131,8 @@ class TodayScreenState extends State<TodayScreen> {
   /// Whether the pager is open (the Android back gesture closes it first).
   bool get pagerOpen => _openId != null && !_pagerClosing;
 
-  /// Slides the pager away.
-  void closePager() => _pager.currentState?.close();
+  /// Slides the pager away; settles once it is gone.
+  Future<void> closePager() async => _pager.currentState?.close();
 
   static const _headline = TextStyle(
     fontFamily: RhythmType.family,
@@ -256,6 +266,8 @@ class TodayScreenState extends State<TodayScreen> {
                             RoutineTimeline(
                               rows: routine,
                               onOpenReady: widget.onOpenReady,
+                              onEditWake: widget.onEditWake,
+                              onEditReady: widget.onEditReady,
                             ),
                             const SizedBox(height: 10),
                           ],
@@ -303,6 +315,7 @@ class TodayScreenState extends State<TodayScreen> {
               startIndex: start,
               cardRect: _cardRect,
               onChange: (i) => setState(() => _pagerAt = i),
+              onEdit: widget.onEditEntry,
               onClosing: () {
                 setState(() => _pagerClosing = true);
                 widget.onOverlay?.call(false);

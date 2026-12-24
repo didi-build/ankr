@@ -15,15 +15,8 @@ Routines? routinesOnPhone({
   required Outbox outbox,
 }) => outbox.latestRoutines ?? cache.peek(routinesQuery(api)).data;
 
-/// The alarm runs this phone holds: waiting to send, or just sent (the server may not answer
-/// with them yet).
+/// The alarm runs this phone holds: waiting to send, just sent (the server may not answer with
+/// them yet), or the mark of one being deleted.
 List<DayRun> runsOnPhone(Outbox outbox) => [
-  for (final item in [...outbox.delivered, ...outbox.items])
-    if (item is RunItem)
-      DayRun(
-        id: item.runId,
-        day: item.day,
-        updatedAt: item.updatedAt,
-        body: item.body,
-      ),
+  for (final item in outbox.local.whereType<RunItem>()) item.run,
 ];

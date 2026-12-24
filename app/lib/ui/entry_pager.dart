@@ -2,6 +2,7 @@
 // buttons, tap the stack to see each photo. It grows out of the tapped card and closes by sliding
 // down like a sheet (Didi, 2026-12-15); a downward drag past 110 px, or a flick, closes it too.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -12,6 +13,7 @@ import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
 import '../view/today.dart';
 import 'chip.dart';
+import 'edit_pill.dart';
 import 'photo.dart';
 import 'press.dart';
 
@@ -36,6 +38,7 @@ class EntryPager extends StatefulWidget {
     this.startIndex = 0,
     this.cardRect,
     this.onChange,
+    this.onEdit,
     this.onClosing,
     this.onClose,
   });
@@ -49,6 +52,9 @@ class EntryPager extends StatefulWidget {
 
   /// The page moved to another entry (the screen hides that entry's card while open).
   final ValueChanged<int>? onChange;
+
+  /// Edit, or a tap on the note.
+  final ValueChanged<PagerEntry>? onEdit;
 
   /// Closing started: the screen brings its nav and the card back while the pager slides away.
   final VoidCallback? onClosing;
@@ -115,6 +121,7 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    if (!_closed.isCompleted) _closed.complete();
     _pages.dispose();
     _grow.dispose();
     _close.dispose();
@@ -122,21 +129,30 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  final _closed = Completer<void>();
+
   /// Slides the pager away, then tells the screen. Back, the close button and a drag call it.
-  void close() {
-    if (_closing) return;
+  /// Settles once it is gone.
+  Future<void> close() {
+    if (_closing) return _closed.future;
     _closing = true;
     widget.onClosing?.call();
     if (_still) {
-      widget.onClose?.call();
-      return;
+      _gone();
+      return _closed.future;
     }
     _settleFrom = _dragY;
     _dragging = false;
     _close.forward().whenComplete(() {
-      if (mounted) widget.onClose?.call();
+      if (mounted) _gone();
     });
     setState(() {});
+    return _closed.future;
+  }
+
+  void _gone() {
+    widget.onClose?.call();
+    _closed.complete();
   }
 
   void _go(int delta) => _pages.animateToPage(
@@ -246,29 +262,44 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Press(
-                          onTap: close,
-                          label: 'Close',
-                          child: const SizedBox.square(
-                            dimension: 44,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: RhythmColors.ground,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: RhythmIcon(
-                                  RhythmIcons.chevronDown,
-                                  size: 20,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Press(
+                              onTap: close,
+                              label: 'Close',
+                              child: const SizedBox.square(
+                                dimension: 44,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: RhythmColors.ground,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: RhythmIcon(
+                                      RhythmIcons.chevronDown,
+                                      size: 20,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                         _Dots(count: entries.length, current: _current),
-                        const SizedBox.square(dimension: 44),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: widget.onEdit == null
+                                ? null
+                                : EditPill(
+                                    what: entries[_current].name,
+                                    onTap: () =>
+                                        widget.onEdit!(entries[_current]),
+                                  ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -285,7 +316,10 @@ class EntryPagerState extends State<EntryPager> with TickerProviderStateMixin {
                   setState(() => _current = i);
                   widget.onChange?.call(i);
                 },
-                children: [for (final e in entries) _Page(entry: e)],
+                children: [
+                  for (final e in entries)
+                    _Page(entry: e, onEdit: widget.onEdit),
+                ],
               ),
             ),
           ),
@@ -452,9 +486,18 @@ class _Step extends StatelessWidget {
 
 /// One entry, full screen.
 class _Page extends StatelessWidget {
-  const _Page({required this.entry});
+  const _Page({required this.entry, this.onEdit});
 
   final PagerEntry entry;
+  final ValueChanged<PagerEntry>? onEdit;
+
+  static const _note = TextStyle(
+    fontFamily: RhythmType.family,
+    fontSize: 17,
+    height: 1.45,
+    fontWeight: FontWeight.w500,
+    color: RhythmColors.ink,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -489,18 +532,28 @@ class _Page extends StatelessWidget {
               color: RhythmColors.ink,
             ),
           ),
-          if (entry.note.isNotEmpty) ...[
+          if (onEdit case final edit?) ...[
             const SizedBox(height: 14),
-            Text(
-              entry.note,
-              style: const TextStyle(
-                fontFamily: RhythmType.family,
-                fontSize: 17,
-                height: 1.45,
-                fontWeight: FontWeight.w500,
-                color: RhythmColors.ink,
+            Press(
+              onTap: () => edit(entry),
+              label: entry.note.isEmpty
+                  ? 'Add a note'
+                  : '${entry.note}. Edit the note',
+              child: ExcludeSemantics(
+                child: Text(
+                  entry.note.isEmpty ? 'Add a note' : entry.note,
+                  style: entry.note.isEmpty
+                      ? _note.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: RhythmColors.accentText,
+                        )
+                      : _note,
+                ),
               ),
             ),
+          ] else if (entry.note.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(entry.note, style: _note),
           ],
           const SizedBox(height: 14),
           Wrap(

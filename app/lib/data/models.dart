@@ -212,4 +212,19 @@ class DayRun {
   }
 
   String? get kind => body['kind'] as String?;
+
+  /// Deleted by the user: only its mark is left (`DeletedRun` in src/core/routines.ts, ADR 0040).
+  bool get deleted => body['deleted'] == true;
+
+  /// The mark that replaces this run once it is deleted, at [now].
+  DayRun asDeleted(int now) => DayRun(
+    id: id,
+    day: day,
+    updatedAt: now,
+    body: {
+      'kind': kind,
+      if (body['commitmentId'] case final String id) 'commitmentId': id,
+      'deleted': true,
+    },
+  );
 }

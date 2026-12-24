@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ankr/core/routines.dart';
 import 'package:ankr/core/types.dart';
 import 'package:ankr/data/api.dart';
+import 'package:ankr/data/models.dart' show DayRun;
 import 'package:ankr/data/outbox.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,13 @@ class _Server implements OutboxTransport {
   }) => _answer('photo $entryId $takenAt');
 
   @override
+  Future<void> putNote(String entryId, String? note) =>
+      _answer('note $entryId $note');
+
+  @override
+  Future<void> deleteEntry(String id) => _answer('delete $id');
+
+  @override
   Future<void> closeDay(String day) => _answer('close $day');
 
   @override
@@ -51,7 +59,10 @@ class _Server implements OutboxTransport {
     required String day,
     required int updatedAt,
     required Map<String, Object?> body,
-  }) => _answer('run $id $day $updatedAt ${body['kind']}');
+  }) => _answer(
+    'run $id $day $updatedAt ${body['kind']}'
+    '${body['deleted'] == true ? ' deleted' : ''}',
+  );
 }
 
 final _jpeg = Uint8List.fromList([0xff, 0xd8]);
@@ -207,4 +218,98 @@ void main() {
     expect(outbox.items, isEmpty);
     expect(outbox.latestRoutines?.wake.minutes, 435, reason: 'kept once sent');
   });
+
+  test(
+    'a changed note goes after its log; only the newest change is sent',
+    () async {
+      server.failures.addAll(List.filled(3, const ApiException(0)));
+      final id = await outbox.saveLog(startedAt: 5, tz: 'UTC', note: 'Soup');
+      await outbox.saveNote(id, 'Soup and');
+      await outbox.saveNote(id, null);
+      await outbox.whenIdle();
+      server.failures.clear();
+      await outbox.flush();
+      await outbox.whenIdle();
+      expect(server.sent, ['entry $id UTC', 'note $id null']);
+    },
+  );
+
+  test('a held delete is known at once but only sent once released', () async {
+    await outbox.holdDeleteEntry('e1');
+    await outbox.whenIdle();
+    expect(outbox.local.single, isA<DeleteEntryItem>());
+    expect(outbox.items, isEmpty);
+    outbox.undoHeld();
+    expect(outbox.local, isEmpty);
+
+    await outbox.holdDeleteEntry('e1');
+    // Released twice at once (the timer, and leaving the app): sent once.
+    await Future.wait([outbox.releaseHeld(), outbox.releaseHeld()]);
+    await outbox.whenIdle();
+    expect(server.sent, ['delete e1']);
+    expect(outbox.held, isNull);
+  });
+
+  test('a second delete sends the first', () async {
+    await outbox.holdDeleteEntry('e1');
+    await outbox.holdDeleteEntry('e2');
+    await outbox.whenIdle();
+    expect(server.sent, ['delete e1']);
+    expect((outbox.held! as DeleteEntryItem).entryId, 'e2');
+  });
+
+  test(
+    'deleting a log still waiting keeps it and its photos on the phone',
+    () async {
+      server.failures.addAll(List.filled(3, const ApiException(0)));
+      final id = await outbox.saveLog(
+        startedAt: 5,
+        tz: 'UTC',
+        photos: [(takenAt: 1, jpeg: _jpeg)],
+      );
+      final other = await outbox.saveLog(startedAt: 6, tz: 'UTC');
+      await outbox.holdDeleteEntry(id);
+      await outbox.releaseHeld();
+      await outbox.whenIdle();
+      server.failures.clear();
+      await outbox.flush();
+      await outbox.whenIdle();
+      // The delete still goes: the server may have the log from a request whose answer was lost.
+      expect(server.sent, ['entry $other UTC', 'delete $id']);
+    },
+  );
+
+  test(
+    'a deleted run is sent as its mark, and later copies are ignored',
+    () async {
+      const gym = DayRun(
+        id: 'r1',
+        day: '2026-12-21',
+        updatedAt: 5,
+        body: {'kind': 'commitment', 'commitmentId': 'gym', 'arrivedAt': 4},
+      );
+      await outbox.holdDeleteRun(gym);
+      expect((outbox.held! as RunItem).body, {
+        'kind': 'commitment',
+        'commitmentId': 'gym',
+        'deleted': true,
+      });
+      await outbox.saveRun(
+        runId: 'r1',
+        day: gym.day,
+        body: gym.body,
+        updatedAt: 9000,
+      );
+      await outbox.releaseHeld();
+      await outbox.whenIdle();
+      await outbox.saveRun(
+        runId: 'r1',
+        day: gym.day,
+        body: gym.body,
+        updatedAt: 9001,
+      );
+      await outbox.whenIdle();
+      expect(server.sent, ['run r1 2026-12-21 1000 commitment deleted']);
+    },
+  );
 }

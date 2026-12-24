@@ -36,7 +36,7 @@ d1_tables:
       processors: [Cloudflare]
       who_can_see: the user; the operator through the Cloudflare dashboard
       source: migrations/0001_initial.sql, src/adapters/d1/entry-repo.ts
-      retention: until the user deletes the account
+      retention: until the user deletes the entry or the account
     columns:
       id:
         whose: user
@@ -72,7 +72,7 @@ d1_tables:
       processors: [Cloudflare]
       who_can_see: the user; the operator through the Cloudflare dashboard
       source: migrations/0001_initial.sql, src/adapters/d1/entry-repo.ts
-      retention: until the user deletes the account
+      retention: until the user deletes the entry or the account
     columns:
       id:
         whose: user
@@ -200,7 +200,7 @@ d1_tables:
       processors: [Cloudflare]
       who_can_see: the user; the operator through the Cloudflare dashboard
       source: migrations/0004_routines.sql, src/adapters/d1/entry-repo.ts
-      retention: until the user deletes the account
+      retention: until the user deletes the account; deleting a run removes what its body held and keeps only a mark that it was deleted
     columns:
       id:
         whose: user
@@ -303,5 +303,5 @@ other_items:
     purpose: show the user's own meals on Today and Days so they can look back at eating patterns
     storage: R2 (private bucket ankr-staging, served only through the Worker after sign-in)
     processors: [Cloudflare]
-    retention: until the user deletes the account; Delete account removes every object under the user's prefix
+    retention: until the user deletes the entry or the account; deleting an entry removes the objects under its prefix, and Delete account every object under the user's prefix
     source: wrangler.jsonc

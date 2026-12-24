@@ -426,10 +426,7 @@ class _AddPageState extends State<AddPage> {
               final day = switch (loaded) {
                 Ready(:final data) => withLocalLogs(
                   data,
-                  local: [
-                    ...services.outbox.delivered,
-                    ...services.outbox.items,
-                  ],
+                  local: services.outbox.local,
                   zone: zone,
                   cutoffMinutes: cutoff,
                 ),

@@ -60,13 +60,20 @@ void main() {
           createdAt: 9,
         ),
         const CloseDayItem(day: '2026-12-18', createdAt: 9),
+        const NoteItem(entryId: 'e', note: 'm', createdAt: 9),
+        const DeleteEntryItem(entryId: 'e', createdAt: 9),
       ]);
       var items = await store.list();
       expect(items.map((i) => i.runtimeType), [
         EntryItem,
         PhotoItem,
         CloseDayItem,
+        NoteItem,
+        DeleteEntryItem,
       ]);
+      final note = items[3] as NoteItem;
+      expect((note.entryId, note.note), ('e', 'm'));
+      expect((items[4] as DeleteEntryItem).entryId, 'e');
       expect((items[1] as PhotoItem).jpeg, jpeg);
       expect((items[0] as EntryItem).note, 'n');
 
@@ -74,7 +81,7 @@ void main() {
       await store.noteFailure(items[0].seq, 'refused', stuck: true);
       await store.remove(items[2].seq);
       items = await store.list();
-      expect(items.length, 2);
+      expect(items.length, 4);
       expect(items[0].attempts, 2);
       expect(items[0].lastError, 'refused');
       expect(items[0].stuck, isTrue);
