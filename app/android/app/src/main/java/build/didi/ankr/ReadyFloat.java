@@ -28,7 +28,8 @@ import android.widget.TextView;
  * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
- * comes after. The current task's small items sit under it: a tap ticks one (or brings it back), a
+ * comes after. With a trip (ADR 0043) "Head out" comes after the tasks, and the minutes are until
+ * leaving. The current task's small items sit under it: a tap ticks one (or brings it back), a
  * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
  * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
@@ -161,7 +162,7 @@ final class ReadyFloat {
         }
         frame.removeAllViews();
         long now = System.currentTimeMillis();
-        int left = CommitmentText.minutesLeft(run.startAt(), now);
+        int left = CommitmentText.left(run, now);
         if (small) {
             frame.addView(pill(c, run, left));
         } else {
@@ -201,7 +202,7 @@ final class ReadyFloat {
         words.setOrientation(LinearLayout.VERTICAL);
         String until = until(run, left);
         words.addView(AlarmViews.text(c, until, 17, 800, AlarmViews.INK));
-        int spare = CommitmentText.spare(left, run.taskMinutes());
+        int spare = CommitmentText.spare(run, left);
         int pace = run.countdown() ? spare : 0;
         String paceText = CommitmentText.pace(run, spare);
         words.addView(AlarmViews.text(c, run.doneCount() + " of " + run.tasks.size()
@@ -228,7 +229,7 @@ final class ReadyFloat {
         }
 
         // What comes after it.
-        String then = thenLine(run, current);
+        String then = thenLine(c, run, current);
         if (then != null) {
             TextView t = AlarmViews.text(c, then, 13, 400, AlarmViews.MUTED);
             t.setPadding(pad, AlarmViews.dp(c, 10), pad, AlarmViews.dp(c, 12));
@@ -244,39 +245,47 @@ final class ReadyFloat {
     private static String until(CommitmentRun run, int left) {
         int number = CommitmentText.bigNumber(run, left);
         return !run.countdown() && number == 0
-                ? "All ready for the " + WakeText.inLine(run.name())
-                : number + " min " + CommitmentText.bigUnit(run);
+                ? "All ready for the " + run.inLine()
+                : number + " min " + CommitmentText.bigUnit(run, left);
     }
 
-    /** "Then: Water bottle ~2 min", "Then: I'm at the gym", or null when nothing follows. */
-    private static String thenLine(CommitmentRun run, String current) {
+    /**
+     * "Then: Water bottle ~2 min", "Then: Head out at 2:25", "Then: I'm at the gym", or null when
+     * nothing follows.
+     */
+    private static String thenLine(Context c, CommitmentRun run, String current) {
         if (current == null || CommitmentRun.ARRIVAL.equals(current)) return null;
+        if (CommitmentRun.LEAVE.equals(current)) {
+            return run.name() + " at " + WakeAlarms.clock(c, run.startAt());
+        }
         for (CommitmentRun.Task t : run.tasks) {
             if (t.open() && !t.id.equals(current)) {
                 return "Then: " + t.name + "  ~" + t.minutes + " min";
             }
         }
-        return run.alone() ? null : "Then: " + arrivalLabel(run);
-    }
-
-    private static String arrivalLabel(CommitmentRun run) {
-        return "I'm at the " + WakeText.inLine(run.name());
+        if (run.alone()) return null;
+        return "Then: " + (run.toLeave()
+                ? "Head out at " + WakeAlarms.clock(c, run.leaveAt())
+                : CommitmentText.arrivalLabel(run));
     }
 
     /** The band: NOW, the item, its ~minutes in its risk colour; DONE and SKIP underneath. */
     private static View band(Context c, CommitmentRun run, String current, int left) {
         boolean arriving = CommitmentRun.ARRIVAL.equals(current);
+        boolean leaving = CommitmentRun.LEAVE.equals(current);
         CommitmentRun.Task task = taskOf(run, current);
         int itemsLeft = task == null ? 0 : task.itemsLeft();
-        String name = arriving ? arrivalLabel(run) : task == null ? "" : task.name;
+        String name = arriving ? CommitmentText.arrivalLabel(run)
+                : leaving ? "Head out" : task == null ? "" : task.name;
 
         SwipeBand band = new SwipeBand(c);
         band.addView(itemsLeft > 0
                         ? strip(c, itemsLeft + " LEFT", SKIP_GREY, AlarmViews.MUTED, Gravity.START)
-                        : strip(c, "DONE", AlarmViews.SEA, AlarmViews.ON, Gravity.START),
+                        : strip(c, leaving ? "GO" : "DONE", AlarmViews.SEA, AlarmViews.ON,
+                                Gravity.START),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
-        if (!arriving) {
+        if (task != null) {
             band.addView(strip(c, "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
                     new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
@@ -290,7 +299,8 @@ final class ReadyFloat {
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
         boolean asking = itemsLeft > 0 && task.id.equals(askedFor);
-        words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft) : "NOW"));
+        words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft)
+                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : "NOW"));
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
@@ -307,13 +317,14 @@ final class ReadyFloat {
         }
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
         if (arriving) band.setLabels("I'm here", null);
+        if (leaving) band.setLabels("I'm heading out", null);
         band.blocked = itemsLeft > 0;
         band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
             askedFor = current;
             band.announceForAccessibility(ask(itemsLeft));
             draw(c);
         };
-        if (!arriving) band.onSkip = () -> step(c, run, "skip");
+        if (task != null) band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;
@@ -457,8 +468,8 @@ final class ReadyFloat {
         card.setElevation(AlarmViews.dp(c, 12));
         int pad = AlarmViews.dp(c, 16);
         card.setPadding(pad, pad, pad, pad);
-        String place = WakeText.inLine(run.name());
-        String title = !run.alone() ? "At the " + place + "."
+        String title = run.oneTime() ? "You're there."
+                : !run.alone() ? "At the " + run.inLine() + "."
                 : run.noGym ? "Left for now." : "All ready.";
         card.addView(AlarmViews.text(c, title, 17, 800, AlarmViews.INK));
         int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
@@ -482,6 +493,7 @@ final class ReadyFloat {
 
     private static View pill(Context c, CommitmentRun run, int left) {
         TextView pill = AlarmViews.text(c, run.name() + " "
+                + (run.trip() && left < 0 ? "+" : "")
                 + CommitmentText.bigNumber(run, left) + "m · "
                 + run.doneCount() + "/" + run.tasks.size(), 14, 800, AlarmViews.ON);
         GradientDrawable bg = AlarmViews.rounded(c, AlarmViews.SEA, 22, 0);
@@ -562,11 +574,7 @@ final class ReadyFloat {
     }
 
     private static void openApp(Context c, CommitmentRun run) {
-        try {
-            c.startActivity(AppLinks.open(c, AppLinks.page(c, "/ready", "run", run.id)));
-        } catch (RuntimeException e) {
-            CommitmentAlarms.log(c, "checklist not opened: " + e);
-        }
+        CommitmentAlarms.openReady(c, run.id);
     }
 
     /**

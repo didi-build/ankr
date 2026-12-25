@@ -6,6 +6,9 @@
 // The day's runs join in (ADR 0042): something set for later today rings from its own run, a step
 // already ticked today is handed over as done, and a commitment already been to doesn't ring.
 //
+// Something set just once (ADR 0043) rings on its own day only, and changes that day's wake alarm and
+// gym. `leaveAt` is when to head out, on an alarm with a trip.
+//
 // Pure: no I/O. The rules (ring time, which days) are lib/core/routines.dart.
 
 import '../core/local_time.dart';
@@ -73,18 +76,25 @@ Map<String, Object?> routinePlanFor(
           c: c,
           ringAt: instant(day, ringMinutes(c)),
           startAt: instant(day, c.startMinutes),
+          leaveAt: c.tripMinutes == 0 ? null : instant(day, leaveMinutes(c)),
           endAt: instant(day, c.endMinutes),
         ),
     ];
     // A quiet stop, or everything while paused, shows on Today but never rings (ADR 0032).
-    if (wakesOn(routines, day) && rings(routines, routines.wake.style)) {
-      final at = instant(day, wakeMinutesOn(routines.wake, isoWeekday(day)));
+    // Asked for on one day (ADR 0043), it is an alarm there whatever the usual one does.
+    final wakeStyle =
+        onceWakeMinutes(routines, day) != null &&
+            routines.wake.style == AlertStyle.quiet
+        ? AlertStyle.alarm
+        : routines.wake.style;
+    if (wakesOn(routines, day) && rings(routines, wakeStyle)) {
+      final at = instant(day, wakeMinutesFor(routines, day));
       if (at > now) {
         alarms.add({
           'kind': 'wake',
           'day': day,
           'at': at,
-          'style': routines.wake.style.name,
+          'style': wakeStyle.name,
           'vibrate': routines.wake.vibrate,
           // The cards under the sun: what's coming up today, from the wake time on.
           'coming': [
@@ -100,6 +110,12 @@ Map<String, Object?> routinePlanFor(
       // plan arrived late), so the phone rings straight away instead of skipping it.
       if (x.startAt <= now || !rings(routines, x.c.style)) continue;
       if (i == 0 && beenTo.contains(x.c.id)) continue;
+      // Something set just once later that day, to be home in time for.
+      final after = x.c.date != null
+          ? null
+          : commitments
+                .where((o) => o.c.date != null && o.startAt >= x.endAt)
+                .firstOrNull;
       alarms.add({
         'kind': 'commitment',
         'id': x.c.id,
@@ -110,7 +126,17 @@ Map<String, Object?> routinePlanFor(
         'vibrate': x.c.vibrate,
         'startAt': x.startAt,
         'endAt': x.endAt,
-        'tasks': tasksWithTicks(x.c.tasks, i == 0 ? ticks : const {}),
+        'leaveAt': ?x.leaveAt,
+        if (x.c.date != null) 'oneTime': true,
+        if (after != null) 'homeBy': {'name': after.c.name, 'at': after.ringAt},
+        'tasks': tasksWithTicks(
+          x.c.tasks,
+          i > 0
+              ? const {}
+              : x.c.date == null
+              ? ticks
+              : sameSteps(x.c.tasks, runs, before: now),
+        ),
       });
     }
   }
@@ -155,6 +181,9 @@ Map<String, Object?> testAlarmFor(
     'vibrate': c.vibrate,
     'startAt': startAt,
     'endAt': startAt + (c.endMinutes - c.startMinutes) * 60000,
+    if (c.tripMinutes != 0)
+      'leaveAt': at + (leaveMinutes(c) - ringMinutes(c)) * 60000,
+    if (c.date != null) 'oneTime': true,
     'tasks': [for (final t in c.tasks) t.toJson()],
     'test': true,
   };

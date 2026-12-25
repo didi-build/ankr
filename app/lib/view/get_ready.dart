@@ -1,10 +1,13 @@
 // What the get-ready checklist shows at a moment (ADR 0031; locked board screen): minutes until
 // the commitment, each open task's risk colour, and ahead or behind. Pure; the rules are
-// lib/core/routines.dart. A list with no set start (ADR 0042) counts its steps instead, and nothing on
+// lib/core/routines.dart. With a trip (ADR 0043) the minutes are until leaving, then until the start. A list with no set start (ADR 0042) counts its steps instead, and nothing on
 // it is late.
+
+import 'dart:math' as math;
 
 import '../alarms/phone_ready.dart';
 import '../core/routines.dart';
+import 'format.dart' show inLine;
 
 /// Whole minutes until [at], rounded up; negative once late.
 int minutesUntil(int at, int now) {
@@ -19,19 +22,26 @@ String itemsFirst(int left) => left == 1
 
 class GetReadyView {
   GetReadyView(this.run, int now)
-    : minutesLeft = minutesUntil(run.startAt, now) {
+    : minutesLeft = minutesUntil(run.target, now) {
     final open = run.openTasks;
     final risks = taskRisks(
       open.map((t) => t.minutes),
       minutesLeft < 0 ? 0 : minutesLeft,
     );
     _risk = {for (var i = 0; i < open.length; i++) open[i].id: risks[i]};
-    pace = paceMinutes(minutesLeft, open.map((t) => t.minutes));
+    // On the way it is how early you left, and never ahead once it started.
+    pace = switch ((run.leaveAt, run.leftAt)) {
+      (final leaveAt?, final leftAt?) => math.min(
+        minutesUntil(leaveAt, leftAt),
+        minutesLeft,
+      ),
+      _ => paceMinutes(minutesLeft, open.map((t) => t.minutes)),
+    };
   }
 
   final ReadyRun run;
 
-  /// Minutes until the start; negative once late.
+  /// Minutes until leaving, or the start; negative once late.
   final int minutesLeft;
   late final Map<String, TaskRisk> _risk;
 
@@ -47,11 +57,22 @@ class GetReadyView {
   TaskRisk riskOf(ReadyTask task) =>
       run.countdown ? _risk[task.id] ?? TaskRisk.fits : TaskRisk.fits;
 
-  /// "14 min ahead", "3 min behind", "No rush".
+  /// What follows the minutes: "until you leave", "past leaving", "until gym", "late".
+  String get unit => run.toLeave
+      ? (minutesLeft < 0 ? 'past leaving' : 'until you leave')
+      : minutesLeft < 0
+      ? (run.oneTime ? 'past the start' : 'late')
+      : run.oneTime
+      ? 'until it starts'
+      : 'until ${inLine(run.name)}';
+
+  /// "14 min ahead", "3 min behind", "No rush", "Right on time" to leave.
   String get paceLabel => !run.countdown
       ? 'No rush'
       : behind
       ? '${-pace} min behind'
+      : pace == 0 && run.leaveAt != null
+      ? 'Right on time'
       : '$pace min ahead';
 
   /// The arrival band's kick: "GYM AT 8:30 · 12 MIN LEFT" or "· 4 MIN LATE".

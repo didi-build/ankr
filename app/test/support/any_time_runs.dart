@@ -95,3 +95,61 @@ Map<String, Object?> asAnswered(DayRun run) => {
   'updatedAt': run.updatedAt,
   'body': run.body,
 };
+
+/// Set just once (ADR 0043) for Tuesday 2026-12-15 or [date]: a movie at 3:00 pm, 30 min away, there 5
+/// min early, with "Getting ready" and a bag to pack. Leaves at 2:25, rings at 2:12.
+Commitment movie({
+  String date = '2026-12-15',
+  List<String> skips = const [],
+  int? wakeMinutes,
+}) => Commitment(
+  id: 'movie',
+  name: 'Movie',
+  startMinutes: 15 * 60,
+  endMinutes: 16 * 60,
+  days: 0,
+  bufferMinutes: 5,
+  on: true,
+  tripMinutes: 30,
+  date: date,
+  skips: skips,
+  wakeMinutes: wakeMinutes,
+  tasks: [
+    defaultRoutines.commitments.single.tasks.first,
+    const RoutineTask(id: 'dress', name: 'Get dressed', minutes: 5),
+    const RoutineTask(id: 'snacks', name: 'Pack snacks', minutes: 5),
+  ],
+);
+
+/// The run of [movie] on that Monday.
+DayRun movieRun({
+  String startedAt = '14:12',
+  String? leftAt,
+  String? arrivedAt,
+  Map<String, String> done = const {},
+}) => DayRun(
+  id: 'movie-run',
+  day: _day,
+  updatedAt: 1,
+  body: {
+    'kind': 'commitment',
+    'commitmentId': 'movie',
+    'rangAt': mondayAt('14:12'),
+    'snoozedMinutes': 0,
+    'startedAt': mondayAt(startedAt),
+    'leftAt': ?(leftAt == null ? null : mondayAt(leftAt)),
+    'arrivedAt': arrivedAt == null ? null : mondayAt(arrivedAt),
+    'skipped': false,
+    'tasks': _ticks(done),
+    'plan': {
+      'name': 'Movie',
+      'startAt': mondayAt('15:00'),
+      'leaveAt': mondayAt('14:25'),
+      'oneTime': true,
+      'tasks': [
+        for (final t in movie().tasks)
+          {'id': t.id, 'name': t.name, 'minutes': t.minutes},
+      ],
+    },
+  },
+);

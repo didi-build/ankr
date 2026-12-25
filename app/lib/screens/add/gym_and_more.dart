@@ -1,6 +1,6 @@
 // The + button's other side (ADR 0042): what isn't food. Each commitment and each shared routine
-// with where it stands today, and "Something else…", which turns into a box to name it in. Draws what
-// it is given; AddPage opens the sheet for what is picked.
+// with where it stands today, and "Something else…", which turns into a box to name it in. Under
+// "Coming up", somewhere to be on another day (ADR 0043). Draws what it is given; AddPage opens the sheet for what is picked.
 
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
@@ -25,12 +25,20 @@ typedef AnyTimeOption = ({
 });
 
 class GymAndMore extends StatefulWidget {
-  const GymAndMore({super.key, required this.options, required this.onName});
+  const GymAndMore({
+    super.key,
+    required this.options,
+    required this.onName,
+    this.onComing,
+  });
 
   final List<AnyTimeOption> options;
 
   /// "Something else", named.
   final ValueChanged<String> onName;
+
+  /// "Be somewhere on time".
+  final VoidCallback? onComing;
 
   @override
   State<GymAndMore> createState() => _GymAndMoreState();
@@ -82,6 +90,25 @@ class _GymAndMoreState extends State<GymAndMore> {
           ),
         ),
       if (_naming) _box() else _else(),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(8, 28, 8, 12),
+        child: Text(
+          'Coming up',
+          style: TextStyle(
+            fontFamily: RhythmType.family,
+            fontSize: 20,
+            height: 1.2,
+            fontWeight: FontWeight.w800,
+            color: RhythmColors.ink,
+          ),
+        ),
+      ),
+      ChoiceRow(
+        title: 'Be somewhere on time',
+        line: 'Once, on any day, with an alarm',
+        leading: const ClockMark(),
+        onTap: () => widget.onComing?.call(),
+      ),
     ],
   );
 
@@ -176,4 +203,42 @@ class _GymAndMoreState extends State<GymAndMore> {
       ],
     ),
   );
+}
+
+/// A small clock, for something at a set time.
+class ClockMark extends StatelessWidget {
+  const ClockMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 20,
+    child: CustomPaint(painter: _Clock()),
+  );
+}
+
+class _Clock extends CustomPainter {
+  const _Clock();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = RhythmColors.accentText
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final middle = size.center(Offset.zero);
+    canvas
+      ..drawCircle(middle, size.width / 2 - 1.5, line)
+      ..drawPath(
+        Path()
+          ..moveTo(middle.dx, middle.dy - 4.5)
+          ..lineTo(middle.dx, middle.dy)
+          ..lineTo(middle.dx + 3, middle.dy + 2.5),
+        line,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_Clock old) => false;
 }

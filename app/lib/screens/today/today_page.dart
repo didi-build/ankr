@@ -36,6 +36,7 @@ import '../../view/routine_day.dart';
 import '../../view/today.dart';
 import '../../view/update.dart';
 import '../any_time.dart';
+import '../commitment_setup.dart';
 import 'today_screen.dart';
 
 class TodayPage extends StatefulWidget {
@@ -111,6 +112,20 @@ class _TodayPageState extends State<TodayPage> {
     )) {
       await services.edits.deleteRun(run, name: name);
     }
+  }
+
+  /// Opens commitment [id], set just once (ADR 0043).
+  void _change(AppServices services, String id) {
+    final c = routinesNow(services)?.commitments
+        .where((c) => c.id == id)
+        .firstOrNull;
+    if (c == null) return;
+    openCommitmentSetup(
+      context,
+      services,
+      edit: c,
+      backLabel: 'TODAY',
+    ).ignore();
   }
 
   @override
@@ -262,6 +277,8 @@ class _TodayPageState extends State<TodayPage> {
       onEditReady: (block) => _editReady(services, block),
       onEditCommitment: (row) => _editCommitment(services, row),
       onPlanned: (run) => openPlanned(context, services, run).ignore(),
+      onChange: (id) => _change(services, id),
+      tomorrow: routine.tomorrow,
       onEditEntry: (entry) => _editEntry(services, entry),
       showBed: view.showBed,
       rows: view.rows,

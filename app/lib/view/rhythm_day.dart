@@ -1,5 +1,5 @@
-// My rhythm as the day (ADR 0032, locked 2026-12-21): the day strip's seven days, and the stops of
-// one weekday in time order, each with what it shows and which page a tap opens. Also how the food
+// My rhythm as the day (ADR 0032, locked 2026-12-21): the day strip's seven days from today, and
+// the stops of one of them in time order, each with what it shows and which page a tap opens. Also how the food
 // nudges' Alarm / Notification / Quiet maps onto the nudge channels (ADR 0027). Pure, so every
 // rule is unit-tested without widgets.
 
@@ -9,9 +9,10 @@ import '../core/alerts.dart';
 import '../core/day_rules.dart' show goingToBedFromMinutes;
 import '../core/nudges.dart' show morningNudgeMinutes;
 import '../core/routines.dart';
-import 'format.dart' show minuteAsClock;
+import '../core/local_time.dart' show addDays;
+import 'format.dart' show minuteAsClock, monthDay, weekdayName;
 import 'rhythm.dart' show hours, minuteClock;
-import 'routine_settings.dart' show dayLetters, daysLabel;
+import 'routine_settings.dart' show daysLabel;
 
 /// Monday first.
 const weekdayNames = [
@@ -24,20 +25,29 @@ const weekdayNames = [
   'Sunday',
 ];
 
-/// One day on the strip: its letter, its wake time ("7:45", or "off") and whether a commitment
-/// is on it (a dot).
-typedef DayChipView = ({String letter, String wake, bool commitment});
+/// One day on the strip: its key, "Fr", its wake time ("7:45", or "off"), whether a usual
+/// commitment is on it (a dot), and whether something just once is (a ring, ADR 0043).
+typedef DayChipView = ({
+  String day,
+  String letters,
+  String wake,
+  bool commitment,
+  bool once,
+});
 
-/// The seven days, Monday first.
-List<DayChipView> dayStrip(Routines r) => [
-  for (var weekday = 1; weekday <= 7; weekday++)
-    (
-      letter: dayLetters[weekday - 1],
-      wake: r.wake.on && appliesOn(r.wake.days, weekday)
-          ? minuteAsClock(wakeMinutesOn(r.wake, weekday)).time
-          : 'off',
-      commitment: r.commitments.any((c) => c.on && appliesOn(c.days, weekday)),
-    ),
+/// The seven days from [today] on.
+List<DayChipView> dayStrip(Routines r, String today) => [
+  for (var i = 0; i < 7; i++)
+    if (addDays(today, i) case final day)
+      (
+        day: day,
+        letters: weekdayName(day).substring(0, 2),
+        wake: wakesOn(r, day)
+            ? minuteAsClock(wakeMinutesFor(r, day)).time
+            : 'off',
+        commitment: commitmentsOn(r, day).any((c) => c.date == null),
+        once: onceOn(r, day).isNotEmpty,
+      ),
 ];
 
 /// Which page a tap on My rhythm opens.
@@ -82,7 +92,8 @@ class FoodStop extends StopPage {
 
 /// One stop on the day's timeline. [strong] stops (wake, commitments) get a filled dot. [opens]
 /// is null for a stop with no page of its own (going to bed). [routine] marks a stop that is a
-/// routine from the Routines card (ADR 0036).
+/// routine from the Routines card (ADR 0036). [once] marks what is only on this one day, and [off]
+/// what usually is but not on this one (ADR 0043).
 typedef DayStopView = ({
   String time,
   String name,
@@ -90,7 +101,29 @@ typedef DayStopView = ({
   bool strong,
   bool routine,
   StopPage? opens,
+  bool once,
+  bool off,
 });
+
+DayStopView _stop({
+  required String time,
+  required String name,
+  required String detail,
+  bool strong = false,
+  bool routine = false,
+  StopPage? opens,
+  bool once = false,
+  bool off = false,
+}) => (
+  time: time,
+  name: name,
+  detail: detail,
+  strong: strong,
+  routine: routine,
+  opens: opens,
+  once: once,
+  off: off,
+);
 
 /// "Alarm", "Notification", "Quiet"
 String styleWord(AlertStyle s) => switch (s) {
@@ -115,61 +148,95 @@ String _howLine(AlertStyle style, String? sound, {required bool paused}) {
   return '${styleWord(style)} · $sound';
 }
 
-/// The stops of an ISO [weekday] (1 = Monday), in time order: the wake alarm (or that there is
-/// none that day), each commitment's get ready and start, the first meal, the food nudges, going
+/// The stops of [day], in time order: the wake alarm (or that there is
+/// none that day), each commitment's get ready, trip and start, the first meal, the food nudges, going
 /// to bed and when nudges stop. [wakeSound], [commitmentSound] and [foodSound] are the phone's
 /// sound names (null off a phone).
 List<DayStopView> dayStops(
   Routines r,
   AlertSettings a,
-  int weekday, {
+  String day, {
   String? wakeSound,
   String? commitmentSound,
   String? foodSound,
 }) {
   final stops = <(int, DayStopView)>[];
-  final wakes = r.wake.on && appliesOn(r.wake.days, weekday);
-  final wakeAt = wakeMinutesOn(r.wake, weekday);
+  final weekday = isoWeekday(day);
+  final wakes = wakesOn(r, day);
+  final wakeAt = wakeMinutesFor(r, day);
+  final changed = onceWakeMinutes(r, day) != null;
+  final usual = r.wake.on && appliesOn(r.wake.days, weekday)
+      ? 'Usually ${minuteAsClock(wakeMinutesOn(r.wake, weekday)).time}'
+      : 'Usually none';
   stops.add((
     wakes ? wakeAt : -1,
-    (
+    _stop(
       time: wakes ? minuteClock(wakeAt, short: true) : '—',
       name: 'Wake up',
-      detail: wakes
+      detail: changed
+          ? 'Just this ${weekdayName(day)}. $usual'
+          : wakes
           ? _howLine(r.wake.style, wakeSound, paused: r.paused)
           : 'No wake alarm this day',
       strong: wakes,
-      routine: false,
+      once: changed,
       opens: const WakeStop(),
     ),
   ));
   for (final c in r.commitments) {
-    if (!c.on || !appliesOn(c.days, weekday)) continue;
+    final once = c.date != null;
+    if (!c.on || (once ? c.date != day : !appliesOn(c.days, weekday))) continue;
+    if (!once && skippedOn(r, c.id, day)) {
+      stops.add((
+        c.startMinutes,
+        _stop(
+          time: minuteClock(c.startMinutes, short: true),
+          name: c.name,
+          detail: 'Not this ${weekdayName(day)}',
+          off: true,
+          opens: CommitmentStop(c.id),
+        ),
+      ));
+      continue;
+    }
+    final how = _howLine(c.style, commitmentSound, paused: r.paused);
     final ring = ringMinutes(c);
     if (c.tasks.isNotEmpty) {
       final ready = _getReady(r, c);
       stops.add((
         ring,
-        (
+        _stop(
           time: minuteClock(ring, short: true),
           name: ready.name,
-          detail: ready.detail,
-          strong: false,
+          detail: once
+              ? '${c.tasks.length} ${c.tasks.length == 1 ? 'step' : 'steps'} · $how'
+              : ready.detail,
           routine: ready.routine,
+          opens: CommitmentStop(c.id),
+        ),
+      ));
+    }
+    if (c.tripMinutes > 0) {
+      stops.add((
+        leaveMinutes(c),
+        _stop(
+          time: minuteClock(leaveMinutes(c), short: true),
+          name: 'Head out',
+          detail: '${c.tripMinutes} min trip',
           opens: CommitmentStop(c.id),
         ),
       ));
     }
     stops.add((
       c.startMinutes,
-      (
+      _stop(
         time: minuteClock(c.startMinutes, short: true),
         name: c.name,
-        detail:
-            'Until ${minuteClock(c.endMinutes, short: true)} · '
-            '${_howLine(c.style, commitmentSound, paused: r.paused)}',
+        detail: once
+            ? 'Goes away by itself after'
+            : 'Until ${minuteClock(c.endMinutes, short: true)} · $how',
         strong: true,
-        routine: false,
+        once: once,
         opens: CommitmentStop(c.id),
       ),
     ));
@@ -177,18 +244,16 @@ List<DayStopView> dayStops(
   final food = foodStyle(a);
   stops.add((
     morningNudgeMinutes,
-    (
+    _stop(
       time: minuteClock(morningNudgeMinutes, short: true),
       name: 'First meal',
       detail: 'Then about every ${_hoursWords(a.nudgeAfterMinutes)}',
-      strong: false,
-      routine: false,
       opens: const FoodStop(),
     ),
   ));
   stops.add((
     morningNudgeMinutes + 1,
-    (
+    _stop(
       time: 'every ${hours(a.nudgeAfterMinutes).replaceAll(' ', '')}',
       name: 'Food nudges',
       detail: a.nudgesOn
@@ -198,20 +263,15 @@ List<DayStopView> dayStops(
               paused: r.paused,
             )
           : 'Off',
-      strong: false,
-      routine: false,
       opens: const FoodStop(),
     ),
   ));
   stops.add((
     goingToBedFromMinutes,
-    (
+    _stop(
       time: minuteClock(goingToBedFromMinutes, short: true),
       name: 'Going to bed',
       detail: 'Offered from here',
-      strong: false,
-      routine: false,
-      opens: null,
     ),
   ));
   if (a.nudgesOn) {
@@ -219,12 +279,10 @@ List<DayStopView> dayStops(
     final stop = a.stopAtMinutes == 0 ? 24 * 60 : a.stopAtMinutes;
     stops.add((
       stop,
-      (
+      _stop(
         time: minuteClock(a.stopAtMinutes, short: true),
         name: 'Nudges stop',
         detail: 'Nothing rings after this',
-        strong: false,
-        routine: false,
         opens: const FoodStop(),
       ),
     ));
@@ -279,9 +337,35 @@ typedef OtherCommitment = ({String id, String name, String days});
 
 List<OtherCommitment> otherCommitments(Routines r, int weekday) => [
   for (final c in r.commitments)
-    if (!c.on || !appliesOn(c.days, weekday))
+    if (c.date == null && (!c.on || !appliesOn(c.days, weekday)))
       (id: c.id, name: c.name, days: c.on ? daysLabel(c.days) : 'Off'),
 ];
+
+/// Something set just once for a day past the strip: "Dec 31", "Movie", "Thursday at 3:00 pm".
+typedef LaterOn = ({String id, String date, String name, String when});
+
+List<LaterOn> laterOn(Routines r, String today) {
+  final last = addDays(today, 6);
+  final later =
+      [
+        for (final c in r.commitments)
+          if (c.date case final date? when date.compareTo(last) > 0) (date, c),
+      ]..sort((a, b) {
+        final byDay = a.$1.compareTo(b.$1);
+        return byDay != 0
+            ? byDay
+            : a.$2.startMinutes.compareTo(b.$2.startMinutes);
+      });
+  return [
+    for (final (date, c) in later)
+      (
+        id: c.id,
+        date: monthDay(date),
+        name: c.name,
+        when: '${weekdayName(date)} at ${minuteClock(c.startMinutes)}',
+      ),
+  ];
+}
 
 // --- Food nudges' style, over the two channels (ADR 0027) --------------------------------------
 
@@ -346,7 +430,7 @@ List<PhonePermission> missingPermissions(
   if (r != null) {
     if (r.wake.on && r.wake.days != 0) need(r.wake.style, food: false);
     for (final c in r.commitments) {
-      if (c.on && c.days != 0) need(c.style, food: false);
+      if (c.on && (c.days != 0 || c.date != null)) need(c.style, food: false);
     }
   }
   return [

@@ -26,6 +26,12 @@ final class WakeText {
                 + name.substring(1);
     }
 
+    /** {@link #nextCommitment}'s name mid-line: one set just once as it was written (ADR 0043). */
+    static String place(JSONObject next) {
+        String name = next.optString("name");
+        return next.optBoolean("oneTime") ? name : inLine(name);
+    }
+
     /**
      * The first commitment still to come today, or null: from the plan as it is now, not as it was
      * when the alarm was armed, so a commitment taken off today (Didi dropped Monday's gym between
@@ -44,7 +50,8 @@ final class WakeText {
             long start = a.optLong("startAt");
             if (start <= now || (first != null && first.optLong("at") <= start)) continue;
             try {
-                first = new JSONObject().put("name", a.optString("name")).put("at", start);
+                first = new JSONObject().put("name", a.optString("name")).put("at", start)
+                        .put("oneTime", a.optBoolean("oneTime"));
             } catch (org.json.JSONException e) {
                 return null;
             }
@@ -73,7 +80,7 @@ final class WakeText {
     static String coming(Context context, WakeRun run, long now) {
         JSONObject next = nextCommitment(context, run, now);
         if (next != null) {
-            return duration(next.optLong("at") - now) + " until " + inLine(next.optString("name"));
+            return duration(next.optLong("at") - now) + " until " + place(next);
         }
         long breakfast = breakfastAt(run, now);
         if (breakfast > 0) return duration(breakfast - now) + " until breakfast";
@@ -85,7 +92,8 @@ final class WakeText {
         String weekday = new java.text.SimpleDateFormat("EEEE", Locale.getDefault())
                 .format(new java.util.Date(now));
         JSONObject next = nextCommitment(context, run, now);
-        return next == null ? weekday : weekday + " · " + inLine(next.optString("name")) + " day";
+        if (next == null) return weekday;
+        return weekday + " · " + place(next) + (next.optBoolean("oneTime") ? "" : " day");
     }
 
     /** A time bar: full at the planned ring, empty at {@code at}. */

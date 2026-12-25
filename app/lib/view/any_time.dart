@@ -82,6 +82,7 @@ class AnyTimeThing {
     required this.of,
     this.tasks = const [],
     this.bufferMinutes = 5,
+    this.tripMinutes = 0,
     this.lengthMinutes = 60,
     this.style = AlertStyle.alarm,
     this.vibrate = true,
@@ -94,6 +95,7 @@ class AnyTimeThing {
         of: OnceOf.commitment,
         tasks: c.tasks,
         bufferMinutes: c.bufferMinutes,
+        tripMinutes: c.tripMinutes,
         lengthMinutes: c.endMinutes - c.startMinutes,
         // Setting a time asks for an alarm, whatever the usual one does.
         style: c.style == AlertStyle.quiet ? AlertStyle.alarm : c.style,
@@ -121,6 +123,9 @@ class AnyTimeThing {
 
   /// Minutes to spare before the start.
   final int bufferMinutes;
+
+  /// Minutes to get there; 0 = no trip (ADR 0043).
+  final int tripMinutes;
   final int lengthMinutes;
   final AlertStyle style;
   final bool vibrate;
@@ -143,11 +148,17 @@ class AnyTimeThing {
         : mine;
   }
 
-  /// When its alarm rings for a start at [startAt]: the steps left and the buffer before. Getting
+  /// When to head out for a start at [startAt], or null without a trip.
+  int? leaveAt(int startAt) => tripMinutes == 0
+      ? null
+      : startAt - (tripMinutes + bufferMinutes) * minuteMs;
+
+  /// When its alarm rings for a start at [startAt]: the steps left before it is time to go. Getting
   /// ready alone rings at its own time, since that is when it starts.
   int ringAt(int startAt, Map<String, int> carried) => of == OnceOf.routine
       ? startAt
-      : startAt - (minutesLeft(carried) + bufferMinutes) * minuteMs;
+      : startAt -
+            (minutesLeft(carried) + tripMinutes + bufferMinutes) * minuteMs;
 
   /// A list left open without a set time closes after this long.
   static const openFor = 4 * 60 * minuteMs;
@@ -181,6 +192,7 @@ class AnyTimeThing {
     'plan': {
       'name': name,
       'startAt': startAt,
+      if (once.timed) 'leaveAt': ?leaveAt(startAt),
       'tasks': [
         for (final t in planned ?? tasks)
           {'id': t.id, 'name': t.name, 'minutes': t.minutes},
@@ -235,6 +247,7 @@ class AnyTimeThing {
       'vibrate': vibrate,
       'startAt': startAt,
       'endAt': once.endAt,
+      if (timed) 'leaveAt': ?leaveAt(startAt),
       'tasks': tasksWithTicks(tasks, carried),
       'runId': runId,
       'once': once.toJson(),
@@ -320,6 +333,35 @@ Map<String, int> carriedTicks(
             'at': final int at,
           }
           when at > since && at <= before && at > (ticks[id] ?? 0)) {
+        ticks[id] = at;
+      }
+    }
+  }
+  return ticks;
+}
+
+/// Which of [tasks] something set just once starts with (ADR 0043): the very same steps ticked
+/// earlier that day, by their words, even once the gym is over. Teeth stay brushed; getting dressed
+/// for the gym isn't getting dressed for the movie.
+Map<String, int> sameSteps(
+  List<RoutineTask> tasks,
+  Iterable<DayRun> runs, {
+  String? except,
+  required int before,
+}) {
+  final names = {for (final t in tasks) t.id: t.name};
+  final ticks = <String, int>{};
+  for (final r in runs) {
+    if (r.kind != 'commitment' || r.deleted || r.id == except) continue;
+    for (final e in (r.body['tasks'] as List?) ?? const []) {
+      if (e
+          case {
+            'taskId': final String id,
+            'name': final String name,
+            'status': 'done' || 'later',
+            'at': final int at,
+          }
+          when names[id] == name && at <= before && at > (ticks[id] ?? 0)) {
         ticks[id] = at;
       }
     }

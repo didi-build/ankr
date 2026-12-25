@@ -122,7 +122,13 @@ class _RhythmButtonState extends State<RhythmButton> {
                     widget.leading!,
                     const SizedBox(width: 10),
                   ],
-                  label,
+                  // A long label in a full-width button gets smaller, never cut.
+                  if (widget.full)
+                    Flexible(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: label),
+                    )
+                  else
+                    label,
                 ],
               ),
             ),

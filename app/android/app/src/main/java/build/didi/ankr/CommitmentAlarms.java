@@ -32,6 +32,8 @@ import java.util.UUID;
  *   when the commitment is over (ADR 0038).
  * - A list can also start with no alarm ({@link #begin}), and one set for later today rings from
  *   its own run (ADR 0042).
+ * - With a trip (ADR 0043) the list counts down to leaving, and {@link LeaveSoon} says so
+ *   {@value #LEAVE_SOON_MINUTES} minutes before.
  * - Each change is kept for the app to send ({@link RunOutbox}).
  *
  * Each step is written to the Developer log ("commitment: …").
@@ -41,6 +43,9 @@ final class CommitmentAlarms {
     static final String ACTION_TIMER = "build.didi.ankr.COMMITMENT_TIMER";
     static final String ACTION_SNOOZE = "build.didi.ankr.COMMITMENT_SNOOZE";
     static final String ACTION_OVER = "build.didi.ankr.COMMITMENT_OVER";
+    /** Time to leave soon, and "I'm heading out" on its notification (ADR 0043). */
+    static final String ACTION_LEAVE = "build.didi.ankr.COMMITMENT_LEAVE";
+    static final String ACTION_HEAD_OUT = "build.didi.ankr.COMMITMENT_HEAD_OUT";
     /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
     static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
     static final String EXTRA_ID = "build.didi.ankr.COMMITMENT_ID";
@@ -58,6 +63,10 @@ final class CommitmentAlarms {
     private static final int SNOOZE_BUTTON = 9203;
     private static final int START_BUTTON = 9204;
     private static final int OVER_ALARM = 9205;
+    private static final int LEAVE_ALARM = 9206;
+    // 9207 and 9208 are LeaveSoon's buttons.
+
+    static final int LEAVE_SOON_MINUTES = 5;
 
     private static final String FILE = "ankr.commitments";
     private static final String RUN = "run";
@@ -111,7 +120,9 @@ final class CommitmentAlarms {
             am.cancel(plannedIntent(context, null));
             am.cancel(runIntent(context));
             am.cancel(overIntent(context));
+            am.cancel(leaveIntent(context));
         }
+        LeaveSoon.hide(context);
         RingService.stop(context, RingService.Kind.COMMITMENT);
         CommitmentBanner.hide(context);
         ReadyFloat.hide(context);
@@ -163,6 +174,7 @@ final class CommitmentAlarms {
         stopShowing(context);
         ReadyFloat.hide(context);
         clearNotes(context);
+        LeaveSoon.hide(context);
         next.start(System.currentTimeMillis());
         save(context, next);
         log(context, "started " + next.name() + " by hand");
@@ -273,6 +285,7 @@ final class CommitmentAlarms {
         CommitmentRun run = run(context);
         if (run == null || !run.endIfOver(System.currentTimeMillis())) return;
         save(context, run);
+        LeaveSoon.hide(context);
         clearNotes(context);
         log(context, run.name() + " is over: its checklist closed by itself");
     }
@@ -282,6 +295,7 @@ final class CommitmentAlarms {
         run.nextAt = 0;
         save(context, run);
         notifications(context).cancel(NOTE_ID);
+        LeaveSoon.hide(context);
         log(context, "ringing " + run.name() + " (" + run.snoozedMinutes + " min snoozed)");
         RingService.start(context, RingService.Kind.COMMITMENT,
                 run.snoozedMinutes / CommitmentText.SNOOZE_MINUTES);
@@ -301,9 +315,8 @@ final class CommitmentAlarms {
         setRunTimer(context, run.nextAt);
         String again = "Rings again at " + WakeAlarms.clock(context, run.nextAt);
         showNote(context, run, run.countdown() ? again + " · "
-                + CommitmentText.spareText(CommitmentText.spare(
-                        CommitmentText.minutesLeft(run.startAt(), run.nextAt),
-                        run.taskMinutes())) : again);
+                + CommitmentText.spareText(CommitmentText.spare(run,
+                        CommitmentText.left(run, run.nextAt))) : again);
         log(context, "snoozed 5 min");
     }
 
@@ -341,12 +354,24 @@ final class CommitmentAlarms {
             ReadyFloat.show(context, run.id);
             return;
         }
+        openReady(context, run.id);
+    }
+
+    /** Opens run {@code id}'s checklist in the app. */
+    static void openReady(Context context, String id) {
         try {
             context.startActivity(AppLinks.open(context,
-                    AppLinks.page(context, "/ready", "run", run.id)));
+                    AppLinks.page(context, "/ready", "run", id)));
         } catch (RuntimeException e) {
             log(context, "checklist not opened: " + e);
         }
+    }
+
+    /** "I'm heading out", from {@link LeaveSoon}: the list carries on with the way there. */
+    static void headOut(Context context) {
+        CommitmentRun run = run(context);
+        if (run != null) readyAct(context, run.id, "headOut", null, -1);
+        ReadyFloat.refresh(context);
     }
 
     // --- The checklist (the app's screen and the floating card, ReadyFloat) -------------------------
@@ -366,14 +391,21 @@ final class CommitmentAlarms {
     /**
      * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
      * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at
-     * the gym" becomes current), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
+     * the gym" becomes current), "leave" ("Head out" becomes current), "headOut" (on the way) and
+     * "notLeft" (not yet), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
      * small item at {@code at}, and "move" ({@code taskId} is dragged to place {@code at}).
      * "notToday" ends it at any point, and "reopen" takes that back (ADR 0038).
+     * "done" and "skip" may name the item they were meant for in {@code taskId}: if another is
+     * current by now (the notification's "I'm heading out"), nothing happens.
      * Returns the checklist after it, or null if run {@code runId} isn't the current one.
      */
     static String readyAct(Context context, String runId, String action, String taskId, int at) {
         CommitmentRun run = run(context);
         if (run == null || !run.id.equals(runId)) return null;
+        if (taskId != null && ("done".equals(action) || "skip".equals(action))
+                && !taskId.equals(run.current())) {
+            return readyRun(context, runId);
+        }
         long now = System.currentTimeMillis();
         if (run.phase != CommitmentRun.Phase.STARTED && run.phase != CommitmentRun.Phase.DONE) {
             // Opened from Today or a link before Start was pressed: that counts as Start.
@@ -393,6 +425,15 @@ final class CommitmentAlarms {
                 break;
             case "arrival":
                 run.pickArrival();
+                break;
+            case "leave":
+                run.pickLeave();
+                break;
+            case "headOut":
+                run.headOut(now);
+                break;
+            case "notLeft":
+                run.notLeft(now);
                 break;
             case "undo":
                 if (taskId != null) run.undo(taskId, now);
@@ -419,6 +460,7 @@ final class CommitmentAlarms {
                 return readyRun(context, runId);
         }
         save(context, run);
+        if (!run.toLeave() || run.phase == CommitmentRun.Phase.DONE) LeaveSoon.hide(context);
         if (run.phase == CommitmentRun.Phase.DONE) {
             log(context, run.noGym ? "no " + run.name() + " today" : "arrived at " + run.name());
             arm(context);
@@ -490,9 +532,13 @@ final class CommitmentAlarms {
                 .setOngoing(true)
                 .setContentIntent(screenIntent(context));
         if (run != null) {
-            int left = CommitmentText.minutesLeft(run.startAt(), now);
+            int left = CommitmentText.left(run, now);
             int[] tasks = run.taskMinutes();
-            String until = left + " min until " + WakeText.inLine(name);
+            String until = CommitmentText.bigNumber(run, left) + " min "
+                    + CommitmentText.bigUnit(run, left);
+            if (run.oneTime()) {
+                b.setContentTitle(name + " at " + WakeAlarms.clock(context, run.startAt()));
+            }
             if (run.onlyName()) b.setContentTitle(name);
             b.setContentText(run.alone() ? name + " · " + CommitmentText.sum(tasks) + " min of steps"
                     : run.onlyName() ? until
@@ -560,16 +606,29 @@ final class CommitmentAlarms {
         WakeAlarms.setClock(am, at, runIntent(context), screenIntent(context));
     }
 
-    /** Ends {@code run} when its commitment is over; a few minutes late is fine, so not exact. */
+    /**
+     * Ends {@code run} when its commitment is over; a few minutes late is fine, so not exact. Before
+     * that, says when it is almost time to leave, to the minute.
+     */
     private static void setOverTimer(Context context, CommitmentRun run) {
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am == null) return;
         am.cancel(overIntent(context));
+        am.cancel(leaveIntent(context));
         if (run == null || (run.phase != CommitmentRun.Phase.STARTED
                 && run.phase != CommitmentRun.Phase.QUIET)) {
             return;
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endAt(), overIntent(context));
+        long soon = run.leaveAt() - LEAVE_SOON_MINUTES * 60_000L;
+        if (run.toLeave() && soon > System.currentTimeMillis()) {
+            WakeAlarms.setClock(am, soon, leaveIntent(context), screenIntent(context));
+        }
+    }
+
+    private static PendingIntent leaveIntent(Context context) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_LEAVE);
+        return PendingIntent.getBroadcast(context, LEAVE_ALARM, intent, WakeAlarms.flags());
     }
 
     private static PendingIntent overIntent(Context context) {

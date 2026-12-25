@@ -188,7 +188,7 @@ d1_tables:
         purpose: keep each user's routines separate
       prefs:
         whose: user
-        data: wake alarm time and days; time commitments (name such as Gym, start and end time, days, buffer) and their get-ready tasks (name, rough minutes, small reminder items such as "Grab a protein bar"); shared routines (name such as Getting ready, and their steps) that commitments use
+        data: wake alarm time and days; time commitments (name such as Gym, start and end time, days or the one date it is on, trip time, buffer) and their get-ready tasks (name, rough minutes, small reminder items such as "Grab a protein bar"); shared routines (name such as Getting ready, and their steps) that commitments use
         purpose: ring the wake alarm and each commitment's alarm on the phone, and show the get-ready checklist
       updated_at:
         whose: user
@@ -220,7 +220,7 @@ d1_tables:
         purpose: read the body
       body:
         whose: user
-        data: when the alarm rang, snoozes, when the user got up and answered Still up; for a commitment, each get-ready task done, skipped or done later with times, and arrival time, and the name, start and tasks it was planned with; for one the user started, set for later or logged by hand, that it was, whether it had a time and when its list closes, and the name they typed for something else; no health data
+        data: when the alarm rang, snoozes, when the user got up and answered Still up; for a commitment, each get-ready task done, skipped or done later with times, and the times of heading out and arriving, and the name, start and tasks it was planned with; for one the user started, set for later or logged by hand, that it was, whether it had a time and when its list closes, and the name they typed for something else; no health data
         purpose: show the morning on Today and Looking back, and later learn how long tasks really take
       updated_at:
         whose: user

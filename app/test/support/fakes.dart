@@ -201,12 +201,15 @@ class FakePhoneReady implements PhoneReady {
   }) async {
     final r = run;
     if (r == null || r.id != runId) return null;
-    steps.add([action.name, ?taskId, ?at].join(' '));
+    final swipe = action == ReadyAction.done || action == ReadyAction.skip;
+    steps.add([action.name, if (!swipe) ?taskId, ?at].join(' '));
+    if (swipe && taskId != null && taskId != r.current) return r;
     final tasks = [...r.tasks];
     var current = r.current;
     var done = r.done;
     int? arrivedAt = r.arrivedAt;
     var noGym = r.noGym;
+    var leftAt = r.leftAt;
     ReadyTask with_(ReadyTask t, ReadyStatus s, [List<ReadyItem>? items]) =>
         ReadyTask(
           id: t.id,
@@ -215,7 +218,10 @@ class FakePhoneReady implements PhoneReady {
           status: s,
           items: items ?? t.items,
         );
-    String? firstOpen() => tasks.where((t) => t.open).firstOrNull?.id;
+    String next() => leftAt != null
+        ? arrival
+        : tasks.where((t) => t.open).firstOrNull?.id ??
+              (r.leaveAt == null ? arrival : leave);
     switch (action) {
       case ReadyAction.done || ReadyAction.skip:
         if (current == arrival) {
@@ -223,6 +229,10 @@ class FakePhoneReady implements PhoneReady {
           if (action == ReadyAction.done) arrivedAt = r.startAt - 16 * 60000;
           noGym = action == ReadyAction.skip;
           current = null;
+        } else if (current == leave) {
+          if (action == ReadyAction.skip) return r;
+          leftAt = r.leaveAt! - 2 * 60000;
+          current = arrival;
         } else {
           final i = tasks.indexWhere((t) => t.id == current);
           if (action == ReadyAction.done && tasks[i].items.any((x) => x.open)) {
@@ -232,7 +242,7 @@ class FakePhoneReady implements PhoneReady {
             tasks[i],
             action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
           );
-          current = firstOpen() ?? arrival;
+          current = next();
         }
       case ReadyAction.pick:
         final i = tasks.indexWhere((t) => t.id == taskId);
@@ -253,7 +263,15 @@ class FakePhoneReady implements PhoneReady {
       case ReadyAction.reopen:
         done = false;
         noGym = false;
-        current = firstOpen() ?? arrival;
+        current = next();
+      case ReadyAction.leave:
+        current = leave;
+      case ReadyAction.headOut:
+        leftAt = r.leaveAt! - 2 * 60000;
+        current = arrival;
+      case ReadyAction.notLeft:
+        leftAt = null;
+        current = next();
       case ReadyAction.move:
         return run = r.moved(taskId!, at!);
       case ReadyAction.itemDone || ReadyAction.itemSkip || ReadyAction.itemOpen:
@@ -281,6 +299,9 @@ class FakePhoneReady implements PhoneReady {
       endAt: r.endAt,
       countdown: r.countdown,
       alone: r.alone,
+      leaveAt: r.leaveAt,
+      leftAt: leftAt,
+      oneTime: r.oneTime,
     );
   }
 }
@@ -293,6 +314,9 @@ ReadyRun gymRun({
   Map<String, List<ReadyItem>> items = const {},
   String? current,
   int? endAt,
+  int? leaveAt,
+  int? leftAt,
+  bool oneTime = false,
 }) {
   const plan = [
     ('teeth', 'Brush my teeth', 3),
@@ -313,11 +337,19 @@ ReadyRun gymRun({
   ];
   return ReadyRun(
     id: 'r1',
-    name: 'Gym',
+    name: oneTime ? 'Movie' : 'Gym',
     startAt: startAt,
     endAt: endAt,
+    leaveAt: leaveAt,
+    leftAt: leftAt,
+    oneTime: oneTime,
     tasks: tasks,
-    current: current ?? tasks.where((t) => t.open).firstOrNull?.id ?? arrival,
+    current:
+        current ??
+        (leftAt != null
+            ? arrival
+            : tasks.where((t) => t.open).firstOrNull?.id ??
+                  (leaveAt == null ? arrival : leave)),
     done: false,
   );
 }

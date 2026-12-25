@@ -36,9 +36,11 @@ String spanLabel(Commitment c) {
 /// The ring-time box: "8:00" and "25 min of tasks + 5 min buffer".
 ({String at, String why}) ringLabel(Commitment c) => (
   at: minuteClock(ringMinutes(c).clamp(0, 24 * 60 - 1)),
-  why:
-      '${taskMinutes(c.tasks.map((t) => t.minutes))} min of tasks + '
-      '${c.bufferMinutes} min buffer',
+  why: [
+    '${taskMinutes(c.tasks.map((t) => t.minutes))} min of tasks',
+    if (c.tripMinutes > 0) '${c.tripMinutes} min trip',
+    '${c.bufferMinutes} min buffer',
+  ].join(' + '),
 );
 
 /// One change from a tap, or null when it isn't allowed (it would break a limit, or ring
@@ -91,6 +93,10 @@ Routines? stepBuffer(Routines r, String id, int delta) => _checked(
     id,
     (c) => c.copyWith(bufferMinutes: c.bufferMinutes + delta),
   ),
+);
+
+Routines? stepTrip(Routines r, String id, int delta) => _checked(
+  _withCommitment(r, id, (c) => c.copyWith(tripMinutes: c.tripMinutes + delta)),
 );
 
 /// The tasks of a commitment, or the steps of a shared routine: both are edited the same way, by
@@ -434,26 +440,6 @@ String? usualName(Routines r, RoutineTask t) {
   return step == null || step.name == t.name ? null : 'Usually: ${step.name}';
 }
 
-/// "+ Add a commitment": a one-hour "New commitment" at 6 pm on no days, so nothing rings
-/// until its days are picked.
-Routines? addCommitment(Routines r, String newId) => _checked(
-  r.copyWith(
-    commitments: [
-      ...r.commitments,
-      Commitment(
-        id: newId,
-        name: 'New commitment',
-        startMinutes: 18 * 60,
-        endMinutes: 19 * 60,
-        days: 0,
-        bufferMinutes: 5,
-        on: true,
-        tasks: const [],
-      ),
-    ],
-  ),
-);
-
 Routines? renameCommitment(Routines r, String id, String name) =>
     _checked(_withCommitment(r, id, (c) => c.copyWith(name: name.trim())));
 
@@ -521,12 +507,3 @@ Routines? setCommitmentVibrate(Routines r, String id, bool on) =>
     _checked(_withCommitment(r, id, (c) => c.copyWith(vibrate: on)));
 
 Routines setPaused(Routines r, bool paused) => r.copyWith(paused: paused);
-
-/// "+ Add to this day": a new commitment on [weekday] only (see [addCommitment]).
-Routines? addCommitmentOn(Routines r, String newId, int weekday) {
-  final added = addCommitment(r, newId);
-  if (added == null) return null;
-  return _checked(
-    _withCommitment(added, newId, (c) => c.copyWith(days: 1 << (weekday - 1))),
-  );
-}

@@ -133,7 +133,7 @@ void main() {
       reason: 'the account face on the person button',
     );
     // Monday, 14 December: no wake alarm set yet, the food stops, bed at 9 pm.
-    expect(find.text('MONDAY'), findsOneWidget);
+    expect(find.text('MONDAY, DEC 14'), findsOneWidget);
     expect(find.text('No wake alarm this day'), findsOneWidget);
     expect(find.text('First meal'), findsOneWidget);
     expect(find.text('every 3h'), findsOneWidget);
@@ -559,14 +559,14 @@ void main() {
       // Tuesday: no gym, listed below the day.
       await tester.tap(pressLabelled('Tuesday, no wake alarm'));
       await tester.pumpAndSettle();
-      expect(find.text('TUESDAY'), findsOneWidget);
+      expect(find.text('TUESDAY, DEC 15'), findsOneWidget);
       expect(find.text('NOT ON TUESDAYS'), findsOneWidget);
       await tester.tap(pressLabelled('Gym, Mon, Wed, Fri. Open'));
       await tester.pumpAndSettle();
       expect(find.text('GET READY'), findsOneWidget);
       await tester.tap(pressLabelled('Back to My rhythm'));
       await tester.pumpAndSettle();
-      expect(find.text('TUESDAY'), findsOneWidget);
+      expect(find.text('TUESDAY, DEC 15'), findsOneWidget);
     });
 
     testWidgets('Test alarm rings the commitment in 10 seconds, as a test', (
@@ -935,7 +935,7 @@ void main() {
         await tester.tap(find.text('Tap again to delete'));
         await tester.pumpAndSettle();
         expect(saved()?.commitments, isEmpty);
-        expect(find.text('MONDAY'), findsOneWidget);
+        expect(find.text('MONDAY, DEC 14'), findsOneWidget);
       }
 
       await again();
@@ -961,21 +961,29 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(add);
       await tester.pumpAndSettle();
-      expect(find.text('Undo'), findsNothing);
+      await tester.tap(find.text('Set for every Monday'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gym deleted'), findsNothing);
+      await tester.pump(const Duration(seconds: 8));
     });
 
-    testWidgets(
-      '+ Add to this day adds a commitment on that day and opens it',
-      (tester) async {
-        await openSettings(tester);
-        await tester.scrollUntilVisible(find.text('+ Add to this day'), 200);
-        await tester.tap(pressLabelled('Add a commitment to Monday'));
-        await tester.pumpAndSettle();
-        final added = saved()!.commitments.last;
-        expect(added.days, 1);
-        expect(find.text('New commitment'), findsWidgets);
-      },
-    );
+    testWidgets('+ Add to this day sets one up on that weekday, every week', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.text('+ Add to this day'), 200);
+      await tester.tap(pressLabelled('Add a commitment to Monday'));
+      await tester.pumpAndSettle();
+      expect(saved(), isNull, reason: 'nothing until it is set');
+      await tester.enterText(find.byType(TextField).first, 'swim');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set for every Monday'));
+      await tester.pumpAndSettle();
+      final added = saved()!.commitments.last;
+      expect((added.name, added.days, added.date), ('Swim', 1, null));
+      expect(find.text('Swim'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+    });
 
     testWidgets('the wake alarm turns on, with its time on the strip', (
       tester,

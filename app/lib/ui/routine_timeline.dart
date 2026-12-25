@@ -46,6 +46,7 @@ const _line = TextStyle(
 String routineRowKey(RoutineRow row) => switch (row) {
   WakeRow() => 'routine-wake',
   ReadyBlock(:final id) => 'routine-ready-$id',
+  HeadOutRow(:final id) => 'routine-leave-$id',
   CommitmentRow(:final id) => 'routine-commitment-$id',
 };
 
@@ -59,6 +60,7 @@ class RoutineTimeline extends StatelessWidget {
     this.onEditReady,
     this.onEditCommitment,
     this.onPlanned,
+    this.onChange,
   });
 
   final List<RoutineRow> rows;
@@ -80,6 +82,9 @@ class RoutineTimeline extends StatelessWidget {
 
   /// A tap on something set for later today.
   final ValueChanged<DayRun>? onPlanned;
+
+  /// A tap on something set just once and still to come, by its commitment's id (ADR 0043).
+  final ValueChanged<String>? onChange;
 
   void _toggle(RoutineRow row) {
     final key = routineRowKey(row);
@@ -139,6 +144,19 @@ class RoutineTimeline extends StatelessWidget {
                     onEdit: onEditReady,
                   ),
                 ),
+                HeadOutRow() => _Row(
+                  key: ValueKey(routineRowKey(row)),
+                  time: row.time,
+                  dotTop: 6,
+                  dot: _Dot(filled: row.left || row.over),
+                  body: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(row.left ? 'Headed out' : 'Head out', style: _title),
+                      Text(row.line, style: _line),
+                    ],
+                  ),
+                ),
                 CommitmentRow() => _Row(
                   key: ValueKey(routineRowKey(row)),
                   time: row.time,
@@ -151,6 +169,9 @@ class RoutineTimeline extends StatelessWidget {
                       CommitmentRow(planned: final run?)
                           when onPlanned != null =>
                         () => onPlanned!(run),
+                      CommitmentRow(edits: true, :final id)
+                          when onChange != null =>
+                        () => onChange!(id),
                       CommitmentRow(run: _?) when onEditCommitment != null =>
                         () => _toggle(row),
                       _ => null,
@@ -180,6 +201,9 @@ class _Commitment extends StatelessWidget {
   final VoidCallback? onTap;
   final ValueChanged<CommitmentRow>? onEdit;
 
+  /// Still to come, and a tap leads to where it is changed.
+  bool get _changes => row.planned != null || row.edits;
+
   @override
   Widget build(BuildContext context) {
     final editable = open && row.run != null && onEdit != null;
@@ -204,7 +228,7 @@ class _Commitment extends StatelessWidget {
               ],
             ),
           ),
-          if (row.planned != null && onTap != null)
+          if (_changes && onTap != null)
             const RhythmIcon(
               RhythmIcons.chevronRight,
               size: 18,
@@ -220,7 +244,7 @@ class _Commitment extends StatelessWidget {
       children: [
         Press(
           onTap: tap,
-          label: row.planned != null
+          label: _changes
               ? '${row.name}, ${row.line}. Change it'
               : '${row.name}, ${row.line}. ${open ? 'Hide' : 'Show'} Edit',
           child: ExcludeSemantics(child: card),
@@ -561,4 +585,66 @@ class _Bar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Something set just once for tomorrow, under today's timeline: "Movie at 3:00".
+class TomorrowCard extends StatelessWidget {
+  const TomorrowCard({super.key, required this.next, this.onTap});
+
+  final NextOnce next;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: 'Tomorrow, just once: ${next.title}. ${next.line}. Change it',
+    child: ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: RhythmColors.accentSoft,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Text(
+              'TOMORROW, JUST ONCE',
+              style: RhythmType.kick.copyWith(
+                color: RhythmColors.accentSoftText,
+              ),
+            ),
+            Row(
+              spacing: 12,
+              children: [
+                const CommitmentFlag(),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(next.title, style: _title.copyWith(fontSize: 18)),
+                      if (next.line.isNotEmpty)
+                        Text(
+                          next.line,
+                          style: _line.copyWith(
+                            fontSize: 14,
+                            color: RhythmColors.accentSoftText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const RhythmIcon(
+                  RhythmIcons.chevronRight,
+                  size: 18,
+                  color: RhythmColors.accentText,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

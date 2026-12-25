@@ -1,5 +1,5 @@
 // My rhythm (ADR 0032, the day timeline locked 2026-12-21): pushed from Today's sliders button;
-// back returns to Today. A day strip picks a weekday; the card under it is that day as a timeline
+// back returns to Today. A day strip picks one of the coming seven days; the card under it is that day as a timeline
 // (wake up, get ready, commitments, first meal, food nudges, going to bed, nudges stop), and a tap
 // on a stop opens its page (stop_pages.dart), where it picks how it reaches you. One switch pauses
 // every alert. Draws what it is given; SettingsPage (settings_page.dart) feeds it and saves.
@@ -15,6 +15,7 @@ import '../../ui/person_button.dart';
 import '../../ui/press.dart';
 import '../../ui/pull_refresh.dart';
 import '../../ui/settings_list.dart';
+import '../../view/format.dart' show dayLabel, weekdayName;
 import '../../view/rhythm.dart' show grantText;
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart' show stepsLabel, usedByLabel;
@@ -26,10 +27,11 @@ const rhythmLede = 'A guide, not a rulebook. Plans move with you.';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
-    required this.weekday,
+    required this.day,
     this.strip,
     this.stops,
     this.others = const [],
+    this.later = const [],
     this.paused = false,
     this.canCopy = false,
     this.canAdd = false,
@@ -48,8 +50,8 @@ class SettingsScreen extends StatelessWidget {
     this.onGrant,
   });
 
-  /// The ISO weekday shown (1 = Monday).
-  final int weekday;
+  /// The day shown.
+  final String day;
 
   /// The seven days; null until the routines are known.
   final List<DayChipView>? strip;
@@ -59,6 +61,9 @@ class SettingsScreen extends StatelessWidget {
 
   /// Commitments not on the shown day, listed under it so they can be opened.
   final List<OtherCommitment> others;
+
+  /// What is set just once past the strip (ADR 0043).
+  final List<LaterOn> later;
   final bool paused;
 
   /// "Copy to other days": the shown day's wake time differs from another day's.
@@ -72,7 +77,7 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback? onBack;
   final VoidCallback? onOpenAccount;
   final Future<void> Function()? onRefresh;
-  final ValueChanged<int>? onDay;
+  final ValueChanged<String>? onDay;
   final ValueChanged<StopPage>? onStop;
   final VoidCallback? onCopy;
   final VoidCallback? onAdd;
@@ -118,19 +123,18 @@ class SettingsScreen extends StatelessWidget {
                 ),
             ],
           ),
-        if (strip != null)
-          DayStrip(days: strip, selected: weekday, onDay: onDay),
+        if (strip != null) DayStrip(days: strip, selected: day, onDay: onDay),
         if (strip != null)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'Wake time under each day · dot = a commitment',
+              'Dot = a usual commitment · ring = just once',
               style: _small,
             ),
           ),
         if (stops != null)
           _DayCard(
-            weekday: weekday,
+            day: day,
             stops: stops,
             others: others,
             canCopy: canCopy,
@@ -139,6 +143,7 @@ class SettingsScreen extends StatelessWidget {
             onCopy: onCopy,
             onAdd: onAdd,
           ),
+        if (later.isNotEmpty) _LaterCard(later: later, onStop: onStop),
         if (routines case final r?)
           SettingsSection(
             title: 'Routines',
@@ -305,8 +310,8 @@ class NoticeLine extends StatelessWidget {
   );
 }
 
-/// Seven day buttons: the letter, the wake time, and a dot when a commitment is on the day. The
-/// shown day is filled with the accent.
+/// Seven day buttons from today on: the weekday, the wake time, a dot when a usual commitment is on
+/// the day and a ring when something just once is. The shown day is filled with the accent.
 class DayStrip extends StatelessWidget {
   const DayStrip({
     super.key,
@@ -317,46 +322,43 @@ class DayStrip extends StatelessWidget {
 
   final List<DayChipView> days;
 
-  /// ISO weekday, 1 = Monday.
-  final int selected;
-  final ValueChanged<int>? onDay;
+  /// Its day key.
+  final String selected;
+  final ValueChanged<String>? onDay;
 
   @override
   Widget build(BuildContext context) => Row(
     spacing: 4,
     children: [
-      for (var i = 0; i < days.length; i++)
+      for (final day in days)
         Expanded(
-          child: _DayButton(day: days[i], weekday: i + 1, strip: this),
+          child: _DayButton(day: day, strip: this),
         ),
     ],
   );
 }
 
 class _DayButton extends StatelessWidget {
-  const _DayButton({
-    required this.day,
-    required this.weekday,
-    required this.strip,
-  });
+  const _DayButton({required this.day, required this.strip});
 
   final DayChipView day;
-  final int weekday;
   final DayStrip strip;
 
   @override
   Widget build(BuildContext context) {
-    final on = weekday == strip.selected;
+    final on = day.day == strip.selected;
+    final mark = on ? RhythmColors.surface : RhythmColors.accent;
     final ink = on ? RhythmColors.surface : RhythmColors.ink;
     final muted = on ? RhythmColors.surface : RhythmColors.inkMuted;
     final wake = day.wake == 'off' ? 'no wake alarm' : 'wake at ${day.wake}';
     return Semantics(
       selected: on,
       child: Press(
-        onTap: strip.onDay == null ? null : () => strip.onDay!(weekday),
+        onTap: strip.onDay == null ? null : () => strip.onDay!(day.day),
         label:
-            '${weekdayFullName(weekday)}, $wake'
-            '${day.commitment ? ', a commitment' : ''}',
+            '${weekdayName(day.day)}, $wake'
+            '${day.commitment ? ', a commitment' : ''}'
+            '${day.once ? ', something just once' : ''}',
         child: Container(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 7),
           decoration: BoxDecoration(
@@ -367,7 +369,7 @@ class _DayButton extends StatelessWidget {
             spacing: 3,
             children: [
               Text(
-                day.letter,
+                day.letters,
                 style: TextStyle(
                   fontFamily: RhythmType.family,
                   fontSize: 13,
@@ -388,17 +390,28 @@ class _DayButton extends StatelessWidget {
               ),
               SizedBox(
                 height: 7,
-                child: day.commitment
-                    ? Container(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 3,
+                  children: [
+                    if (day.commitment)
+                      Container(
                         width: 7,
                         decoration: BoxDecoration(
-                          color: on
-                              ? RhythmColors.surface
-                              : RhythmColors.accent,
+                          color: mark,
                           shape: BoxShape.circle,
                         ),
-                      )
-                    : null,
+                      ),
+                    if (day.once)
+                      Container(
+                        width: 7,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: mark, width: 2),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -411,7 +424,7 @@ class _DayButton extends StatelessWidget {
 /// The shown day as a timeline, with "Copy to other days" and "+ Add to this day".
 class _DayCard extends StatelessWidget {
   const _DayCard({
-    required this.weekday,
+    required this.day,
     required this.stops,
     required this.others,
     required this.canCopy,
@@ -421,7 +434,7 @@ class _DayCard extends StatelessWidget {
     this.onAdd,
   });
 
-  final int weekday;
+  final String day;
   final List<DayStopView> stops;
   final List<OtherCommitment> others;
   final bool canCopy;
@@ -450,16 +463,12 @@ class _DayCard extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                weekdayFullName(weekday).toUpperCase(),
-                style: RhythmType.kick,
-              ),
+              child: Text(dayLabel(day).toUpperCase(), style: RhythmType.kick),
             ),
             if (canCopy)
               Press(
                 onTap: onCopy,
-                label:
-                    'Copy ${weekdayFullName(weekday)}’s wake time to other days',
+                label: 'Copy ${weekdayName(day)}’s wake time to other days',
                 child: const SizedBox(
                   height: 32,
                   child: Center(
@@ -499,7 +508,7 @@ class _DayCard extends StatelessWidget {
               border: Border(top: BorderSide(color: RhythmColors.line)),
             ),
             child: Text(
-              'NOT ON ${weekdayFullName(weekday).toUpperCase()}S',
+              'NOT ON ${weekdayName(day).toUpperCase()}S',
               style: RhythmType.kick,
             ),
           ),
@@ -543,7 +552,7 @@ class _DayCard extends StatelessWidget {
             ),
             child: Press(
               onTap: onAdd,
-              label: 'Add a commitment to ${weekdayFullName(weekday)}',
+              label: 'Add a commitment to ${weekdayName(day)}',
               child: const SizedBox(
                 height: 48,
                 child: Align(
@@ -554,6 +563,65 @@ class _DayCard extends StatelessWidget {
             ),
           ),
       ],
+    ),
+  );
+}
+
+/// "LATER ON": what is set just once for a day past the strip.
+class _LaterCard extends StatelessWidget {
+  const _LaterCard({required this.later, this.onStop});
+
+  final List<LaterOn> later;
+  final ValueChanged<StopPage>? onStop;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+    decoration: BoxDecoration(
+      color: RhythmColors.surface,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('LATER ON', style: RhythmType.kick),
+        for (final x in later)
+          _StopRow(
+            stop: (
+              time: x.date,
+              name: x.name,
+              detail: x.when,
+              strong: true,
+              routine: false,
+              opens: CommitmentStop(x.id),
+              once: true,
+              off: false,
+            ),
+            onTap: onStop == null ? null : () => onStop!(CommitmentStop(x.id)),
+          ),
+      ],
+    ),
+  );
+}
+
+class _OnceTag extends StatelessWidget {
+  const _OnceTag();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: RhythmColors.accentSoft,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Text(
+      'Just once',
+      style: TextStyle(
+        fontFamily: RhythmType.family,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: RhythmColors.accentSoftText,
+      ),
     ),
   );
 }
@@ -608,11 +676,16 @@ class _StopRow extends StatelessWidget {
                     Flexible(
                       child: Text(
                         stop.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: RhythmType.family,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: RhythmColors.ink,
+                          color: stop.off
+                              ? RhythmColors.inkMuted
+                              : RhythmColors.ink,
+                          decoration: stop.off
+                              ? TextDecoration.lineThrough
+                              : null,
                         ),
                       ),
                     ),
@@ -624,6 +697,7 @@ class _StopRow extends StatelessWidget {
               ],
             ),
           ),
+          if (stop.once) ...[const _OnceTag(), const SizedBox(width: 6)],
           if (onTap != null)
             const RhythmIcon(
               RhythmIcons.chevronRight,

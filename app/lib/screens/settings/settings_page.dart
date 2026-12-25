@@ -26,7 +26,6 @@ import '../../alarms/routine_plan.dart' show testAlarmFor;
 import '../../app_scope.dart';
 import '../../app_services.dart';
 import '../../core/alerts.dart';
-import '../../core/local_time.dart' show localParts, toDayKey;
 import '../../core/routines.dart';
 import '../../data/api.dart';
 import '../../data/load.dart';
@@ -44,6 +43,8 @@ import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart';
 import '../../view/update.dart';
+import '../any_time.dart' show calendarDay;
+import '../commitment_setup.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
 import 'routine_page.dart';
@@ -227,8 +228,7 @@ class _SettingsPageState extends State<SettingsPage> {
     services.outbox.saveRoutines(next).ignore();
   }
 
-  /// [_change] for something taken away: [said] ("Gym deleted") shows with Undo, which works from
-  /// any page.
+  /// [_change] with [said] ("Gym deleted") and Undo, which works from any page.
   void _takeAway(Routines Function() current, Routines? next, String said) {
     if (next == null) return;
     final AppServices(:edits, :outbox) = AppScope.of(context);
@@ -265,6 +265,7 @@ class _SettingsPageState extends State<SettingsPage> {
     },
     rename: (id, name) => _change(renameCommitment(current(), id, name)),
     buffer: (id, delta) => _change(stepBuffer(current(), id, delta)),
+    trip: (id, delta) => _change(stepTrip(current(), id, delta)),
     taskOpen: _openTask,
     taskAdd: (id) => _addTask(current, id),
     routineAdd: _openRoutines,
@@ -318,9 +319,10 @@ class _SettingsPageState extends State<SettingsPage> {
   WakeActions _wakeActions(Routines Function() current) => WakeActions(
     on: (on) => _change(setWakeOn(current(), on)),
     timeHere: () async {
-      final minutes = await _pickTime(wakeMinutesOn(current().wake, _weekday!));
+      final weekday = isoWeekday(_day!);
+      final minutes = await _pickTime(wakeMinutesOn(current().wake, weekday));
       if (minutes != null && mounted) {
-        _change(setWakeTimeOn(current(), _weekday!, minutes));
+        _change(setWakeTimeOn(current(), weekday, minutes));
       }
     },
     usualTime: () async {
@@ -334,8 +336,8 @@ class _SettingsPageState extends State<SettingsPage> {
     vibrate: (on) => _change(setWakeVibrate(current(), on)),
   );
 
-  // Which day the strip shows (today's weekday at first) and which stop's page is open.
-  int? _weekday;
+  // Which day the strip shows (today at first) and which stop's page is open.
+  String? _day;
   StopPage? _open;
 
   void _openStop(StopPage page) {
@@ -345,6 +347,37 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     ShellScope.of(context).setBack(_closeStop);
   }
+
+  /// A stop of the shown day: something set just once opens its set-up page (ADR 0043), anything
+  /// else its page.
+  void _openOnDay(StopPage page) {
+    final routines = _routines ?? _knownRoutines(AppScope.of(context));
+    final once = page is CommitmentStop
+        ? routines?.commitments
+              .where((c) => c.id == page.id && c.date != null)
+              .firstOrNull
+        : null;
+    once == null ? _openStop(page) : _setUp(edit: once);
+  }
+
+  /// The set-up page, for a new weekly commitment on [day] or to change [edit]. What it saves shows
+  /// here at once, on its own day.
+  void _setUp({String? day, Commitment? edit}) => openCommitmentSetup(
+    context,
+    AppScope.of(context),
+    day: day,
+    edit: edit,
+    weekly: edit == null,
+    backLabel: 'MY RHYTHM',
+    save: (next, {required before, required text}) {
+      final date = next.commitments
+          .where((c) => c.date != null && !before.commitments.contains(c))
+          .firstOrNull
+          ?.date;
+      if (date != null) _day = date;
+      _takeAway(() => before, next, text);
+    },
+  ).ignore();
 
   void _closeStop() {
     ShellScope.of(context).setBack(null);
@@ -572,7 +605,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final shownAlerts = alerts ?? defaultAlerts;
     final who = account is Ready<AccountView> ? account.data : null;
     final name = who?.name ?? who?.email ?? '';
-    final weekday = _weekday ??= _todayWeekday(services);
+    final today = calendarDay(services);
+    // The strip starts today, also when the day turns while it is open.
+    final day = _day = switch (_day) {
+      final day? when day.compareTo(today) >= 0 => day,
+      _ => today,
+    };
+    final weekday = isoWeekday(day);
     final notice =
         _notice ?? (settings is Failed<SettingsView> ? cannotReach : null);
     Routines current() => _routines ?? _knownRoutines(services)!;
@@ -664,15 +703,15 @@ class _SettingsPageState extends State<SettingsPage> {
         notice: notice,
       ),
       _ => SettingsScreen(
-        weekday: weekday,
-        strip: routines == null ? null : dayStrip(routines),
+        day: day,
+        strip: routines == null ? null : dayStrip(routines, today),
         // Before the routines are known (first open, offline), the food stops still show, so the
         // nudge settings stay reachable; wake and commitments wait for the routines.
         stops: [
           for (final stop in dayStops(
             routines ?? defaultRoutines,
             shownAlerts,
-            weekday,
+            day,
             wakeSound: _sounds?[AlarmSoundKind.wake],
             commitmentSound: _sounds?[AlarmSoundKind.commitment],
             foodSound: _sounds?[AlarmSoundKind.food],
@@ -682,27 +721,23 @@ class _SettingsPageState extends State<SettingsPage> {
         others: routines == null
             ? const []
             : otherCommitments(routines, weekday),
+        later: routines == null ? const [] : laterOn(routines, today),
         paused: routines?.paused ?? false,
         canCopy:
             routines != null &&
             routines.wake.on &&
             wakeDiffersOn(routines, weekday),
         canAdd:
-            routines != null && routines.commitments.length < maxCommitments,
+            routines != null &&
+            withoutPast(routines, today).commitments.length < maxCommitments,
         saveNotice: notice,
         onBack: () => shell.go(AppPage.today),
         onOpenAccount: _openSheet,
         onRefresh: services.refresh,
-        onDay: (day) => setState(() => _weekday = day),
-        onStop: _openStop,
+        onDay: (day) => setState(() => _day = day),
+        onStop: _openOnDay,
         onCopy: () => _change(copyWakeToAll(current(), weekday)),
-        onAdd: () {
-          final id = _uuid.v4();
-          final added = addCommitmentOn(current(), id, weekday);
-          if (added == null) return;
-          _change(added);
-          _openStop(CommitmentStop(id));
-        },
+        onAdd: () => _setUp(day: day),
         routines: routines,
         onNewRoutine: routines == null || routines.shared.length >= maxShared
             ? null
@@ -757,10 +792,4 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     );
   }
-}
-
-/// Today's ISO weekday where the person is (1 = Monday), the day the strip starts on.
-int _todayWeekday(AppServices services) {
-  final here = localParts(services.clock.now(), services.zone.value);
-  return isoWeekday(toDayKey(here.year, here.month, here.day));
 }

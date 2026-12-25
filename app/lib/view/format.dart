@@ -86,6 +86,12 @@ String shortDayLabel(DayKey day) {
   return '${shortWeekday(day)}, ${_months[d.month - 1]} ${d.day}';
 }
 
+/// "Dec 14"
+String monthDay(DayKey day) {
+  final d = parseDayKey(day);
+  return '${_months[d.month - 1]} ${d.day}';
+}
+
 /// "gym" for "Gym": the name as it reads in the middle of a line (WakeText.inLine).
 String inLine(String name) {
   if (name.length > 1 &&

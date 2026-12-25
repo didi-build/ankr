@@ -22,6 +22,7 @@ class RoutineActions {
     required this.end,
     required this.rename,
     required this.buffer,
+    required this.trip,
     required this.taskOpen,
     required this.taskAdd,
     required this.taskMove,
@@ -36,6 +37,7 @@ class RoutineActions {
   final ValueChanged<String> end;
   final void Function(String id, String name) rename;
   final void Function(String id, int delta) buffer;
+  final void Function(String id, int delta) trip;
 
   /// Open a task's own sheet (task_sheet.dart).
   final void Function(String id, String taskId) taskOpen;
@@ -159,6 +161,14 @@ class CommitmentSection extends StatelessWidget {
               ],
             ),
           ),
+        SettingsStepperRow(
+          label: 'Trip there',
+          value: c.tripMinutes == 0 ? 'none' : '${c.tripMinutes} min',
+          atLeast: c.tripMinutes <= 0,
+          atMost: c.tripMinutes >= tripMinutesRange.$2,
+          onLess: a == null ? null : () => a.trip(c.id, -5),
+          onMore: a == null ? null : () => a.trip(c.id, 5),
+        ),
         SettingsStepperRow(
           label: 'Buffer',
           value: '${c.bufferMinutes} min',

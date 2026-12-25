@@ -402,42 +402,63 @@ class SettingsStepperRow extends StatelessWidget {
   Widget build(BuildContext context) => _Row(
     label: label,
     minHeight: 56,
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _StepButton(
-          sign: '−',
-          label: 'Less: $label',
-          onTap: atLeast ? null : onLess,
-        ),
-        const SizedBox(width: 4),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 54),
-          child: Text(
-            value,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontFamily: RhythmType.family,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: RhythmColors.ink,
-              fontFeatures: RhythmType.tabular,
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
-        _StepButton(
-          sign: '+',
-          label: 'More: $label',
-          onTap: atMost ? null : onMore,
-        ),
-      ],
+    trailing: StepperControl(
+      label: label,
+      value: value,
+      onLess: atLeast ? null : onLess,
+      onMore: atMost ? null : onMore,
     ),
   );
 }
 
-class _StepButton extends StatelessWidget {
-  const _StepButton({required this.sign, required this.label, this.onTap});
+/// A value between − and +; null turns a side off.
+class StepperControl extends StatelessWidget {
+  const StepperControl({
+    super.key,
+    required this.label,
+    required this.value,
+    this.onLess,
+    this.onMore,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onLess;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      StepButton(sign: '−', label: 'Less: $label', onTap: onLess),
+      const SizedBox(width: 4),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 54),
+        child: Text(
+          value,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: RhythmType.family,
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: RhythmColors.ink,
+            fontFeatures: RhythmType.tabular,
+          ),
+        ),
+      ),
+      const SizedBox(width: 4),
+      StepButton(sign: '+', label: 'More: $label', onTap: onMore),
+    ],
+  );
+}
+
+class StepButton extends StatelessWidget {
+  const StepButton({
+    super.key,
+    required this.sign,
+    required this.label,
+    this.onTap,
+  });
 
   final String sign;
   final String label;

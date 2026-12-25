@@ -40,6 +40,7 @@ import {
 } from "../src/core/entry-rules.ts";
 import {
   addDays,
+  type DayKey,
   localMinuteOfDay,
   localParts,
   type LocalParts,
@@ -64,7 +65,7 @@ import {
   taskRisks,
   validRoutines,
   wakesOn,
-  wakeMinutesOn,
+  wakeMinutesFor,
   rings,
   ALERT_STYLES,
 } from "../src/core/routines.ts";
@@ -312,6 +313,24 @@ function routineCases() {
     })),
   };
   const weekdays = 0b0011111;
+  // A Wednesday, just once: the gym is off that day and the wake alarm is earlier.
+  const movie: Commitment = {
+    id: "movie",
+    name: "Movie",
+    startMinutes: 15 * 60,
+    endMinutes: 16 * 60,
+    days: 0,
+    bufferMinutes: 5,
+    on: true,
+    tasks: [{ id: "shower", name: "Shower", minutes: 20, items: [] }],
+    uses: [],
+    style: "alarm",
+    vibrate: true,
+    tripMinutes: 30,
+    date: "2026-12-16",
+    skips: ["gym"],
+    wakeMinutes: 6 * 60 + 40,
+  };
   const setUp: Routines = {
     wake: {
       on: true,
@@ -550,7 +569,15 @@ function routineCases() {
         { id: 3, name: "C", startMinutes: 600, endMinutes: 660 },
       ],
     },
+    // Just once (ADR 0043): the trip and date are kept only where set.
+    { commitments: [movie, { ...gym, tripMinutes: 0, skips: ["x"], wakeMinutes: 1 }] },
+    { commitments: [{ ...movie, skips: "gym", wakeMinutes: "6", tripMinutes: 1.5 }] },
+    { commitments: [{ ...movie, date: 20261216, skips: [7] }] },
   ];
+  const once = (change: Partial<Commitment>, more: Commitment[] = []): Routines => ({
+    ...setUp,
+    commitments: [...setUp.commitments, { ...movie, ...change }, ...more],
+  });
   const tasks = gym.tasks; // 3, 5, 2, 5, 10 = 25
   const withTasks = (minutes: number[]): Commitment => ({
     ...gym,
@@ -562,6 +589,12 @@ function routineCases() {
     })),
   });
   const broken: [string, Routines][] = [
+    ["just once on no real day", once({ date: "2026-02-30" })],
+    ["just once with weekdays too", once({ days: 4 })],
+    ["a trip over four hours", once({ tripMinutes: 241 })],
+    ["a trip that rings before midnight", once({ startMinutes: 30, endMinutes: 90 })],
+    ["just once waking past midnight", once({ wakeMinutes: 24 * 60 })],
+    ["just once skipping a bad id", once({ skips: ["has space"] })],
     ["wake past midnight", { ...setUp, wake: { ...setUp.wake, minutes: 24 * 60 } }],
     ["days out of range", { ...setUp, wake: { ...setUp.wake, days: 128 } }],
     [
@@ -644,6 +677,7 @@ function routineCases() {
       withTasks([]),
       withTasks([30, 30]),
       setUp.commitments[1]!,
+      movie,
     ].map((commitment) => ({ commitment, out: ringMinutes(commitment) })),
     taskRisks: [30, 25, 24, 22, 13, 10, 8, 3, 0, -5].map((minutesLeft) => ({
       tasks,
@@ -656,27 +690,39 @@ function routineCases() {
     validRoutines: [
       ["defaults", DEFAULT_ROUTINES] as [string, Routines],
       ["set up", setUp] as [string, Routines],
+      ["just once", once({})] as [string, Routines],
       ["sharing a routine", share([using(mixed)])] as [string, Routines],
       ...broken,
     ].map(([label, routines]) => ({ label, routines, out: validRoutines(routines) })),
     days: [
-      "2026-12-14",
-      "2026-12-15",
-      "2026-12-16",
-      "2026-12-19",
-      "2026-12-20",
-      "2027-03-01",
-    ].map((day) => ({
-      routines: setUp,
-      day,
-      out: {
-        isoWeekday: isoWeekday(day),
-        wakes: wakesOn(setUp, day),
-        wakeMinutes: wakeMinutesOn(setUp.wake, isoWeekday(day)),
-        commitments: commitmentsOn(setUp, day).map((c) => c.id),
-        appliesOnGym: appliesOn(setUp.commitments[0]!.days, isoWeekday(day)),
-      },
-    })),
+      ...[
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-19",
+        "2026-12-20",
+        "2027-03-01",
+      ].map((day): [Routines, DayKey] => [setUp, day]),
+      // Just once: that day only, with the gym off and an earlier wake alarm (ADR 0043).
+      [once({}), "2026-12-16"],
+      [once({}), "2026-12-23"],
+      [once({ on: false }), "2026-12-16"],
+      [once({ date: "2026-12-20", skips: undefined }), "2026-12-20"],
+      [once({}, [{ ...movie, id: "early", wakeMinutes: 300 }]), "2026-12-16"],
+    ].map((row) => {
+      const [routines, day] = row as [Routines, DayKey];
+      return {
+        routines,
+        day,
+        out: {
+          isoWeekday: isoWeekday(day),
+          wakes: wakesOn(routines, day),
+          wakeMinutes: wakeMinutesFor(routines, day),
+          commitments: commitmentsOn(routines, day).map((c) => c.id),
+          appliesOnGym: appliesOn(routines.commitments[0]!.days, isoWeekday(day)),
+        },
+      };
+    }),
     syncShared: syncs.map(([label, routines]) => {
       const once = syncShared(routines);
       return { label, routines, out: { once, twice: syncShared(once) } };

@@ -9,6 +9,10 @@ import 'package:ankr/core/routines.dart';
 import 'package:ankr/view/rhythm_day.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/any_time_runs.dart';
+
+const monday = '2026-12-14';
+
 void main() {
   final gym = defaultRoutines.commitments.single;
   // Wake at 7:45 on weekdays, 9:00 on Saturday; the gym on Monday, Wednesday and Friday.
@@ -22,8 +26,8 @@ void main() {
   );
 
   test('the strip shows each day\'s wake time and a dot for a commitment', () {
-    final strip = dayStrip(r);
-    expect(strip.map((d) => d.letter).join(), 'MTWTFSS');
+    final strip = dayStrip(r, '2026-12-14');
+    expect(strip.map((d) => d.letters).join(), 'MoTuWeThFrSaSu');
     expect(strip.map((d) => d.wake), [
       '7:45',
       '7:45',
@@ -45,7 +49,7 @@ void main() {
   });
 
   test('a day lists its stops in time order, each opening its page', () {
-    final stops = dayStops(r, defaultAlerts, 1);
+    final stops = dayStops(r, defaultAlerts, '2026-12-14');
     expect(stops.map((s) => s.name), [
       'Wake up',
       'Getting ready',
@@ -66,7 +70,7 @@ void main() {
 
   test('the get-ready stop is named after the routine it starts from', () {
     ({String name, String detail, bool routine}) ready(Routines r) {
-      final stop = dayStops(r, defaultAlerts, 1)[1];
+      final stop = dayStops(r, defaultAlerts, '2026-12-14')[1];
       return (name: stop.name, detail: stop.detail, routine: stop.routine);
     }
 
@@ -113,15 +117,19 @@ void main() {
   });
 
   test('a day without a wake alarm or the gym says so and leaves them out', () {
-    final sunday = dayStops(r, defaultAlerts, 7);
+    final sunday = dayStops(r, defaultAlerts, '2026-12-20');
     expect(sunday.first.name, 'Wake up');
     expect(sunday.first.detail, 'No wake alarm this day');
     expect(sunday.map((s) => s.name), isNot(contains('Gym')));
-    expect(dayStops(r, defaultAlerts, 6).first.time, '9 am');
+    expect(dayStops(r, defaultAlerts, '2026-12-19').first.time, '9 am');
   });
 
   test('nudges off says Off and drops the stop time, but stays reachable', () {
-    final off = dayStops(r, defaultAlerts.copyWith(nudgesOn: false), 1);
+    final off = dayStops(
+      r,
+      defaultAlerts.copyWith(nudgesOn: false),
+      '2026-12-14',
+    );
     final food = off.firstWhere((s) => s.name == 'Food nudges');
     expect(food.detail, 'Off');
     expect(food.opens, const FoodStop());
@@ -215,6 +223,69 @@ void main() {
         missingPermissions(r.copyWith(paused: true), defaultAlerts, none),
         isEmpty,
       );
+    });
+  });
+
+  group('just once (ADR 0043)', () {
+    Routines withMovie(Commitment movie) =>
+        r.copyWith(commitments: [...r.commitments, movie]);
+
+    test('a ring on its day, with its own stops, and gone after', () {
+      final x = withMovie(movie());
+      expect(dayStrip(x, monday).map((d) => d.once), [
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(dayStrip(x, monday)[1].commitment, isFalse);
+      final stops = dayStops(x, defaultAlerts, '2026-12-15');
+      expect(
+        [
+          for (final s in stops)
+            if (s.opens == const CommitmentStop('movie')) s,
+        ].map((s) => (s.time, s.name, s.detail, s.once)),
+        [
+          ('2:12 pm', 'Getting ready', '3 steps · Alarm', false),
+          ('2:25 pm', 'Head out', '30 min trip', false),
+          ('3 pm', 'Movie', 'Goes away by itself after', true),
+        ],
+      );
+      expect(
+        dayStops(x, defaultAlerts, '2026-12-22').map((s) => s.name),
+        isNot(contains('Movie')),
+      );
+    });
+
+    test('that day only: the gym is crossed out, the wake alarm earlier', () {
+      final x = withMovie(
+        movie(date: '2026-12-16', skips: [gym.id], wakeMinutes: 400),
+      );
+      final day = dayStops(x, defaultAlerts, '2026-12-16');
+      final off = day.singleWhere((s) => s.name == 'Gym');
+      expect((off.off, off.detail), (true, 'Not this Wednesday'));
+      expect(day.first.detail, 'Just this Wednesday. Usually 7:45');
+      expect((day.first.time, day.first.once), ('6:40 am', true));
+      final next = dayStops(x, defaultAlerts, '2026-12-23');
+      expect(next.singleWhere((s) => s.name == 'Gym').off, isFalse);
+      expect(next.first.time, '7:45 am');
+    });
+
+    test('past the strip it is listed under Later on, not as another', () {
+      final x = withMovie(movie(date: '2026-12-31'));
+      expect(laterOn(x, monday), [
+        (
+          id: 'movie',
+          date: 'Dec 31',
+          name: 'Movie',
+          when: 'Thursday at 3:00 pm',
+        ),
+      ]);
+      expect(laterOn(withMovie(movie()), monday), isEmpty);
+      expect(otherCommitments(x, 2).map((c) => c.id), [gym.id]);
     });
   });
 }

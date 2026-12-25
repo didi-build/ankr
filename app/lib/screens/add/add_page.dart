@@ -52,6 +52,7 @@ import '../../view/time_pick.dart';
 import '../../ui/segmented.dart';
 import '../../view/any_time.dart';
 import '../any_time.dart';
+import '../commitment_setup.dart';
 import 'gym_and_more.dart';
 import 'review.dart';
 import 'saved.dart';
@@ -387,6 +388,12 @@ class _AddPageState extends State<AddPage> {
     }
   }
 
+  Future<void> _comingUp() async {
+    if (await openCommitmentSetup(context, _services, backLabel: 'ADD')) {
+      _toToday();
+    }
+  }
+
   Widget _moreStep() => ListenableBuilder(
     listenable: Listenable.merge([
       _services.cache,
@@ -418,7 +425,8 @@ class _AddPageState extends State<AddPage> {
         return GymAndMore(
           options: [
             for (final c in routines?.commitments ?? const <Commitment>[])
-              option(AnyTimeThing.commitment(c), c),
+              // Set just once, it is a day of its own (ADR 0043).
+              if (c.date == null) option(AnyTimeThing.commitment(c), c),
             for (final r in routines?.shared ?? const <SharedRoutine>[])
               option(AnyTimeThing.routine(r)),
           ],
@@ -426,6 +434,7 @@ class _AddPageState extends State<AddPage> {
             AnyTimeThing.named(name, id: const Uuid().v4()),
             (line: '', runningId: null, planned: null),
           ).ignore(),
+          onComing: () => _comingUp().ignore(),
         );
       },
     ),

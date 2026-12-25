@@ -50,6 +50,41 @@ void main() {
     expect(GetReadyView(run, start + 4 * 60000).arrivalLeft(), '4 MIN LATE');
   });
 
+  group('with a trip (ADR 0043)', () {
+    ReadyRun trip({int? leftAt, bool oneTime = true}) => gymRun(
+      startAt: start,
+      leaveAt: minutesBefore(35),
+      leftAt: leftAt,
+      oneTime: oneTime,
+      statuses: {'teeth': ReadyStatus.done, 'water': ReadyStatus.skipped},
+    );
+
+    test('it counts down to leaving, and the steps race that', () {
+      final view = GetReadyView(trip(), minutesBefore(55));
+      expect((view.minutesLeft, view.unit), (20, 'until you leave'));
+      expect(view.paceLabel, 'Right on time');
+      expect(GetReadyView(trip(), minutesBefore(50)).paceLabel, '5 min behind');
+      final late = GetReadyView(trip(), minutesBefore(32));
+      expect((late.minutesLeft, late.unit), (-3, 'past leaving'));
+    });
+
+    test('once left, it counts to the start and is ahead by leaving early', () {
+      final left = trip(leftAt: minutesBefore(39));
+      final view = GetReadyView(left, minutesBefore(20));
+      expect((view.minutesLeft, view.unit), (20, 'until it starts'));
+      expect(view.paceLabel, '4 min ahead', reason: 'open steps are behind it');
+      final late = GetReadyView(left, start + 3 * 60000);
+      expect((late.unit, late.paceLabel), ('past the start', '3 min behind'));
+      expect(
+        GetReadyView(
+          trip(leftAt: minutesBefore(35), oneTime: false),
+          minutesBefore(20),
+        ).unit,
+        'until gym',
+      );
+    });
+  });
+
   test('the finish line says how early or late', () {
     expect(
       GetReadyView.arrivedLine('8:14', start, minutesBefore(16)),

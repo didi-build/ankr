@@ -139,12 +139,15 @@ String? _note(
 Map<String, int> _before(
   DayRun run,
   List<RoutineTask> tasks,
-  List<DayRun> runs,
-) => switch (run.body['startedAt']) {
+  List<DayRun> runs, {
+  bool justOnce = false,
+}) => switch (run.body['startedAt']) {
   final int startedAt => carriedInto(
     tasks,
     run.body,
-    carriedTicks(runs, except: run.id, before: startedAt),
+    justOnce
+        ? sameSteps(tasks, runs, except: run.id, before: startedAt)
+        : carriedTicks(runs, except: run.id, before: startedAt),
   ),
   _ => const {},
 };
@@ -215,7 +218,7 @@ CommitmentDay? _commitment(
   if (plan == null) return null;
   final name = plan.name;
   final place = inLine(name);
-  final before = _before(run, plan.tasks, runs);
+  final before = _before(run, plan.tasks, runs, justOnce: plan.oneTime);
   final lines = inDoneOrder(
     readyLines(
       [
@@ -229,7 +232,7 @@ CommitmentDay? _commitment(
   final done = lines.where((l) => l.done).length + before.length;
   final total = lines.length + before.length;
   // Logged with only its time, there is nothing to count.
-  final bare = OnceRun.read(run) != null && total == 0;
+  final bare = (OnceRun.read(run) != null || plan.oneTime) && total == 0;
   final started = OnceRun.read(run)?.of == OnceOf.other;
   final clock = clockTime(arrivedAt, zone);
   return (
@@ -243,7 +246,11 @@ CommitmentDay? _commitment(
         ? '$name at $clock'
         : '$name at $clock · $done of $total tasks',
     tasks: lines,
-    arrival: started ? 'Started $clock' : 'At the $place $clock',
+    arrival: started
+        ? 'Started $clock'
+        : plan.oneTime
+        ? 'Arrived $clock'
+        : 'At the $place $clock',
     note: carriedNote(before.values, zone),
   );
 }
@@ -288,6 +295,8 @@ CommitmentTrend? buildCommitmentTrend(
 ) {
   if (routines == null) return null;
   for (final c in routines.commitments) {
+    // Something set just once (ADR 0043) has no usual way of going.
+    if (c.date != null) continue;
     final mine = [
       for (final r in runs)
         if (r.kind == 'commitment' &&

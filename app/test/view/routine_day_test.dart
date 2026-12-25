@@ -379,4 +379,69 @@ void main() {
       );
     });
   });
+
+  group('just once (ADR 0043)', () {
+    final r = routines.copyWith(
+      wake: defaultRoutines.wake,
+      commitments: [movie(date: monday)],
+    );
+
+    test('the steps, when to head out, then where', () {
+      final day = build(const [], '12:00', r: r);
+      expect(day.rows.map((x) => x.time), ['2:12', '2:25', '3:00']);
+      final out = day.rows[1] as HeadOutRow;
+      expect((out.line, out.left), ('30 min trip', false));
+      final there = day.rows[2] as CommitmentRow;
+      expect(there.line, 'Just once · alarm at 2:12');
+      expect(there.edits, isTrue);
+    });
+
+    test('the headline counts down to leaving, then you are on your way', () {
+      String? head(List<DayRun> runs, String now) =>
+          build(runs, now, r: r).head?.headline;
+      expect(head([movieRun()], '14:15'), '10 min until you leave');
+      expect(head([movieRun()], '14:26'), 'Time to leave');
+      final way = build([movieRun(leftAt: '14:24')], '14:40', r: r);
+      expect(
+        (way.head!.headline, way.head!.sub),
+        ('On your way', 'Movie at 3:00'),
+      );
+      final out = way.rows.whereType<HeadOutRow>().single;
+      expect((out.time, out.left), ('2:24', true));
+    });
+
+    test('arrived: it stays on the day, and the headline is food again', () {
+      final day = build(
+        [movieRun(leftAt: '14:24', arrivedAt: '14:53')],
+        '15:10',
+        r: r,
+      );
+      expect(day.head, isNull);
+      expect(day.rows.whereType<CommitmentRow>().single.line, 'Arrived 2:53');
+    });
+
+    test('tomorrow’s shows from the evening before', () {
+      final tomorrow = r.copyWith(commitments: [movie()]);
+      expect(build(const [], '16:59', r: tomorrow).tomorrow, isEmpty);
+      final next = build(const [], '17:00', r: tomorrow).tomorrow.single;
+      expect(
+        (next.title, next.line),
+        ('Movie at 3:00', 'Alarm 2:12 · head out 2:25'),
+      );
+    });
+
+    test('a gym it skips leaves the day', () {
+      final day = build(
+        const [],
+        '07:00',
+        r: routines.copyWith(
+          commitments: [
+            ...routines.commitments,
+            movie(date: monday, skips: ['gym']),
+          ],
+        ),
+      );
+      expect(day.rows.whereType<CommitmentRow>().map((x) => x.name), ['Movie']);
+    });
+  });
 }

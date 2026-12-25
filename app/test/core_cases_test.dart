@@ -311,7 +311,7 @@ void main() {
     return {
       'isoWeekday': isoWeekday(day),
       'wakes': wakesOn(r, day),
-      'wakeMinutes': wakeMinutesOn(r.wake, isoWeekday(day)),
+      'wakeMinutes': wakeMinutesFor(r, day),
       'commitments': [for (final x in commitmentsOn(r, day)) x.id],
       'appliesOnGym': appliesOn(r.commitments.first.days, isoWeekday(day)),
     };

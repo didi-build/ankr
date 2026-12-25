@@ -232,7 +232,7 @@ public class WakeActivity extends Activity {
         if (next != null) {
             long at = next.optLong("at");
             cards.addView(card(WakeText.duration(at - now) + " until "
-                    + WakeText.inLine(next.optString("name")), 24, at,
+                    + WakeText.place(next), 24, at,
                     WakeText.left(run.plannedAt, at, now)));
         }
         long breakfast = WakeText.breakfastAt(run, now);

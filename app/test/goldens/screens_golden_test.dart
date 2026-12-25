@@ -839,4 +839,143 @@ void main() {
       await expectScreen(tester, 'days-gym-later');
     });
   });
+
+  group('Be somewhere on time (ADR 0043)', () {
+    /// The usual week, with [more] in it.
+    void routines(List<Commitment> more) {
+      final usual = routinesFrom(server.routes['/api/routines']);
+      server.routes['/api/routines'] = usual
+          .copyWith(commitments: [...usual.commitments, ...more])
+          .toJson();
+    }
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    Finder starting(String label) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith(label) ?? false),
+    );
+
+    testWidgets('set up from the + button', (tester) async {
+      await open(tester, newCamera: () => FakeCamera(const CameraLive()));
+      await go(tester, 'Add a log');
+      await tap(tester, find.text('Gym and more'));
+      await tap(tester, starting('Be somewhere on time'));
+      await tester.enterText(find.byType(TextField).first, 'movie');
+      // Wednesday, with a gym.
+      await tap(tester, starting('Wed'));
+      await expectScreen(tester, 'once-setup');
+      await tester.drag(_page, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('No gym Wed'));
+      await expectScreen(tester, 'once-setup-no-gym');
+      await tap(tester, find.text('Set for Wednesday'));
+      await expectScreen(tester, 'once-set');
+      await tester.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('one before the wake alarm, changed from My rhythm', (
+      tester,
+    ) async {
+      routines([
+        movie(
+          date: '2026-12-16',
+          skips: ['gym'],
+          wakeMinutes: 400,
+        ).copyWith(name: 'Airport', startMinutes: 480, endMinutes: 540),
+        movie(date: '2026-12-31'),
+      ]);
+      await open(tester);
+      tester.view.physicalSize = const Size(400, 1280);
+      await tap(tester, pressLabelled('My rhythm settings'));
+      await tap(tester, starting('Wednesday'));
+      await expectScreen(tester, 'once-my-rhythm');
+      await tap(tester, starting('8 am, Airport'));
+      await expectScreen(tester, 'once-change');
+    });
+
+    testWidgets('on Today the evening before', (tester) async {
+      routines([movie()]);
+      await open(tester, now: '2026-12-14T18:10');
+      await expectScreen(tester, 'once-tomorrow');
+    });
+
+    testWidgets('on Today, on the way', (tester) async {
+      routines([movie(date: monday)]);
+      server.routes['/api/runs'] = {
+        'from': '2026-11-17',
+        'to': monday,
+        'runs': [
+          asAnswered(
+            movieRun(
+              leftAt: '14:24',
+              done: {'teeth': '14:14', 'dress': '14:18', 'snacks': '14:22'},
+            ),
+          ),
+        ],
+      };
+      await open(tester, now: '2026-12-14T14:40');
+      await expectScreen(tester, 'once-today');
+    });
+
+    ReadyRun list({
+      Map<String, ReadyStatus> statuses = const {},
+      int? leftAt,
+      String? current,
+    }) => ReadyRun(
+      id: 'r1',
+      name: 'Movie',
+      startAt: at('2026-12-14T15:00'),
+      endAt: at('2026-12-14T16:00'),
+      leaveAt: at('2026-12-14T14:25'),
+      leftAt: leftAt,
+      oneTime: true,
+      done: false,
+      current: current,
+      tasks: [
+        for (final t in movie().tasks)
+          ReadyTask(
+            id: t.id,
+            name: t.name,
+            minutes: t.minutes,
+            status: statuses[t.id] ?? ReadyStatus.open,
+          ),
+      ],
+    );
+    const all = {
+      'teeth': ReadyStatus.done,
+      'dress': ReadyStatus.done,
+      'snacks': ReadyStatus.done,
+    };
+
+    for (final (name, now, run) in [
+      (
+        'steps',
+        '2026-12-14T14:14',
+        () => list(statuses: {'teeth': ReadyStatus.done}, current: 'dress'),
+      ),
+      ('leave', '2026-12-14T14:22', () => list(statuses: all, current: leave)),
+      (
+        'way',
+        '2026-12-14T14:40',
+        () => list(
+          statuses: all,
+          leftAt: at('2026-12-14T14:24'),
+          current: arrival,
+        ),
+      ),
+    ]) {
+      testWidgets('the list: $name', (tester) async {
+        await open(
+          tester,
+          now: now,
+          link: 'ankr://app/ready?run=r1',
+          ready: FakePhoneReady(run()),
+        );
+        await expectScreen(tester, 'once-ready-$name');
+      });
+    }
+  });
 }

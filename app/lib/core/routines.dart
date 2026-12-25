@@ -3,12 +3,15 @@
 // test/fixtures/core-cases.json (area `routines`) checks they agree (ADR 0029, decision 6).
 //
 // A commitment is something at a fixed time (the gym at 8:30). Its alarm rings early enough to do
-// every get-ready task: start − tasks − buffer. The wake alarm is separate and only gets you up.
+// every get-ready task and the trip there: start − tasks − buffer − trip. The wake alarm is separate
+// and only gets you up. A commitment is weekly, or just once, on its `date` (ADR 0043).
 //
 // Days are a 7-bit mask, bit 0 = Monday … bit 6 = Sunday. Times of day are minutes after local
 // midnight.
 //
 // Pure: no I/O.
+
+import 'dart:math';
 
 class RoutineTask {
   const RoutineTask({
@@ -147,6 +150,10 @@ class Commitment {
     this.uses = const [],
     this.style = AlertStyle.alarm,
     this.vibrate = true,
+    this.tripMinutes = 0,
+    this.date,
+    this.skips = const [],
+    this.wakeMinutes,
   });
 
   final String id;
@@ -171,6 +178,19 @@ class Commitment {
   final AlertStyle style;
   final bool vibrate;
 
+  /// Minutes it takes to get there; 0 = no trip (ADR 0043).
+  final int tripMinutes;
+
+  /// Just once, on this day (ADR 0043). Its [days] are none, so an app from before this never
+  /// rings it weekly.
+  final String? date;
+
+  /// With a [date]: the weekly commitments (ids) that are off that day because of it.
+  final List<String> skips;
+
+  /// With a [date]: when to wake up that day because of it, minutes after midnight.
+  final int? wakeMinutes;
+
   Commitment copyWith({
     String? name,
     int? startMinutes,
@@ -182,6 +202,8 @@ class Commitment {
     List<RoutineUse>? uses,
     AlertStyle? style,
     bool? vibrate,
+    int? tripMinutes,
+    List<String>? skips,
   }) => Commitment(
     id: id,
     name: name ?? this.name,
@@ -194,6 +216,10 @@ class Commitment {
     uses: uses ?? this.uses,
     style: style ?? this.style,
     vibrate: vibrate ?? this.vibrate,
+    tripMinutes: tripMinutes ?? this.tripMinutes,
+    date: date,
+    skips: skips ?? this.skips,
+    wakeMinutes: wakeMinutes,
   );
 
   Map<String, Object?> toJson() => {
@@ -208,6 +234,10 @@ class Commitment {
     'uses': [for (final u in uses) u.toJson()],
     'style': style.name,
     'vibrate': vibrate,
+    if (tripMinutes != 0) 'tripMinutes': tripMinutes,
+    'date': ?date,
+    if (skips.isNotEmpty) 'skips': skips,
+    'wakeMinutes': ?wakeMinutes,
   };
 }
 
@@ -416,6 +446,7 @@ const stillUpWaitMinutes = 2;
 const nameLength = 60;
 const taskMinutesRange = (1, 120);
 const bufferMinutesRange = (0, 60);
+const tripMinutesRange = (0, 240);
 const maxCommitments = 10;
 const maxShared = 10;
 const maxTasks = 20;
@@ -438,11 +469,13 @@ int isoWeekday(String day) {
 
 int taskMinutes(Iterable<int> minutes) => minutes.fold(0, (sum, m) => sum + m);
 
-/// When the commitment's alarm rings: its start, less every task, less the buffer.
+/// When to head out: its start, less the trip, less the buffer.
+int leaveMinutes(Commitment c) =>
+    c.startMinutes - c.tripMinutes - c.bufferMinutes;
+
+/// When the commitment's alarm rings: every task before it is time to head out.
 int ringMinutes(Commitment c) =>
-    c.startMinutes -
-    taskMinutes(c.tasks.map((t) => t.minutes)) -
-    c.bufferMinutes;
+    leaveMinutes(c) - taskMinutes(c.tasks.map((t) => t.minutes));
 
 /// Ahead (positive) or behind (negative): minutes until the commitment, less the open tasks.
 int paceMinutes(int minutesLeft, Iterable<int> openTaskMinutes) =>
@@ -550,11 +583,34 @@ List<TaskRisk> taskRisks(Iterable<int> openTaskMinutes, int minutesLeft) {
   ];
 }
 
+/// The commitments set for just this day.
+Iterable<Commitment> onceOn(Routines r, String day) =>
+    r.commitments.where((c) => c.on && c.date == day);
+
+/// Whether a weekly commitment is off on this one day, for something set just once.
+bool skippedOn(Routines r, String id, String day) =>
+    onceOn(r, day).any((c) => c.skips.contains(id));
+
+/// The settings without what was set just once for a day before [today] (its history is in its
+/// runs).
+Routines withoutPast(Routines r, String today) => r.copyWith(
+  commitments: [
+    for (final c in r.commitments)
+      if (c.date == null || c.date!.compareTo(today) >= 0) c,
+  ],
+);
+
 /// The commitments that ring on a day, by ring time.
 List<Commitment> commitmentsOn(Routines r, String day) {
   final weekday = isoWeekday(day);
   final list = r.commitments
-      .where((c) => c.on && appliesOn(c.days, weekday))
+      .where(
+        (c) =>
+            c.on &&
+            (c.date == null
+                ? appliesOn(c.days, weekday) && !skippedOn(r, c.id, day)
+                : c.date == day),
+      )
       .toList();
   // A stable sort, as JavaScript's is.
   final indexed = list.asMap().entries.toList()
@@ -565,9 +621,20 @@ List<Commitment> commitmentsOn(Routines r, String day) {
   return [for (final e in indexed) e.value];
 }
 
+/// The wake time that something set just once gives this day; null without one.
+int? onceWakeMinutes(Routines r, String day) => onceOn(
+  r,
+  day,
+).map((c) => c.wakeMinutes).nonNulls.fold<int?>(null, (a, b) => min(a ?? b, b));
+
 /// Whether the wake alarm is set for a day (it shows on Today even when quiet or paused).
 bool wakesOn(Routines r, String day) =>
-    r.wake.on && appliesOn(r.wake.days, isoWeekday(day));
+    onceWakeMinutes(r, day) != null ||
+    (r.wake.on && appliesOn(r.wake.days, isoWeekday(day)));
+
+/// The wake time on a day: the one given to just that day, else its weekday's.
+int wakeMinutesFor(Routines r, String day) =>
+    onceWakeMinutes(r, day) ?? wakeMinutesOn(r.wake, isoWeekday(day));
 
 /// The wake time on an ISO weekday (1 = Monday): that day's own time, else the usual one.
 int wakeMinutesOn(WakeAlarm wake, int isoWeekdayNumber) =>
@@ -581,8 +648,9 @@ final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 
 /// Whether the settings make sense: minutes within the day, a start before the end, names of 1
 /// to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
-/// buffer of 0 to 60, unique ids, shared routines that exist where they're used, and an alarm
-/// that rings on the same day.
+/// buffer of 0 to 60, a trip of 0 to 240, unique ids, shared routines that exist where they're
+/// used, and an alarm that rings on the same day. One set just once has a real date and no
+/// weekdays, and only such a one can change that day's gym or wake time.
 bool validRoutines(Routines r) {
   bool minuteOfDay(int n) => n >= 0 && n < 24 * 60;
   bool mask(int n) => n >= 0 && n <= everyDay;
@@ -627,6 +695,14 @@ bool validRoutines(Routines r) {
         c.startMinutes < c.endMinutes &&
         mask(c.days) &&
         between(c.bufferMinutes, bufferMinutesRange) &&
+        between(c.tripMinutes, tripMinutesRange) &&
+        (c.date == null
+            ? c.skips.isEmpty && c.wakeMinutes == null
+            : _isDayKey(c.date!) &&
+                  c.days == 0 &&
+                  c.skips.length <= maxCommitments &&
+                  c.skips.every(_id.hasMatch) &&
+                  minuteOfDay(c.wakeMinutes ?? 0)) &&
         validTasks(c.tasks) &&
         unique(c.uses.map((u) => u.routineId)) &&
         c.uses.every((u) => shared.contains(u.routineId)) &&
@@ -637,6 +713,16 @@ bool validRoutines(Routines r) {
         ) &&
         ringMinutes(c) >= 0,
   );
+}
+
+final _dayKey = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// A real calendar day, "2026-12-25".
+bool _isDayKey(String value) {
+  if (!_dayKey.hasMatch(value)) return false;
+  final [y, m, d] = value.split('-').map(int.parse).toList();
+  final at = DateTime.utc(y, m, d);
+  return at.month == m && at.day == d;
 }
 
 // JSON numbers may arrive as doubles; only whole numbers count, as in the TypeScript.
@@ -736,6 +822,7 @@ Commitment? _commitmentFrom(Object? value) {
   final start = _int(value['startMinutes']);
   final end = _int(value['endMinutes']);
   if (start == null || end == null) return null;
+  final date = value['date'] is String ? value['date'] as String : null;
   return Commitment(
     id: value['id'] as String,
     name: value['name'] as String,
@@ -748,6 +835,10 @@ Commitment? _commitmentFrom(Object? value) {
     uses: _listOf(value['uses'], _useFrom),
     style: _styleFrom(value['style']),
     vibrate: value['vibrate'] is bool ? value['vibrate'] as bool : true,
+    tripMinutes: _int(value['tripMinutes']) ?? 0,
+    date: date,
+    skips: date == null ? const [] : _stringsFrom(value['skips']),
+    wakeMinutes: date == null ? null : _int(value['wakeMinutes']),
   );
 }
 

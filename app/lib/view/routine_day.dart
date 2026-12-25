@@ -171,6 +171,7 @@ final class CommitmentRow extends RoutineRow {
     this.over = false,
     this.run,
     this.planned,
+    this.edits = false,
   });
 
   /// The commitment's id, or a run's own when made by hand.
@@ -178,6 +179,9 @@ final class CommitmentRow extends RoutineRow {
 
   final String name;
   final String line;
+
+  /// Just once (ADR 0043), and still to come: a tap opens its set-up page.
+  final bool edits;
 
   /// Arrived: drawn quieter.
   final bool over;
@@ -187,6 +191,64 @@ final class CommitmentRow extends RoutineRow {
 
   /// Set for later today: a tap offers to start, move or take it off.
   final DayRun? planned;
+}
+
+/// The trip to a commitment (ADR 0043): "Head out", "30 min trip", then "Headed out".
+final class HeadOutRow extends RoutineRow {
+  const HeadOutRow({
+    required super.time,
+    required super.at,
+    required this.id,
+    required this.line,
+    this.left = false,
+    this.over = false,
+  });
+
+  /// The commitment's id.
+  final String id;
+
+  final String line;
+
+  /// Said so on the list.
+  final bool left;
+
+  /// Arrived: drawn quieter.
+  final bool over;
+}
+
+/// Something set just once for tomorrow, on Today from the evening before (ADR 0043).
+class NextOnce {
+  const NextOnce({required this.id, required this.title, required this.line});
+
+  final String id;
+
+  /// "Movie at 3:00"
+  final String title;
+
+  /// "Alarm 2:05 · head out 2:25"
+  final String line;
+}
+
+/// Tomorrow's shows from this hour on.
+const nextOnceFromHour = 17;
+
+/// What is set just once for the day after [day], once the evening is here, soonest first.
+List<NextOnce> _tomorrow(Routines routines, String day, String zone, int now) {
+  if (now < instantOf(day, nextOnceFromHour * 60, zone)) return const [];
+  final next = addDays(day, 1);
+  String clock(int minutes) => minuteAsClock(minutes).time;
+  return [
+    for (final c in commitmentsOn(routines, next))
+      if (c.date != null)
+        NextOnce(
+          id: c.id,
+          title: '${c.name} at ${clock(c.startMinutes)}',
+          line: [
+            if (rings(routines, c.style)) 'Alarm ${clock(ringMinutes(c))}',
+            if (c.tripMinutes > 0) 'head out ${clock(leaveMinutes(c))}',
+          ].join(' · '),
+        ),
+  ];
 }
 
 /// Today's headline while a checklist runs.
@@ -207,10 +269,11 @@ class ReadyHead {
 }
 
 class RoutineDay {
-  const RoutineDay({this.rows = const [], this.head});
+  const RoutineDay({this.rows = const [], this.head, this.tomorrow = const []});
 
   final List<RoutineRow> rows;
   final ReadyHead? head;
+  final List<NextOnce> tomorrow;
 
   bool get isEmpty => rows.isEmpty;
 }
@@ -265,14 +328,15 @@ RoutineDay buildRoutineDay({
   );
 
   final wake = newest((r) => r.kind == 'wake');
+  final wakeAt = wakeMinutesFor(routines, day);
   if (wakesOn(routines, day) && !wake.deleted) {
     final run = wake.run;
     final upAt = run?.body['upAt'];
     final rangAt = run?.body['rangAt'];
     rows.add(
       WakeRow(
-        time: clockOf(wakeMinutesOn(routines.wake, isoWeekday(day))),
-        at: at(wakeMinutesOn(routines.wake, isoWeekday(day))),
+        time: clockOf(wakeAt),
+        at: at(wakeAt),
         upAt: upAt is int ? clockTime(upAt, zone) : null,
         run: upAt is int ? run : null,
         line: upAt is int
@@ -297,18 +361,18 @@ RoutineDay buildRoutineDay({
     final body = run?.body ?? const <String, Object?>{};
     // Once it has rung, the start it rang for: a new time set later today doesn't make this
     // arrival early or late.
-    final startAt = run == null
-        ? at(c.startMinutes)
-        : keptPlan(run)?.startAt ?? at(c.startMinutes);
-    final place = inLine(c.name);
+    final plan = run == null ? null : keptPlan(run);
+    final startAt = plan?.startAt ?? at(c.startMinutes);
+    final justOnce = c.date != null;
+    // Its name is the user's own words for one thing ("Sam's party").
+    final place = justOnce ? c.name : inLine(c.name);
+    final before = body['startedAt'] as int? ?? now;
     final carried = carriedInto(
       c.tasks,
       body,
-      carriedTicks(
-        runs,
-        except: run?.id,
-        before: body['startedAt'] as int? ?? now,
-      ),
+      justOnce
+          ? sameSteps(c.tasks, runs, except: run?.id, before: before)
+          : carriedTicks(runs, except: run?.id, before: before),
     );
     final lines = readyLines(
       [
@@ -364,24 +428,41 @@ RoutineDay buildRoutineDay({
             if (!carried.containsKey(t.id)) t.minutes])} min';
     }
 
-    rows.add(
-      ReadyBlock(
-        time: clockOf(ringMinutes(c)),
-        at: at(ringMinutes(c)),
-        note: carriedNote(carried.values, zone),
-        id: c.id,
-        title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
-        status: status,
-        tasks: lines,
-        progress: running && total > 0 ? done / total : null,
-        active: running,
-        finished: arrived,
-        runId: running ? run!.id : null,
-        name: c.name,
-        arrivedAt: arrivedAt is int ? clockTime(arrivedAt, zone) : null,
-        run: arrived ? run : null,
-      ),
-    );
+    if (total > 0 || !justOnce) {
+      rows.add(
+        ReadyBlock(
+          time: clockOf(ringMinutes(c)),
+          at: at(ringMinutes(c)),
+          note: carriedNote(carried.values, zone),
+          id: c.id,
+          title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
+          status: status,
+          tasks: lines,
+          progress: running && total > 0 ? done / total : null,
+          active: running,
+          finished: arrived,
+          runId: running ? run!.id : null,
+          name: c.name,
+          arrivedAt: arrivedAt is int ? clockTime(arrivedAt, zone) : null,
+          run: arrived ? run : null,
+        ),
+      );
+    }
+    final leaveAt =
+        plan?.leaveAt ?? (c.tripMinutes > 0 ? at(leaveMinutes(c)) : null);
+    final leftAt = body['leftAt'];
+    if (leaveAt != null) {
+      rows.add(
+        HeadOutRow(
+          time: clockTime(leftAt is int ? leftAt : leaveAt, zone),
+          at: leftAt is int ? leftAt : leaveAt,
+          id: c.id,
+          left: leftAt is int,
+          over: arrived,
+          line: '${c.tripMinutes} min trip',
+        ),
+      );
+    }
     rows.add(
       CommitmentRow(
         time: clockOf(c.startMinutes),
@@ -391,11 +472,30 @@ RoutineDay buildRoutineDay({
         over: arrived,
         line: arrivedAt is int
             ? 'Arrived ${clockTime(arrivedAt, zone)}'
+            : justOnce
+            ? [
+                'Just once',
+                if (rings(routines, c.style))
+                  rangAt is int
+                      ? 'rang ${clockTime(rangAt, zone)}'
+                      : 'alarm at ${clockOf(ringMinutes(c))}',
+              ].join(' · ')
             : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
+        edits: justOnce && !arrived,
+        // Without steps no block above it can be deleted.
+        run: arrived && justOnce && total == 0 ? run : null,
       ),
     );
 
-    if (running && head == null) {
+    if (running && head == null && leaveAt != null) {
+      head = _tripHead(
+        runId: run!.id,
+        until: minutesUntil(leaveAt, now),
+        left: leftAt is int,
+        ready: total > 0 ? '$done of $total ready' : null,
+        there: '${c.name} at ${clockTime(startAt, zone)}',
+      );
+    } else if (running && head == null) {
       final left = minutesUntil(startAt, now);
       final open = [
         for (final t in c.tasks)
@@ -418,8 +518,29 @@ RoutineDay buildRoutineDay({
     rows.addAll(made.rows);
     head ??= made.head;
   }
-  return RoutineDay(rows: rows, head: head);
+  return RoutineDay(
+    rows: rows,
+    head: head,
+    tomorrow: _tomorrow(routines, day, zone, now),
+  );
 }
+
+/// The headline with a trip ahead (ADR 0043): it counts down to leaving, not to the start.
+ReadyHead _tripHead({
+  required String runId,
+  required int until,
+  required bool left,
+  required String? ready,
+  required String there,
+}) => ReadyHead(
+  runId: runId,
+  headline: left
+      ? 'On your way'
+      : until > 0
+      ? '$until min until you leave'
+      : 'Time to leave',
+  sub: left ? there : ready ?? there,
+);
 
 typedef _Made = ({DayRun run, OnceRun once, OnceState state});
 
@@ -579,20 +700,28 @@ RoutineDay _byHand(
               line: timed ? 'Today only' : 'Today only · no set time',
             ),
         ],
-        head: ReadyHead(
-          runId: run.id,
-          headline: alone
-              ? name
-              : !timed
-              ? 'Off to the $place'
-              : until >= 0
-              ? '$until min until $place'
-              : '${-until} min late for $place',
-          sub: !timed
-              ? '$done of $total ready'
-              : '$done of $total ready · '
-                    '${pace >= 0 ? '$pace min ahead' : '${-pace} min behind'}',
-        ),
+        head: timed && plan.leaveAt != null
+            ? _tripHead(
+                runId: run.id,
+                until: minutesUntil(plan.leaveAt!, now),
+                left: body['leftAt'] is int,
+                ready: total > 0 ? '$done of $total ready' : null,
+                there: '$name at ${clockTime(startAt, zone)}',
+              )
+            : ReadyHead(
+                runId: run.id,
+                headline: alone
+                    ? name
+                    : !timed
+                    ? 'Off to the $place'
+                    : until >= 0
+                    ? '$until min until $place'
+                    : '${-until} min late for $place',
+                sub: !timed
+                    ? '$done of $total ready'
+                    : '$done of $total ready · '
+                          '${pace >= 0 ? '$pace min ahead' : '${-pace} min behind'}',
+              ),
       );
 
     case OnceState.planned:
@@ -791,15 +920,28 @@ List<ReadyLine> inDoneOrder(List<ReadyLine> lines) {
 }
 
 /// A commitment as it was planned on the day it rang.
-typedef RunPlan = ({String name, int startAt, List<RoutineTask> tasks});
+typedef RunPlan = ({
+  String name,
+  int startAt,
+  List<RoutineTask> tasks,
+
+  /// When to head out (UTC ms); null without a trip (ADR 0043).
+  int? leaveAt,
+
+  /// Set for just that day (ADR 0043).
+  bool oneTime,
+});
 
 /// The plan [run] kept from when it rang; null on runs from before 2026-12-22.
 RunPlan? keptPlan(DayRun run) {
-  if (run.body['plan'] case {
-    'name': final String name,
-    'startAt': final int startAt,
-    'tasks': final List<Object?> tasks,
-  }) {
+  if (run.body['plan']
+      case {
+            'name': final String name,
+            'startAt': final int startAt,
+            'tasks': final List<Object?> tasks,
+          } &&
+          final Map<Object?, Object?> plan) {
+    final leaveAt = plan['leaveAt'];
     return (
       name: name,
       startAt: startAt,
@@ -812,6 +954,8 @@ RunPlan? keptPlan(DayRun run) {
           })
             RoutineTask(id: id, name: name, minutes: minutes),
       ],
+      leaveAt: leaveAt is int ? leaveAt : null,
+      oneTime: plan['oneTime'] == true,
     );
   }
   return null;
@@ -842,5 +986,7 @@ RunPlan? planOfRun(DayRun run, Commitment? today) {
     name: today?.name ?? 'Commitment',
     startAt: rangAt + minutes * 60000,
     tasks: tasks,
+    leaveAt: null,
+    oneTime: false,
   );
 }
