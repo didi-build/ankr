@@ -209,6 +209,9 @@ class AppServices {
   /// The run whose get-ready checklist shows over the app, or null (a commitment alarm's Start).
   final readyRun = ValueNotifier<String?>(null);
 
+  /// Counts the links that asked for a checklist: one already open is read again.
+  final readyAsked = ValueNotifier<int>(0);
+
   /// Sends the outbox, and takes in the phone's kept mornings (each one saved sends again).
   Future<void> _sendRuns() async {
     outbox.flush().ignore();
@@ -269,7 +272,10 @@ class AppServices {
     final run = link.readyRun;
     if (run != null) {
       // The shell may take the link while it builds: show the checklist just after.
-      scheduleMicrotask(() => readyRun.value = run);
+      scheduleMicrotask(() {
+        readyRun.value = run;
+        readyAsked.value++;
+      });
       // Start was pressed on the phone: take that step into the outbox now.
       runInbox.pull().ignore();
     }

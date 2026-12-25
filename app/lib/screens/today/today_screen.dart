@@ -38,6 +38,8 @@ class TodayScreen extends StatefulWidget {
     this.onEditReady,
     this.onEditCommitment,
     this.onPlanned,
+    this.onChange,
+    this.tomorrow = const [],
     this.onEditEntry,
     this.onOverlay,
     this.onLogFood,
@@ -81,6 +83,12 @@ class TodayScreen extends StatefulWidget {
 
   /// A tap on something set for later today.
   final ValueChanged<DayRun>? onPlanned;
+
+  /// A tap on something set just once, by its commitment's id (ADR 0043).
+  final ValueChanged<String>? onChange;
+
+  /// What is set just once for tomorrow, under the day.
+  final List<NextOnce> tomorrow;
 
   /// Edit on an opened entry.
   final ValueChanged<PagerEntry>? onEditEntry;
@@ -297,6 +305,7 @@ class TodayScreenState extends State<TodayScreen> {
                                   onEditReady: widget.onEditReady,
                                   onEditCommitment: widget.onEditCommitment,
                                   onPlanned: widget.onPlanned,
+                                  onChange: widget.onChange,
                                 ),
                               ),
                               FoodPart(:final rows) => Timeline(
@@ -308,6 +317,16 @@ class TodayScreenState extends State<TodayScreen> {
                                 cardKey: _cardKey,
                               ),
                             },
+                          for (final next in widget.tomorrow)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: TomorrowCard(
+                                next: next,
+                                onTap: widget.onChange == null
+                                    ? null
+                                    : () => widget.onChange!(next.id),
+                              ),
+                            ),
                         ],
                       ),
               ),

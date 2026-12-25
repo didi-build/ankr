@@ -246,4 +246,80 @@ void main() {
       );
     });
   });
+
+  group('just once (ADR 0043)', () {
+    List<Map<String, Object?>> on(
+      String day,
+      Commitment once, {
+      List<DayRun> runs = const [],
+      Routines? usual,
+      String now = '2026-12-14T07:00',
+    }) {
+      final r = usual ?? routines;
+      return [
+        for (final a in alarms(
+          routinePlanFor(
+            r.copyWith(commitments: [...r.commitments, once]),
+            zone: zone,
+            now: at(now),
+            runs: runs,
+          ),
+        ))
+          if (a['day'] == day) a,
+      ];
+    }
+
+    test('rings on its day, the steps before leaving, and never again', () {
+      final [wake, a] = on('2026-12-15', movie());
+      expect(wake['kind'], 'wake');
+      expect(a['at'], at('2026-12-15T14:12'));
+      expect(a['leaveAt'], at('2026-12-15T14:25'));
+      expect(a['startAt'], at('2026-12-15T15:00'));
+      expect(a['oneTime'], isTrue);
+      expect(
+        on('2026-12-16', movie()).map((a) => a['id']),
+        isNot(contains('movie')),
+      );
+    });
+
+    test('a gym before it says when to be home by; one it skips is off', () {
+      final both = on('2026-12-16', movie(date: '2026-12-16'));
+      final gym = both.singleWhere((a) => a['id'] == 'gym');
+      expect(gym['homeBy'], {'name': 'Movie', 'at': at('2026-12-16T14:12')});
+      expect(gym.containsKey('leaveAt'), isFalse);
+      final skipped = on(
+        '2026-12-16',
+        movie(date: '2026-12-16', skips: ['gym']),
+      );
+      expect(skipped.map((a) => a['id']), isNot(contains('gym')));
+    });
+
+    test(
+      'the wake alarm rings earlier that day, even if it is usually off',
+      () {
+        final early = movie(wakeMinutes: 400);
+        expect(on('2026-12-15', early).first['at'], at('2026-12-15T06:40'));
+        final off = routines.copyWith(wake: routines.wake.copyWith(on: false));
+        final day = on('2026-12-15', early, usual: off);
+        expect(day.first['at'], at('2026-12-15T06:40'));
+        expect(on('2026-12-16', early, usual: off).map((a) => a['kind']), [
+          'commitment',
+        ]);
+      },
+    );
+
+    test('steps done at the gym are done, and the alarm does not move', () {
+      final a = on(
+        '2026-12-14',
+        movie(date: '2026-12-14'),
+        now: '2026-12-14T12:00',
+        runs: [
+          usualGym(arrivedAt: '08:24', done: {'teeth': '08:04'}),
+        ],
+      ).singleWhere((a) => a['id'] == 'movie');
+      expect(a['at'], at('2026-12-14T14:12'));
+      final tasks = (a['tasks']! as List).cast<Map<String, Object?>>();
+      expect(tasks.map((t) => t['doneAt']), [mondayAt('08:04'), null, null]);
+    });
+  });
 }

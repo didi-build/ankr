@@ -5,7 +5,8 @@
 // the phone. Leaving the app with it open floats it over other apps (ReadyFloat.java); coming
 // back takes that away and reads the checklist again, since it may have moved on out there.
 // Once the commitment is over the phone ends an unfinished checklist, and the page closes with it
-// (ADR 0038).
+// (ADR 0038). Opened again by the "Leave in 5 min" banner over it, it reads the checklist again: "I'm
+// heading out" was said there (ADR 0043).
 
 import 'dart:async';
 
@@ -35,6 +36,9 @@ class _ReadyPageState extends State<ReadyPage> {
   late final AppLifecycleListener _lifecycle;
   PhoneReady? _phone;
 
+  /// Rings when a link opens a checklist, maybe this one, already open.
+  Listenable? _asked;
+
   /// Reads the checklist again when the commitment is over.
   Timer? _over;
 
@@ -51,6 +55,7 @@ class _ReadyPageState extends State<ReadyPage> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _asked?.removeListener(_load);
     _over?.cancel();
     _phone?.unfloat().ignore();
     super.dispose();
@@ -70,6 +75,11 @@ class _ReadyPageState extends State<ReadyPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final asked = AppScope.of(context).readyAsked;
+    if (!identical(asked, _asked)) {
+      _asked?.removeListener(_load);
+      _asked = asked..addListener(_load);
+    }
     if (!_loaded) _load();
   }
 
@@ -165,6 +175,7 @@ class _ReadyPageState extends State<ReadyPage> {
                 sheetKey: _sheet,
                 name: run.name,
                 alone: run.alone,
+                oneTime: run.oneTime,
                 onNotToday: () {
                   setState(() => _asking = false);
                   _act(ReadyAction.notToday);
@@ -185,10 +196,12 @@ class _ReadyPageState extends State<ReadyPage> {
         run: run,
         now: now,
         zone: services.zone.value,
-        onDone: () => _act(ReadyAction.done),
-        onSkip: () => _act(ReadyAction.skip),
+        onDone: () => _act(ReadyAction.done, taskId: run.current),
+        onSkip: () => _act(ReadyAction.skip, taskId: run.current),
         onPick: (id) => _act(ReadyAction.pick, taskId: id),
         onArrival: () => _act(ReadyAction.arrival),
+        onLeave: () => _act(ReadyAction.leave),
+        onNotLeft: () => _act(ReadyAction.notLeft),
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
         onMove: _move,

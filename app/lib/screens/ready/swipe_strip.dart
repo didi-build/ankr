@@ -1,5 +1,5 @@
 // What shows under the get-ready checklist's band, or one of its small items, as it moves aside:
-// DONE (sea, on the left), "2 LEFT" (grey, on the left: small items still open), or SKIP (grey, on
+// DONE (sea, on the left; GO on "Head out"), "2 LEFT" (grey, on the left: small items still open), or SKIP (grey, on
 // the right).
 
 import 'package:flutter/widgets.dart';
@@ -13,6 +13,11 @@ class SwipeStrip extends StatelessWidget {
   const SwipeStrip.done({super.key, this.flat = false})
     : _word = 'DONE',
       _mark = _Mark.check;
+
+  const SwipeStrip.go({super.key})
+    : _word = 'GO',
+      _mark = _Mark.check,
+      flat = false;
 
   const SwipeStrip.skip({super.key, this.flat = false})
     : _word = 'SKIP',

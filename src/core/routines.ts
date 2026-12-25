@@ -4,8 +4,9 @@
 // gives the same answers (test/fixtures/core-cases.json, area `routines`).
 //
 // A commitment is something at a fixed time (the gym at 8:30). It has get-ready tasks with rough
-// minutes, and its alarm rings early enough to do them all: start − tasks − buffer. The wake
-// alarm is separate and only gets you up.
+// minutes, and its alarm rings early enough to do them all, and the trip there: start − tasks −
+// buffer − trip. The wake alarm is separate and only gets you up. A commitment is weekly, or just
+// once, on its `date` (ADR 0043).
 //
 // Days are a 7-bit mask, bit 0 = Monday … bit 6 = Sunday (ISO weekday − 1). Times of day are
 // minutes after local midnight.
@@ -76,6 +77,17 @@ export interface Commitment {
   /** How its alarm reaches you (ADR 0032). */
   style: AlertStyle;
   vibrate: boolean;
+  /** Minutes it takes to get there, if any (ADR 0043). */
+  tripMinutes?: number;
+  /**
+   * Just once, on this day (ADR 0043). Its `days` are none, so an app from before this never rings
+   * it weekly.
+   */
+  date?: DayKey;
+  /** With a `date`: the weekly commitments (ids) that are off that day because of it. */
+  skips?: string[];
+  /** With a `date`: when to wake up that day because of it, minutes after midnight. */
+  wakeMinutes?: number;
 }
 
 /**
@@ -197,6 +209,7 @@ export const LIMITS = {
   nameLength: 60,
   taskMinutes: [1, 120] as const,
   bufferMinutes: [0, 60] as const,
+  tripMinutes: [0, 240] as const,
   commitments: 10,
   shared: 10,
   tasks: 20,
@@ -225,9 +238,14 @@ export function isoWeekday(day: DayKey): number {
 export const taskMinutes = (tasks: readonly { minutes: number }[]): number =>
   tasks.reduce((sum, t) => sum + t.minutes, 0);
 
-/** When the commitment's alarm rings: its start, less every task, less the buffer. */
+/** When to head out: its start, less the trip, less the buffer. */
+export function leaveMinutes(c: Commitment): number {
+  return c.startMinutes - (c.tripMinutes ?? 0) - c.bufferMinutes;
+}
+
+/** When the commitment's alarm rings: every task before it is time to head out. */
 export function ringMinutes(c: Commitment): number {
-  return c.startMinutes - taskMinutes(c.tasks) - c.bufferMinutes;
+  return leaveMinutes(c) - taskMinutes(c.tasks);
 }
 
 /**
@@ -385,17 +403,47 @@ export function taskRisks(
   });
 }
 
+/** The commitments set for just this day. */
+export function onceOn(r: Routines, day: DayKey): Commitment[] {
+  return r.commitments.filter((c) => c.on && c.date === day);
+}
+
+/** Whether a weekly commitment is off on this one day, for something set just once. */
+export function skippedOn(r: Routines, id: string, day: DayKey): boolean {
+  return onceOn(r, day).some((c) => c.skips?.includes(id));
+}
+
 /** The commitments that ring on a day, by ring time. */
 export function commitmentsOn(r: Routines, day: DayKey): Commitment[] {
   const weekday = isoWeekday(day);
   return r.commitments
-    .filter((c) => c.on && appliesOn(c.days, weekday))
+    .filter(
+      (c) =>
+        c.on &&
+        (c.date === undefined
+          ? appliesOn(c.days, weekday) && !skippedOn(r, c.id, day)
+          : c.date === day),
+    )
     .sort((a, b) => ringMinutes(a) - ringMinutes(b));
+}
+
+/** The wake time that something set just once gives this day; null without one. */
+export function onceWakeMinutes(r: Routines, day: DayKey): number | null {
+  const times = onceOn(r, day).flatMap((c) => c.wakeMinutes ?? []);
+  return times.length === 0 ? null : Math.min(...times);
 }
 
 /** Whether the wake alarm is set for a day (it shows on Today even when quiet or paused). */
 export function wakesOn(r: Routines, day: DayKey): boolean {
-  return r.wake.on && appliesOn(r.wake.days, isoWeekday(day));
+  return (
+    onceWakeMinutes(r, day) !== null ||
+    (r.wake.on && appliesOn(r.wake.days, isoWeekday(day)))
+  );
+}
+
+/** The wake time on a day: the one given to just that day, else its weekday's. */
+export function wakeMinutesFor(r: Routines, day: DayKey): number {
+  return onceWakeMinutes(r, day) ?? wakeMinutesOn(r.wake, isoWeekday(day));
 }
 
 /** The wake time on an ISO weekday (1 = Monday): that day's own time, else the usual one. */
@@ -411,8 +459,9 @@ export function rings(r: Routines, style: AlertStyle): boolean {
 /**
  * Whether the settings make sense: whole minutes within the day, a start before the end, names of
  * 1 to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
- * buffer of 0 to 60, unique ids, shared routines that exist where they're used, and an alarm that
- * rings on the same day (not before midnight).
+ * buffer of 0 to 60, a trip of 0 to 240, unique ids, shared routines that exist where they're used,
+ * and an alarm that rings on the same day (not before midnight). One set just once has a real date
+ * and no weekdays, and only such a one can change that day's gym or wake time.
  */
 export function validRoutines(r: Routines): boolean {
   const minuteOfDay = (n: number) => Number.isInteger(n) && n >= 0 && n < 24 * 60;
@@ -462,6 +511,14 @@ export function validRoutines(r: Routines): boolean {
       c.startMinutes < c.endMinutes &&
       mask(c.days) &&
       between(c.bufferMinutes, LIMITS.bufferMinutes) &&
+      between(c.tripMinutes ?? 0, LIMITS.tripMinutes) &&
+      (c.date === undefined
+        ? c.skips === undefined && c.wakeMinutes === undefined
+        : isDayKey(c.date) &&
+          c.days === 0 &&
+          (c.skips ?? []).length <= LIMITS.commitments &&
+          (c.skips ?? []).every(id) &&
+          minuteOfDay(c.wakeMinutes ?? 0)) &&
       validTasks(c.tasks) &&
       unique(c.uses.map((u) => u.routineId)) &&
       c.uses.every((u) => shared.has(u.routineId)) &&
@@ -470,6 +527,14 @@ export function validRoutines(r: Routines): boolean {
       ) &&
       ringMinutes(c) >= 0,
   );
+}
+
+/** A real calendar day, "2026-12-25". */
+function isDayKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const at = new Date(Date.UTC(y!, m! - 1, d!));
+  return at.getUTCMonth() === m! - 1 && at.getUTCDate() === d!;
 }
 
 /**
@@ -581,6 +646,23 @@ function commitmentFrom(value: unknown): Commitment | null {
     uses: listOf(value.uses, useFrom),
     style: styleFrom(value.style),
     vibrate: bool(value.vibrate, true),
+    ...onceFieldsFrom(value),
+  };
+}
+
+/** A commitment's trip and date (ADR 0043), only where set; none of them on one from before. */
+function onceFieldsFrom(
+  value: Record<string, unknown>,
+): Pick<Commitment, "tripMinutes" | "date" | "skips" | "wakeMinutes"> {
+  const { tripMinutes: trip, date, wakeMinutes: wake } = value;
+  const skips = itemsFrom(value.skips);
+  return {
+    ...(isInt(trip) && trip !== 0 && { tripMinutes: trip }),
+    ...(typeof date === "string" && {
+      date,
+      ...(skips.length > 0 && { skips }),
+      ...(isInt(wake) && { wakeMinutes: wake }),
+    }),
   };
 }
 
@@ -636,6 +718,10 @@ export interface RunPlan {
   /** The start that day (UTC ms). */
   startAt: number;
   tasks: { id: string; name: string; minutes: number }[];
+  /** When to head out (UTC ms), if it had a trip (ADR 0043). */
+  leaveAt?: number;
+  /** It was set for just that day (ADR 0043). */
+  oneTime?: boolean;
 }
 
 /** What a run started by hand is for: a commitment, a shared routine alone, or just a name. */
@@ -662,6 +748,8 @@ export interface CommitmentRun {
   snoozedMinutes: number;
   /** When the checklist was started. */
   startedAt: number | null;
+  /** "Head out", if it had a trip and that was said (ADR 0043). */
+  leftAt?: number;
   /** "I'm at the gym". */
   arrivedAt: number | null;
   /** Swiped "no gym today". */
@@ -738,7 +826,12 @@ export function parseRoutines(value: unknown): Routines | null {
       }) ||
       !Array.isArray(c.tasks) ||
       !optional(c.style, isStyle) ||
-      !optional(c.vibrate, isBool)
+      !optional(c.vibrate, isBool) ||
+      // Added by ADR 0043.
+      !optional(c.tripMinutes, isInt) ||
+      !optional(c.date, (v) => typeof v === "string") ||
+      !optional(c.skips, isStringList) ||
+      !optional(c.wakeMinutes, isInt)
     ) {
       return null;
     }
@@ -758,6 +851,7 @@ export function parseRoutines(value: unknown): Routines | null {
       uses,
       style: (c.style as AlertStyle | undefined) ?? "alarm",
       vibrate: (c.vibrate as boolean | undefined) ?? true,
+      ...onceFieldsFrom(c),
     });
   }
   const byDay = (w.byDay as unknown[] | undefined) ?? USUAL_EVERY_DAY;
@@ -871,6 +965,7 @@ export function parseRunBody(value: unknown): RunBody | null {
       !COUNT(value.snoozedMinutes) ||
       !TIME_OR_NULL(value.startedAt) ||
       !TIME_OR_NULL(value.arrivedAt) ||
+      !optional(value.leftAt, TIME) ||
       typeof value.skipped !== "boolean" ||
       !Array.isArray(value.tasks) ||
       value.tasks.length > LIMITS.tasks
@@ -911,6 +1006,7 @@ export function parseRunBody(value: unknown): RunBody | null {
       arrivedAt: value.arrivedAt as number | null,
       skipped: value.skipped as boolean,
       tasks,
+      ...(value.leftAt !== undefined && { leftAt: value.leftAt as number }),
       ...(plan && { plan }),
       ...(once && { once }),
     };
@@ -942,7 +1038,9 @@ function parseRunPlan(value: unknown): RunPlan | null {
     !NAME(value.name) ||
     !TIME(value.startAt) ||
     !Array.isArray(value.tasks) ||
-    value.tasks.length > LIMITS.tasks
+    value.tasks.length > LIMITS.tasks ||
+    !optional(value.leaveAt, TIME) ||
+    !optional(value.oneTime, isBool)
   ) {
     return null;
   }
@@ -955,7 +1053,13 @@ function parseRunPlan(value: unknown): RunPlan | null {
       minutes: t.minutes as number,
     });
   }
-  return { name: value.name as string, startAt: value.startAt as number, tasks };
+  return {
+    name: value.name as string,
+    startAt: value.startAt as number,
+    tasks,
+    ...(value.leaveAt !== undefined && { leaveAt: value.leaveAt as number }),
+    ...(value.oneTime === true && { oneTime: true }),
+  };
 }
 
 const isBool = (v: unknown) => typeof v === "boolean";

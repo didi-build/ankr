@@ -63,6 +63,9 @@ enum ReadyStatus {
 /// The current item when it is "I'm at the gym" rather than a task.
 const arrival = 'arrival';
 
+/// The current item when it is "Head out" (ADR 0043).
+const leave = 'leave';
+
 /// One commitment's checklist, as the phone has it now.
 @immutable
 class ReadyRun {
@@ -78,6 +81,9 @@ class ReadyRun {
     this.endAt,
     this.countdown = true,
     this.alone = false,
+    this.leaveAt,
+    this.leftAt,
+    this.oneTime = false,
   });
 
   final String id;
@@ -91,7 +97,7 @@ class ReadyRun {
   /// In their order now: a tapped task moves up.
   final List<ReadyTask> tasks;
 
-  /// The current task's id, [arrival], or null once done.
+  /// The current task's id, [leave], [arrival], or null once done.
   final String? current;
 
   /// Arrived, no gym today, or [unanswered].
@@ -108,6 +114,21 @@ class ReadyRun {
 
   /// A routine on its own: no arrival, it is over after its last step.
   final bool alone;
+
+  /// When to head out (UTC ms); null without a trip (ADR 0043).
+  final int? leaveAt;
+
+  /// When "Head out" was swiped; null while still to leave.
+  final int? leftAt;
+
+  /// Set for one day only: "Movie", not "the gym".
+  final bool oneTime;
+
+  /// Still to head out: everything counts down to that first.
+  bool get toLeave => leaveAt != null && leftAt == null;
+
+  /// What the minutes count down to: leaving, then the start.
+  int get target => toLeave ? leaveAt! : startAt;
 
   List<ReadyTask> get openTasks => [
     for (final t in tasks)
@@ -151,6 +172,9 @@ class ReadyRun {
       endAt: endAt,
       countdown: countdown,
       alone: alone,
+      leaveAt: leaveAt,
+      leftAt: leftAt,
+      oneTime: oneTime,
     );
   }
 
@@ -166,6 +190,8 @@ class ReadyRun {
     }
     final arrived = value['arrivedAt'];
     final endAt = value['endAt'];
+    final leaveAt = value['leaveAt'];
+    final leftAt = value['leftAt'];
     return ReadyRun(
       id: id,
       name: name,
@@ -177,6 +203,9 @@ class ReadyRun {
       endAt: endAt is int && endAt > 0 ? endAt : null,
       countdown: value['countdown'] != false,
       alone: value['alone'] == true,
+      leaveAt: leaveAt is int && leaveAt > 0 ? leaveAt : null,
+      leftAt: leftAt is int && leftAt > 0 ? leftAt : null,
+      oneTime: value['oneTime'] == true,
       tasks: [
         for (final t in tasks)
           if (t is Map &&
@@ -227,6 +256,15 @@ enum ReadyAction {
   /// Tap "I'm at the gym" early: it becomes current.
   arrival,
 
+  /// Tap "Head out" early: it becomes current.
+  leave,
+
+  /// On the way: "I'm there" is current, whatever is still open.
+  headOut,
+
+  /// Swipe "Headed out" left, then Not yet: the list is as it was before.
+  notLeft,
+
   /// Swipe a done task left, then Not done: it is open again, and current, its items as they were.
   undo,
 
@@ -258,7 +296,8 @@ abstract interface class PhoneReady {
   Future<ReadyRun?> load(String runId);
 
   /// Takes one step; answers the checklist after it, or null. [at] is the small item's place in
-  /// [taskId], or where [taskId] is dragged to.
+  /// [taskId], or where [taskId] is dragged to. For [ReadyAction.done] and [ReadyAction.skip],
+  /// [taskId] is the item it was meant for: nothing happens if another is current by now.
   Future<ReadyRun?> act(
     String runId,
     ReadyAction action, {

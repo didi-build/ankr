@@ -180,4 +180,15 @@ void main() {
   test('a run without `once` is the week’s own', () {
     expect(OnceRun.read(morning), isNull);
   });
+
+  test('just once keeps only the very same steps, even after the gym', () {
+    final went = usualGym(
+      arrivedAt: '08:24',
+      done: {'teeth': '08:04', 'dress': '08:09'},
+    );
+    expect(sameSteps(movie().tasks, [went], before: mondayAt('14:12')), {
+      'teeth': mondayAt('08:04'),
+    }, reason: 'dressed for the gym, by other words, is not dressed');
+    expect(sameSteps(movie().tasks, [went], before: mondayAt('08:00')), {});
+  });
 }

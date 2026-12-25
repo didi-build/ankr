@@ -91,6 +91,31 @@ describe("strict reading of what the phone sends", () => {
     ).toBeNull();
   });
 
+  it("keeps something set just once, and refuses a wrong kind in it (ADR 0043)", () => {
+    const movie = {
+      ...gym,
+      id: "movie",
+      days: 0,
+      tripMinutes: 30,
+      date: "2026-12-25",
+      skips: ["gym"],
+      wakeMinutes: 400,
+    };
+    const sent = { ...DEFAULT_ROUTINES, commitments: [gym, movie] };
+    expect(parseRoutines(sent)).toEqual(sent);
+    for (const wrong of [
+      { tripMinutes: "30" },
+      { date: 20261225 },
+      { date: "2026-13-01" },
+      { skips: "gym" },
+      { wakeMinutes: 6.5 },
+    ]) {
+      expect(
+        parseRoutines({ ...sent, commitments: [{ ...movie, ...wrong }] }),
+      ).toBeNull();
+    }
+  });
+
   it("reads each kind of run body and refuses anything else", () => {
     const wake = {
       kind: "wake",
@@ -135,6 +160,15 @@ describe("strict reading of what the phone sends", () => {
     expect(
       parseRunBody({ ...commitment, tasks: [{ ...task, status: "maybe" }] }),
     ).toBeNull();
+    // With a trip, just once, and when they left (ADR 0043).
+    const away = {
+      ...commitment,
+      leftAt: 4,
+      plan: { ...plan, leaveAt: 3, oneTime: true },
+    };
+    expect(parseRunBody(away)).toEqual(away);
+    expect(parseRunBody({ ...away, leftAt: "2:25" })).toBeNull();
+    expect(parseRunBody({ ...away, plan: { ...plan, leaveAt: null } })).toBeNull();
     // Started or planned by hand (ADR 0042).
     const once = { of: "routine", timed: false, endAt: 7 };
     expect(parseRunBody({ ...commitment, once: { ...once, extra: 1 } })).toEqual({

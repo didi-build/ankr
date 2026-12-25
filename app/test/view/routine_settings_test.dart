@@ -8,6 +8,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart' show ownTasksOnly;
 
+/// [r] with a second commitment, [id], that has no steps yet.
+Routines withAnother(Routines r, String id) => r.copyWith(
+  commitments: [
+    ...r.commitments,
+    Commitment(
+      id: id,
+      name: 'Swim',
+      startMinutes: 18 * 60,
+      endMinutes: 19 * 60,
+      days: 0,
+      bufferMinutes: 5,
+      on: true,
+      tasks: const [],
+    ),
+  ],
+);
+
 void main() {
   final r = ownTasksOnly;
   final gym = r.commitments.single;
@@ -161,13 +178,7 @@ void main() {
       'Floss',
     );
     expect(renameTask(r, 'gym', 'teeth', '   '), isNull);
-    final two = addCommitment(r, 'c-2')!;
-    expect(two.commitments.last.name, 'New commitment');
-    expect(
-      two.commitments.last.days,
-      0,
-      reason: 'rings on no day until picked',
-    );
+    final two = withAnother(r, 'c-2');
     expect(renameCommitment(two, 'c-2', 'Swim')!.commitments.last.name, 'Swim');
     expect(removeCommitment(two, 'c-2').commitments, hasLength(1));
   });
@@ -182,7 +193,7 @@ void main() {
       'ready',
     )!;
     final both = useRoutine(
-      addTask(addCommitment(made, 'friends')!, 'friends', 'gift')!,
+      addTask(withAnother(made, 'friends'), 'friends', 'gift')!,
       'friends',
       'ready',
     )!;
@@ -211,7 +222,7 @@ void main() {
         'Put on gym clothes',
         'New task',
       ]);
-      expect(usedByLabel(both, 'ready'), 'Used by Gym and New commitment');
+      expect(usedByLabel(both, 'ready'), 'Used by Gym and Swim');
       expect(stepsLabel(both.shared.single), '2 steps · 8 min');
     });
 
@@ -337,12 +348,6 @@ void main() {
         isFalse,
       );
       expect(setPaused(r, true).paused, isTrue);
-    });
-
-    test('+ Add to this day puts a new commitment on that day only', () {
-      final added = addCommitmentOn(r, 'new', 3)!;
-      expect(added.commitments.last.id, 'new');
-      expect(added.commitments.last.days, 1 << 2);
     });
   });
 }

@@ -104,9 +104,8 @@ final class CommitmentBanner {
     private static void fill(Context c, FrameLayout frame, CommitmentRun run) {
         frame.removeAllViews();
         long now = System.currentTimeMillis();
-        int left = CommitmentText.minutesLeft(run.startAt(), now);
-        int[] minutes = run.taskMinutes();
-        int spare = CommitmentText.spare(left, minutes);
+        int left = CommitmentText.left(run, now);
+        int spare = CommitmentText.spare(run, left);
 
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -145,7 +144,7 @@ final class CommitmentBanner {
                 String.valueOf(CommitmentText.bigNumber(run, left)), 44, 800, AlarmViews.INK);
         number.setIncludeFontPadding(false);
         big.addView(number);
-        TextView unit = AlarmViews.text(c, "min " + CommitmentText.bigUnit(run), 16, 700,
+        TextView unit = AlarmViews.text(c, "min " + CommitmentText.bigUnit(run, left), 16, 700,
                 AlarmViews.INK);
         unit.setPadding(AlarmViews.dp(c, 8), 0, 0, AlarmViews.dp(c, 6));
         big.addView(unit, new LinearLayout.LayoutParams(0,
@@ -163,12 +162,28 @@ final class CommitmentBanner {
         bigLp.topMargin = AlarmViews.dp(c, 6);
         card.addView(big, bigLp);
 
+        String where = where(c, run);
+        if (where != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = AlarmViews.dp(c, 4);
+            card.addView(AlarmViews.text(c, where, 15, 700, AlarmViews.INK), lp);
+        }
+
         CharSequence first = firstTask(run);
         if (first != null) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.topMargin = AlarmViews.dp(c, 6);
             card.addView(AlarmViews.text(c, first, 15, 400, AlarmViews.INK), lp);
+        }
+
+        String home = homeBy(c, run);
+        if (home != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = AlarmViews.dp(c, 6);
+            card.addView(AlarmViews.text(c, home, 14, 700, AlarmViews.SEA_TEXT), lp);
         }
 
         LinearLayout buttons = new LinearLayout(c);
@@ -194,6 +209,24 @@ final class CommitmentBanner {
         int margin = AlarmViews.dp(c, 12);
         cardLp.setMargins(margin, AlarmViews.dp(c, 8), margin, margin);
         frame.addView(card, cardLp);
+    }
+
+    /**
+     * "Movie at 3:00 · head out at 2:25", where the minutes don't already say it (ADR 0043); null
+     * for a usual place with no trip.
+     */
+    static String where(Context c, CommitmentRun run) {
+        if (!run.trip() && !run.oneTime()) return null;
+        String at = run.name() + " at " + WakeAlarms.clock(c, run.startAt());
+        return run.trip() ? at + " · head out at " + WakeAlarms.clock(c, run.leaveAt()) : at;
+    }
+
+    /** "If you go, be home by 2:15 for Movie.", with something set just once later that day. */
+    static String homeBy(Context c, CommitmentRun run) {
+        org.json.JSONObject after = run.homeBy();
+        if (after == null) return null;
+        return "If you go, be home by " + WakeAlarms.clock(c, after.optLong("at")) + " for "
+                + after.optString("name") + ".";
     }
 
     /** "First: **Brush my teeth** ~3 min", or null with none left. */

@@ -23,19 +23,58 @@ final class CommitmentText {
         return (int) Math.max(0, (at - now + 59_999) / 60_000);
     }
 
-    /** The big number: minutes until the start, or of steps left where there is no start. */
-    static int bigNumber(CommitmentRun run, int minutesLeft) {
-        return run.countdown() ? minutesLeft : sum(run.taskMinutes());
+    /** Whole minutes until {@code at}, rounded up; negative once past it. */
+    static int minutesUntil(long at, long now) {
+        return at >= now ? minutesLeft(at, now) : -(int) ((now - at) / 60_000);
     }
 
-    /** What follows it and "min": "until gym", "of steps left". */
-    static String bigUnit(CommitmentRun run) {
-        return run.countdown() ? "until " + WakeText.inLine(run.name()) : "of steps left";
+    /**
+     * Minutes left on {@code run}'s countdown: until leaving, then until the start (ADR 0043).
+     * Below 0 only with a trip, where being past it is said; the gym's stays at 0.
+     */
+    static int left(CommitmentRun run, long now) {
+        return run.trip() ? minutesUntil(run.target(), now) : minutesLeft(run.target(), now);
+    }
+
+    /**
+     * Ahead or behind with {@code left} minutes to go: before leaving, what the open tasks leave;
+     * on the way, how early you left, and never ahead once it started.
+     */
+    static int spare(CommitmentRun run, int left) {
+        if (run.trip() && run.left()) {
+            return Math.min(minutesUntil(run.leaveAt(), run.leftAt), left);
+        }
+        return spare(left, run.taskMinutes());
+    }
+
+    /** The big number: minutes to go, or of steps left where there is no start. */
+    static int bigNumber(CommitmentRun run, int left) {
+        return run.countdown() ? Math.abs(left) : sum(run.taskMinutes());
+    }
+
+    /** What follows it and "min": "until gym", "until you leave", "of steps left". */
+    static String bigUnit(CommitmentRun run, int left) {
+        if (!run.countdown()) return "of steps left";
+        if (run.toLeave()) return left < 0 ? "past leaving" : "until you leave";
+        if (left < 0) return "past the start";
+        return run.oneTime() ? "until it starts" : "until " + run.inLine();
+    }
+
+    /** "Leave in 5 min", "Time to leave" or "3 min past leaving". */
+    static String leaving(int left) {
+        return left > 0 ? "Leave in " + left + " min"
+                : left == 0 ? "Time to leave" : -left + " min past leaving";
+    }
+
+    /** "I'm at the gym", or "I'm there" for something set just once. */
+    static String arrivalLabel(CommitmentRun run) {
+        return run.oneTime() ? "I'm there" : "I'm at the " + run.inLine();
     }
 
     /** "3 min ahead", "2 min behind", or "no rush" without a start. */
     static String pace(CommitmentRun run, int spare) {
         if (!run.countdown()) return "no rush";
+        if (run.trip() && spare == 0) return "right on time";
         return spare >= 0 ? spare + " min ahead" : -spare + " min behind";
     }
 

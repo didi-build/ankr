@@ -11,9 +11,9 @@ import android.content.Context
 /** What the widget shows while getting ready. */
 data class ReadyLook(
     val runId: String,
-    /** "gym", as it reads mid-sentence. */
+    /** "gym", as it reads mid-sentence; "to leave" while there is a trip to leave for (ADR 0043). */
     val place: String,
-    /** Minutes until the start, negative once late; of steps left where there is no start. */
+    /** Minutes until leaving or the start, negative once late; of steps left where there is no start. */
     val minutesLeft: Int,
     /** Whether there is a start to count down to (ADR 0042). */
     val countdown: Boolean,
@@ -24,6 +24,8 @@ data class ReadyLook(
     val now: String,
     /** Done over all tasks, 0 to 1. */
     val progress: Float,
+    /** Still to leave: the minutes are until then. */
+    val leaving: Boolean = false,
 ) {
     /** "22", or "+4" once late. */
     val number: String get() = if (minutesLeft >= 0) "$minutesLeft" else "+${-minutesLeft}"
@@ -32,6 +34,7 @@ data class ReadyLook(
     val unit: String
         get() = when {
             !countdown -> "min of steps left"
+            leaving -> if (minutesLeft >= 0) "min until you leave" else "min past leaving"
             minutesLeft >= 0 -> "min until $place"
             else -> "min late for $place"
         }
@@ -44,22 +47,21 @@ data class ReadyLook(
             // Long past its end: a checklist left open doesn't hold the widget all day.
             val end = run.alarm.optLong("endAt")
             if (end > 0 && now > end) return null
-            val startAt = run.startAt()
-            val ms = startAt - now
-            val left = if (ms >= 0) ((ms + 59_999) / 60_000).toInt() else -((-ms) / 60_000).toInt()
-            val spare = CommitmentText.spare(maxOf(left, 0), run.taskMinutes())
+            val left = CommitmentText.minutesUntil(run.target(), now)
+            val spare = CommitmentText.spare(run, if (run.trip()) left else maxOf(left, 0))
             val current = run.current()
-            val place = WakeText.inLine(run.name())
             val nowName = when (current) {
                 null -> ""
-                CommitmentRun.ARRIVAL -> "I'm at the $place"
+                CommitmentRun.ARRIVAL -> CommitmentText.arrivalLabel(run)
+                CommitmentRun.LEAVE -> "Head out"
                 else -> run.tasks.firstOrNull { it.id == current }?.name ?: ""
             }
             val total = run.tasks.size
             return ReadyLook(
                 runId = run.id,
-                place = place,
-                minutesLeft = CommitmentText.bigNumber(run, left),
+                place = if (run.toLeave()) "to leave" else run.inLine(),
+                minutesLeft = if (run.countdown()) left else CommitmentText.bigNumber(run, left),
+                leaving = run.toLeave(),
                 countdown = run.countdown(),
                 pace = CommitmentText.pace(run, spare),
                 behind = run.countdown() && spare < 0,

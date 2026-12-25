@@ -142,9 +142,9 @@ public class CommitmentActivity extends Activity {
 
     private View screen(CommitmentRun run) {
         long now = System.currentTimeMillis();
-        int left = CommitmentText.minutesLeft(run.startAt(), now);
+        int left = CommitmentText.left(run, now);
         int[] minutes = run.taskMinutes();
-        int spare = CommitmentText.spare(left, minutes);
+        int spare = CommitmentText.spare(run, left);
 
         FrameLayout screen = new FrameLayout(this);
         GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -165,11 +165,15 @@ public class CommitmentActivity extends Activity {
         number.setIncludeFontPadding(false);
         big.addView(number);
         TextView unit = AlarmViews.text(this, 
-                "min\n" + CommitmentText.bigUnit(run), 22, 700, AlarmViews.ON);
+                "min\n" + CommitmentText.bigUnit(run, left), 22, 700, AlarmViews.ON);
         unit.setPadding(dp(10), 0, 0, dp(12));
         big.addView(unit);
         top.addView(big);
         top.addView(AlarmViews.text(this, spareLine(spare, run), 16, 400, AlarmViews.ON));
+        String home = CommitmentBanner.homeBy(this, run);
+        if (home != null) {
+            top.addView(AlarmViews.text(this, home, 16, 700, AlarmViews.ON), withTop(dp(6)));
+        }
         if (minutes.length > 0) top.addView(tasks(run, left), withTop(dp(24)));
         screen.addView(top, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -205,7 +209,9 @@ public class CommitmentActivity extends Activity {
     /** "**5 min** to spare · gym at 8:30"; short is red. */
     private CharSequence spareLine(int spare, CommitmentRun run) {
         SpannableStringBuilder s = new SpannableStringBuilder();
-        String at = WakeText.inLine(run.name()) + " at " + WakeAlarms.clock(this, run.startAt());
+        String where = CommitmentBanner.where(this, run);
+        String at = where != null ? where
+                : run.inLine() + " at " + WakeAlarms.clock(this, run.startAt());
         if (!run.countdown() || run.onlyName()) return s.append(at);
         String head = spare > 0 ? spare + " min" : spare == 0 ? "No time" : -spare + " min short";
         s.append(head);

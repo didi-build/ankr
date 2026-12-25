@@ -14,6 +14,10 @@
 //   only a little to the right, springs back, and says how many are left (ADR 0035).
 // - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
 //   arrive, left for no gym today.
+// - With a trip (ADR 0043) the minutes are until you leave, and "Head out" comes between the tasks and
+//   the arrival: swipe right to go. Then the minutes are until the start, and it reads "Headed out",
+//   swiped left for Not yet. Something set just once ends on "I'm there", with nothing on its left:
+//   "Not today" is behind the dots.
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
 //   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
@@ -67,6 +71,8 @@ class ReadyScreen extends StatelessWidget {
     required this.onSkip,
     required this.onPick,
     required this.onArrival,
+    required this.onLeave,
+    required this.onNotLeft,
     required this.onUndo,
     required this.onItem,
     required this.onMove,
@@ -82,6 +88,12 @@ class ReadyScreen extends StatelessWidget {
   final VoidCallback onSkip;
   final ValueChanged<String> onPick;
   final VoidCallback onArrival;
+
+  /// Tapped "Head out" early.
+  final VoidCallback onLeave;
+
+  /// Not on the way after all.
+  final VoidCallback onNotLeft;
   final ValueChanged<String> onUndo;
 
   /// Task [taskId]'s small item [index] is now [status].
@@ -108,7 +120,7 @@ class ReadyScreen extends StatelessWidget {
     );
   }
 
-  String get _name => inLine(run.name);
+  String get _name => run.oneTime ? run.name : inLine(run.name);
 
   Widget _checklist(BuildContext context, GetReadyView view) {
     return Column(
@@ -119,8 +131,8 @@ class ReadyScreen extends StatelessWidget {
           child: run.countdown
               ? _Head.until(
                   minutes: view.minutesLeft,
-                  name: _name,
-                  at: clockTime(run.startAt, zone),
+                  unit: view.unit,
+                  at: clockTime(run.target, zone),
                   onMore: onMore,
                 )
               : _Head.steps(
@@ -183,20 +195,54 @@ class ReadyScreen extends StatelessWidget {
         : _padded(
             _TaskRow(task: t, risk: view.riskOf(t), onTap: () => onPick(t.id)),
           );
+    final leaveAt = run.leaveAt;
+    final leftAt = run.leftAt;
+    final out = leaveAt == null
+        ? null
+        : leftAt != null
+        ? NotDoneSwipe(
+            key: const ValueKey('left'),
+            name: 'Headed out at ${clockTime(leftAt, zone)}',
+            end: _pagePad,
+            action: 'Not yet',
+            onUndo: onNotLeft,
+            child: _padded(
+              _LeaveRow(left: true, at: clockTime(leftAt, zone), onTap: null),
+            ),
+          )
+        : run.current == leave
+        ? _Band(
+            key: const ValueKey('band-leave'),
+            kick: Text(
+              'BY ${clockTime(leaveAt, zone)}',
+              style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
+            ),
+            title: 'Head out',
+            marker: const _Ring(),
+            onDone: onDone,
+            doneLabel: 'Go',
+          )
+        : _padded(
+            _LeaveRow(
+              left: false,
+              at: clockTime(leaveAt, zone),
+              onTap: onLeave,
+            ),
+          );
     final last = run.current == arrival
         ? _Band(
             key: const ValueKey('band-arrival'),
             kick: Text(
               run.countdown
-                  ? '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)} · '
-                        '${view.arrivalLeft()}'
+                  ? '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)}'
+                        '${run.toLeave ? '' : ' · ${view.arrivalLeft()}'}'
                   : '${_name.toUpperCase()} · TODAY',
               style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
             ),
             title: _arrivalTitle,
             marker: const _Flag(size: 20),
             onDone: onDone,
-            onSkip: onSkip,
+            onSkip: run.oneTime ? null : onSkip,
             doneLabel: 'Arrived',
             skipLabel: _notToday,
           )
@@ -244,6 +290,7 @@ class ReadyScreen extends StatelessWidget {
                 child: row(run.tasks[i]),
               ),
             ),
+            ?out,
             if (!run.alone) last,
           ],
         ),
@@ -256,9 +303,11 @@ class ReadyScreen extends StatelessWidget {
     child: row,
   );
 
-  String get _notToday => 'No ${run.name.toLowerCase()} today';
+  String get _notToday =>
+      run.oneTime ? 'Not today' : 'No ${run.name.toLowerCase()} today';
 
-  String get _arrivalTitle => "I'm at the ${run.name.toLowerCase()}";
+  String get _arrivalTitle =>
+      run.oneTime ? "I'm there" : "I'm at the ${run.name.toLowerCase()}";
 
   Widget _finished(BuildContext context) {
     final arrived = run.arrivedAt;
@@ -282,6 +331,8 @@ class ReadyScreen extends StatelessWidget {
           ? 'Left for now.'
           : run.noGym
           ? '$_notToday.'
+          : run.oneTime
+          ? "You're there."
           : 'At the ${run.name.toLowerCase()}.',
       line: line,
       onUndo: run.noGym ? onReopen : null,
@@ -460,22 +511,26 @@ class _CheckPainter extends CustomPainter {
 }
 
 class _Head extends StatelessWidget {
-  /// Minutes until the start.
+  /// Minutes until leaving, or the start; [unit] says which.
   const _Head.until({
     required this.minutes,
-    required String this.name,
+    required String this.unit,
     required String this.at,
     required this.onMore,
-  });
+  }) : name = null;
 
   /// Minutes of steps left, with no start; [name] is what for, if anything.
   const _Head.steps({required this.minutes, this.name, required this.onMore})
-    : at = null;
+    : at = null,
+      unit = null;
 
   final int minutes;
+
+  /// "until gym", "until you leave", "late"; null without a start.
+  final String? unit;
   final String? name;
 
-  /// The start; null without one.
+  /// When that is; null without a start.
   final String? at;
   final VoidCallback onMore;
 
@@ -490,7 +545,6 @@ class _Head extends StatelessWidget {
   );
 
   Widget _countdown() {
-    final late = minutes < 0;
     final ready = at == null && minutes == 0;
     final forWhat = name == null ? '' : 'for the $name';
     return Semantics(
@@ -498,9 +552,7 @@ class _Head extends StatelessWidget {
           ? 'All ready $forWhat'
           : at == null
           ? '$minutes minutes of steps left'
-          : late
-          ? '${-minutes} minutes late for $name'
-          : '$minutes minutes until $name',
+          : '${minutes.abs()} minutes $unit',
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -525,9 +577,7 @@ class _Head extends StatelessWidget {
                   ? 'All ready\n$forWhat'.trim()
                   : at == null
                   ? 'min of\nsteps left'
-                  : late
-                  ? 'min\nlate'
-                  : 'min\nuntil $name',
+                  : 'min\n$unit',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
@@ -591,6 +641,7 @@ class NotTodaySheet extends StatelessWidget {
     required this.sheetKey,
     required this.name,
     this.alone = false,
+    this.oneTime = false,
     required this.onNotToday,
     required this.onClose,
   });
@@ -602,6 +653,9 @@ class NotTodaySheet extends StatelessWidget {
 
   /// A routine on its own: there is nowhere not to make it to.
   final bool alone;
+
+  /// Set for this day only: there is no next time.
+  final bool oneTime;
   final VoidCallback onNotToday;
   final VoidCallback onClose;
 
@@ -609,6 +663,8 @@ class NotTodaySheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = alone
         ? 'Leave this for now?'
+        : oneTime
+        ? 'Not going to $name?'
         : 'Not making it to the ${inLine(name)}?';
     return DragSheet(
       key: sheetKey,
@@ -634,6 +690,8 @@ class NotTodaySheet extends StatelessWidget {
               Text(
                 alone
                     ? "That's fine. What you ticked stays on your day."
+                    : oneTime
+                    ? "That's fine. The list goes away."
                     : "That's fine. The list goes away until next time.",
                 style: const TextStyle(
                   fontSize: 15,
@@ -848,6 +906,63 @@ class _EarlierHead extends StatelessWidget {
   );
 }
 
+/// "Head out" with when to go, or "Headed out" with when you did.
+class _LeaveRow extends StatelessWidget {
+  const _LeaveRow({required this.left, required this.at, required this.onTap});
+
+  final bool left;
+  final String at;
+
+  /// Null once left.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: _railWidth,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: _Dot(filled: left),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              left ? 'Headed out' : 'Head out',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: left ? FontWeight.w400 : FontWeight.w800,
+                color: left ? RhythmColors.inkMuted : RhythmColors.ink,
+              ),
+            ),
+          ),
+          Text(
+            at,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: left ? FontWeight.w400 : FontWeight.w600,
+              color: RhythmColors.inkMuted,
+              fontFeatures: RhythmType.tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (left) return row;
+    return Press(
+      onTap: onTap,
+      label: 'Head out, by $at',
+      child: ExcludeSemantics(child: row),
+    );
+  }
+}
+
 class _ArrivalRow extends StatelessWidget {
   const _ArrivalRow({
     required this.title,
@@ -904,7 +1019,8 @@ class _ArrivalRow extends StatelessWidget {
   );
 }
 
-/// The current item: a soft sea band across the rail, swiped right (done) or left (skip).
+/// The current item: a soft sea band across the rail, swiped right (done) or left (skip, where there
+/// is one).
 class _Band extends StatefulWidget {
   const _Band({
     super.key,
@@ -914,9 +1030,9 @@ class _Band extends StatefulWidget {
     this.onItem,
     required this.marker,
     required this.onDone,
-    required this.onSkip,
+    this.onSkip,
     required this.doneLabel,
-    required this.skipLabel,
+    this.skipLabel = '',
   });
 
   final Widget kick;
@@ -927,7 +1043,9 @@ class _Band extends StatefulWidget {
   final void Function(int index, ReadyStatus status)? onItem;
   final Widget marker;
   final VoidCallback onDone;
-  final VoidCallback onSkip;
+
+  /// Null where there is nothing to skip: it doesn't move left.
+  final VoidCallback? onSkip;
   final String doneLabel;
   final String skipLabel;
 
@@ -983,7 +1101,11 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
   int get _left => widget.items.where((i) => i.open).length;
 
   /// How far the band follows the finger: only a little to the right while items are open.
-  double _give(double dx) => _left > 0 && dx > 0 ? math.min(64, dx * 0.4) : dx;
+  double _give(double dx) => dx < 0 && widget.onSkip == null
+      ? 0
+      : _left > 0 && dx > 0
+      ? math.min(64, dx * 0.4)
+      : dx;
 
   void _done() {
     if (_left == 0) return widget.onDone();
@@ -1030,9 +1152,11 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
     _dragging = false;
     final speed = d.velocity.pixelsPerSecond.dx;
     final goRight = _dx > width * 0.35 || (speed > 900 && _dx > 0);
-    final goLeft = _dx < -width * 0.35 || (speed < -900 && _dx < 0);
+    final goLeft =
+        widget.onSkip != null &&
+        (_dx < -width * 0.35 || (speed < -900 && _dx < 0));
     final stays = goRight && _left > 0;
-    if (stays) _dx = _give(_dx);
+    if (stays || _dx < 0) _dx = _give(_dx);
     _animateTo(
       stays
           ? 0
@@ -1043,7 +1167,7 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
           : 0,
       () {
         if (goRight && !stays) widget.onDone();
-        if (goLeft) widget.onSkip();
+        if (goLeft) widget.onSkip?.call();
       },
     );
     if (stays) _done();
@@ -1078,7 +1202,7 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
                 ? _give(_dx)
                 : _leaving || _settle.isAnimating
                 ? _dx
-                : _peekAt(_peek.value);
+                : _give(_peekAt(_peek.value));
             return ClipRect(
               child: Stack(
                 children: [
@@ -1088,6 +1212,8 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
                           ? const SwipeStrip.skip()
                           : _left > 0
                           ? SwipeStrip.left(_left)
+                          : widget.doneLabel == 'Go'
+                          ? const SwipeStrip.go()
                           : const SwipeStrip.done(),
                     ),
                   ),
@@ -1131,11 +1257,13 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
     label:
         '${widget.title}, now.'
         '${_left == 0 ? '' : ' ${itemsFirst(_left)}.'}'
-        ' Swipe right for ${widget.doneLabel.toLowerCase()}, '
-        'left for ${widget.skipLabel.toLowerCase()}.',
+        ' Swipe right for ${widget.doneLabel.toLowerCase()}'
+        '${widget.onSkip == null ? '' : ', '
+                  'left for ${widget.skipLabel.toLowerCase()}'}.',
     customSemanticsActions: {
       CustomSemanticsAction(label: widget.doneLabel): _done,
-      CustomSemanticsAction(label: widget.skipLabel): widget.onSkip,
+      if (widget.onSkip != null)
+        CustomSemanticsAction(label: widget.skipLabel): widget.onSkip!,
     },
     excludeSemantics: true,
     child: Padding(
