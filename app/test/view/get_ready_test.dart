@@ -85,6 +85,46 @@ void main() {
     });
   });
 
+  group('against a time, right away (ADR 0044)', () {
+    test('to be ready: down to the time, then past it', () {
+      final run = gymRun(
+        startAt: start,
+        aim: ReadyAim.ready,
+        statuses: {'teeth': ReadyStatus.done, 'water': ReadyStatus.skipped},
+      );
+      final view = GetReadyView(run, minutesBefore(20));
+      expect((view.minutesLeft, view.unit), (20, 'left to get ready'));
+      expect(view.paceLabel, 'Right on time');
+      expect(GetReadyView(run, start + 60000).unit, 'past the time');
+      expect((run.doneCount, run.total), (1, 4), reason: 'one was left out');
+    });
+
+    test('to be there: down to leaving, then to being due', () {
+      ReadyRun run({int? leftAt}) => gymRun(
+        startAt: start,
+        aim: ReadyAim.there,
+        leaveAt: minutesBefore(15),
+        leftAt: leftAt,
+      );
+      expect(GetReadyView(run(), minutesBefore(20)).unit, 'until you leave');
+      expect(
+        GetReadyView(run(leftAt: minutesBefore(16)), minutesBefore(10)).unit,
+        'until you’re due',
+      );
+    });
+
+    test('the finish says how early, and never late', () {
+      String line(ReadyAim aim, int at) =>
+          GetReadyView.aimedLine(aim, '2:28', start, at);
+      expect(
+        line(ReadyAim.ready, minutesBefore(2)),
+        'Ready at 2:28, 2 min early.',
+      );
+      expect(line(ReadyAim.there, start), 'Arrived 2:28, right on time.');
+      expect(line(ReadyAim.there, start + 3 * 60000), 'Arrived 2:28.');
+    });
+  });
+
   test('the finish line says how early or late', () {
     expect(
       GetReadyView.arrivedLine('8:14', start, minutesBefore(16)),

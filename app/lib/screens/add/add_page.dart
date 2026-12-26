@@ -53,6 +53,7 @@ import '../../ui/segmented.dart';
 import '../../view/any_time.dart';
 import '../any_time.dart';
 import '../commitment_setup.dart';
+import '../ready_now.dart';
 import 'gym_and_more.dart';
 import 'review.dart';
 import 'saved.dart';
@@ -394,6 +395,10 @@ class _AddPageState extends State<AddPage> {
     }
   }
 
+  Future<void> _readyNow(int minutes) async {
+    if (await openReadyNow(context, _services, minutes: minutes)) _toToday();
+  }
+
   Widget _moreStep() => ListenableBuilder(
     listenable: Listenable.merge([
       _services.cache,
@@ -435,6 +440,9 @@ class _AddPageState extends State<AddPage> {
             (line: '', runningId: null, planned: null),
           ).ignore(),
           onComing: () => _comingUp().ignore(),
+          onReadyNow: readyNowRoutines(routines).isEmpty
+              ? null
+              : (minutes) => _readyNow(minutes).ignore(),
         );
       },
     ),

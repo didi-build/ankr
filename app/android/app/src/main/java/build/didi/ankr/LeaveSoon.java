@@ -29,7 +29,8 @@ import android.widget.LinearLayout;
  * steps still open, and [Show my list] [I'm heading out]. One short sound and a vibration, not a
  * ringing alarm. While the phone is in use it is a card over the app, there until one is chosen
  * or it is long past ({@link #GIVE_UP_MINUTES}); locked, or without Display over other apps, it is
- * a notification with the same two buttons.
+ * a notification with the same two buttons. A routine with a time to be ready by, and nowhere to be
+ * (ADR 0044), says "5 min left" and [I'm ready] the same way.
  */
 final class LeaveSoon {
     private static final int NOTIFICATION_ID = 6;
@@ -98,7 +99,7 @@ final class LeaveSoon {
     }
 
     private static boolean due(CommitmentRun run) {
-        if (run == null || !run.toLeave()) return false;
+        if (run == null || run.lastCall() == 0) return false;
         if (run.phase != CommitmentRun.Phase.STARTED && run.phase != CommitmentRun.Phase.QUIET) {
             return false;
         }
@@ -118,9 +119,17 @@ final class LeaveSoon {
 
     // --- Words --------------------------------------------------------------------------------
 
-    /** "For Movie at 3:00" */
+    /** "For Movie at 3:00", "To be there by 2:30", "To be ready by 2:30" */
     private static String what(Context c, CommitmentRun run) {
+        if (run.aimed()) {
+            return (run.toBeReady() ? "To be ready by " : "To be there by ")
+                    + WakeAlarms.clock(c, run.startAt());
+        }
         return "For " + run.inLine() + " at " + WakeAlarms.clock(c, run.startAt());
+    }
+
+    private static String goLabel(CommitmentRun run) {
+        return run.toBeReady() ? "I'm ready" : "I'm heading out";
     }
 
     /** "Still open: get dressed, bag", or null with every step done. */
@@ -165,7 +174,7 @@ final class LeaveSoon {
         // Its touches stay its own.
         card.setClickable(true);
 
-        card.addView(AlarmViews.text(c, CommitmentText.leaving(left), 28, 800,
+        card.addView(AlarmViews.text(c, CommitmentText.lastCall(run, left), 28, 800,
                 left < 0 ? CommitmentText.RED : AlarmViews.INK));
         card.addView(AlarmViews.text(c, what(c, run), 15, 600, AlarmViews.INK), below(c, 2));
         String open = stillOpen(run);
@@ -184,11 +193,11 @@ final class LeaveSoon {
                 AlarmViews.dp(c, 48), 1);
         listLp.rightMargin = AlarmViews.dp(c, 8);
         buttons.addView(list, listLp);
-        Button go = AlarmViews.button(c, "I'm heading out", 15, AlarmViews.ON, AlarmViews.SEA,
+        Button go = AlarmViews.button(c, goLabel(run), 15, AlarmViews.ON, AlarmViews.SEA,
                 14, 0);
         go.setOnClickListener(v -> {
             removeNow(c);
-            CommitmentAlarms.headOut(c);
+            CommitmentAlarms.go(c);
             CommitmentAlarms.openReady(c, run.id);
         });
         buttons.addView(go, new LinearLayout.LayoutParams(0, AlarmViews.dp(c, 48), 1));
@@ -222,14 +231,15 @@ final class LeaveSoon {
         String text = what(c, run) + (open == null ? "" : " · " + open);
         // The time, not the minutes: it isn't written again as they pass.
         Notification n = WakeAlarms.builder(c, CHANNEL)
-                .setContentTitle("Leave at " + WakeAlarms.clock(c, run.leaveAt()))
+                .setContentTitle((run.toBeReady() ? "Ready by " : "Leave at ")
+                        + WakeAlarms.clock(c, run.lastCall()))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(list)
                 .setAutoCancel(true)
                 .addAction(action(c, "Show my list", list))
-                .addAction(action(c, "I'm heading out", go))
+                .addAction(action(c, goLabel(run), go))
                 .build();
         WakeAlarms.notifications(c).notify(NOTIFICATION_ID, n);
     }

@@ -603,7 +603,10 @@ RoutineDay _byHand(
     for (final l in lines)
       if (l.done) l,
   ]);
-  final total = lines.length + carried.length;
+  final aim = once.aim;
+  // Against a time, a step left out isn't one to do (ADR 0044).
+  final total =
+      lines.where((l) => aim == null || !l.skipped).length + carried.length;
   final done = ticked.length + carried.length;
   final note = carriedNote(carried.values, zone);
   final name = plan.name;
@@ -638,6 +641,30 @@ RoutineDay _byHand(
           if (c != null)
             for (final r in routinesDone(c, routines.shared, body, zone))
               over(r.name, inDoneOrder(r.done)),
+        ],
+      );
+
+    case OnceState.there when aim != null:
+      final early = minutesUntil(startAt, arrivedAt!);
+      final leftAt = body['leftAt'];
+      return RoutineDay(
+        rows: [
+          if (ticked.isNotEmpty) over(name, ticked),
+          CommitmentRow(
+            time: clockTime(arrivedAt, zone),
+            at: arrivedAt,
+            id: run.id,
+            name: aim == ReadyAim.ready ? 'Ready' : 'Got there',
+            over: true,
+            // Late is not said on the day.
+            line: [
+              if (leftAt is int) 'Left ${clockTime(leftAt, zone)}',
+              early > 0
+                  ? '$early min early'
+                  : 'For ${clockTime(startAt, zone)}',
+            ].join(' · '),
+            run: ticked.isEmpty ? run : null,
+          ),
         ],
       );
 
@@ -700,13 +727,25 @@ RoutineDay _byHand(
               line: timed ? 'Today only' : 'Today only · no set time',
             ),
         ],
-        head: timed && plan.leaveAt != null
+        head: aim == ReadyAim.ready
+            ? ReadyHead(
+                runId: run.id,
+                headline: until > 0
+                    ? '$until min left to get ready'
+                    : 'Time to be ready',
+                sub:
+                    '$done of $total done · '
+                    '${pace >= 0 ? '$pace min ahead' : '${-pace} min behind'}',
+              )
+            : (timed || aim != null) && plan.leaveAt != null
             ? _tripHead(
                 runId: run.id,
                 until: minutesUntil(plan.leaveAt!, now),
                 left: body['leftAt'] is int,
                 ready: total > 0 ? '$done of $total ready' : null,
-                there: '$name at ${clockTime(startAt, zone)}',
+                there: aim == null
+                    ? '$name at ${clockTime(startAt, zone)}'
+                    : 'There by ${clockTime(startAt, zone)}',
               )
             : ReadyHead(
                 runId: run.id,

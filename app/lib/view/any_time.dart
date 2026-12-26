@@ -23,7 +23,12 @@ enum OnceOf { commitment, routine, other }
 
 /// A run's `once` (src/core/routines.ts).
 class OnceRun {
-  const OnceRun({required this.of, required this.timed, required this.endAt});
+  const OnceRun({
+    required this.of,
+    required this.timed,
+    required this.endAt,
+    this.aim,
+  });
 
   final OnceOf of;
 
@@ -33,20 +38,33 @@ class OnceRun {
   /// When its list closes by itself (UTC ms).
   final int endAt;
 
+  /// On a routine started against a time (ADR 0044, ready_now.dart).
+  final ReadyAim? aim;
+
   Map<String, Object?> toJson() => {
     'of': of.name,
     'timed': timed,
     'endAt': endAt,
+    'aim': ?aim?.name,
   };
 
   static OnceRun? read(DayRun run) {
-    if (run.body['once'] case {
-      'of': final String of,
-      'timed': final bool timed,
-      'endAt': final int endAt,
-    }) {
+    if (run.body['once']
+        case {
+              'of': final String of,
+              'timed': final bool timed,
+              'endAt': final int endAt,
+            } &&
+            final Map<Object?, Object?> once) {
       final what = OnceOf.values.where((o) => o.name == of).firstOrNull;
-      if (what != null) return OnceRun(of: what, timed: timed, endAt: endAt);
+      if (what != null) {
+        return OnceRun(
+          of: what,
+          timed: timed,
+          endAt: endAt,
+          aim: ReadyAim.read(once['aim']),
+        );
+      }
     }
     return null;
   }

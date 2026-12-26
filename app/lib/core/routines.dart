@@ -849,3 +849,12 @@ List<String> _stringsFrom(Object? value) => value is List
           if (x is String) x,
       ]
     : const [];
+
+/// What a routine started right away is for (ADR 0044): being ready by a time, or being there.
+enum ReadyAim {
+  ready,
+  there;
+
+  static ReadyAim? read(Object? value) =>
+      values.where((a) => a.name == value).firstOrNull;
+}

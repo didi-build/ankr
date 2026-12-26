@@ -380,6 +380,84 @@ void main() {
     });
   });
 
+  group('against a time, right away (ADR 0044)', () {
+    final prep = defaultRoutines.shared.single;
+
+    DayRun rush({
+      String aim = 'ready',
+      String? leftAt,
+      String? arrivedAt,
+      bool skipped = false,
+      Map<String, String> done = const {'teeth': '14:03'},
+    }) => byHand(
+      of: 'routine',
+      commitmentId: prep.id,
+      name: prep.name,
+      tasks: prep.tasks,
+      startAt: '14:30',
+      endAt: '15:30',
+      startedAt: '14:00',
+      aim: aim,
+      leaveAt: aim == 'there' ? '14:15' : null,
+      leftAt: leftAt,
+      arrivedAt: arrivedAt,
+      skipped: skipped,
+      done: done,
+    );
+
+    test('while it runs: one block, and the minutes on top', () {
+      final day = build([rush()], '14:05');
+      final block = day.rows.whereType<ReadyBlock>().last;
+      expect((block.title, block.active), ('Getting ready', true));
+      expect(
+        day.rows.whereType<CommitmentRow>().where((r) => r.id == 'hand'),
+        isEmpty,
+      );
+      expect(day.head?.headline, '25 min left to get ready');
+      expect(build([rush()], '14:31').head?.headline, 'Time to be ready');
+    });
+
+    test('with somewhere to be: until leaving, then on the way', () {
+      expect(
+        build([rush(aim: 'there')], '14:05').head?.headline,
+        '10 min until you leave',
+      );
+      final way = build([rush(aim: 'there', leftAt: '14:12')], '14:20').head;
+      expect((way?.headline, way?.sub), ('On your way', 'There by 2:30'));
+    });
+
+    /// The rows it leaves on the day.
+    List<String> left(DayRun run) => [
+      for (final r in build([run], '15:00').rows)
+        if (r is ReadyBlock && r.id == 'hand')
+          '${r.time} | ${r.title} | ${r.status}'
+        else if (r is CommitmentRow && r.id == 'hand')
+          '${r.time} | ${r.name} | ${r.line}',
+    ];
+
+    test('once ready or there: the steps, then when, and nothing on late', () {
+      expect(left(rush(arrivedAt: '14:28')), [
+        '2:00 | Getting ready | 1 step',
+        '2:28 | Ready | 2 min early',
+      ]);
+      expect(
+        left(rush(aim: 'there', leftAt: '14:12', arrivedAt: '14:33')).last,
+        '2:33 | Got there | Left 2:12 · For 2:30',
+      );
+    });
+
+    test('with nothing ticked, the time is what can be deleted', () {
+      final rows = build([
+        rush(arrivedAt: '14:28', done: const {}),
+      ], '15:00').rows.whereType<CommitmentRow>();
+      expect(rows.where((r) => r.id == 'hand').single.run?.id, 'hand');
+    });
+
+    test('left for now: only the steps done stay', () {
+      expect(left(rush(skipped: true)), ['2:00 | Getting ready | 1 step']);
+    });
+  });
+
   group('just once (ADR 0043)', () {
     final r = routines.copyWith(
       wake: defaultRoutines.wake,

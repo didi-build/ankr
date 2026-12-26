@@ -1,7 +1,8 @@
 // What the get-ready checklist shows at a moment (ADR 0031; locked board screen): minutes until
 // the commitment, each open task's risk colour, and ahead or behind. Pure; the rules are
 // lib/core/routines.dart. With a trip (ADR 0043) the minutes are until leaving, then until the start. A list with no set start (ADR 0042) counts its steps instead, and nothing on
-// it is late.
+// it is late. A routine started against a time (ADR 0044) counts down to being ready, or to
+// leaving and then to being there.
 
 import 'dart:math' as math;
 
@@ -60,6 +61,12 @@ class GetReadyView {
   /// What follows the minutes: "until you leave", "past leaving", "until gym", "late".
   String get unit => run.toLeave
       ? (minutesLeft < 0 ? 'past leaving' : 'until you leave')
+      : run.aim != null
+      ? (minutesLeft < 0
+            ? 'past the time'
+            : run.aim == ReadyAim.ready
+            ? 'left to get ready'
+            : 'until you’re due')
       : minutesLeft < 0
       ? (run.oneTime ? 'past the start' : 'late')
       : run.oneTime
@@ -71,13 +78,21 @@ class GetReadyView {
       ? 'No rush'
       : behind
       ? '${-pace} min behind'
-      : pace == 0 && run.leaveAt != null
+      : pace == 0 && (run.leaveAt != null || run.aim != null)
       ? 'Right on time'
       : '$pace min ahead';
 
   /// The arrival band's kick: "GYM AT 8:30 · 12 MIN LEFT" or "· 4 MIN LATE".
   String arrivalLeft() =>
       minutesLeft >= 0 ? '$minutesLeft MIN LEFT' : '${-minutesLeft} MIN LATE';
+
+  /// The finish line against a time: "Ready at 2:08, 2 min early.", and only when once it is past.
+  static String aimedLine(ReadyAim aim, String clock, int dueAt, int at) {
+    final early = minutesUntil(dueAt, at);
+    final when = aim == ReadyAim.ready ? 'Ready at $clock' : 'Arrived $clock';
+    if (early > 0) return '$when, $early min early.';
+    return early == 0 ? '$when, right on time.' : '$when.';
+  }
 
   /// The finish line: "Arrived 8:14, 16 min early." (the clock text from the caller).
   static String arrivedLine(String clock, int startAt, int arrivedAt) {

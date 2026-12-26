@@ -727,6 +727,9 @@ export interface RunPlan {
 /** What a run started by hand is for: a commitment, a shared routine alone, or just a name. */
 export type OnceOf = "commitment" | "routine" | "other";
 
+/** What a routine started right away is for (ADR 0044): being ready by a time, or being there. */
+export type ReadyAim = "ready" | "there";
+
 /**
  * On a run that didn't come from the week's plan (ADR 0042): the gym at another time, getting ready
  * with no gym after it, a walk.
@@ -737,6 +740,8 @@ export interface OnceRun {
   timed: boolean;
   /** When its list closes by itself (UTC ms). */
   endAt: number;
+  /** On a routine started against a time, which is the plan's `startAt` (ADR 0044). */
+  aim?: ReadyAim;
 }
 
 export interface CommitmentRun {
@@ -1015,13 +1020,15 @@ export function parseRunBody(value: unknown): RunBody | null {
 }
 
 const ONCE_OF: readonly unknown[] = ["commitment", "routine", "other"];
+const READY_AIM = (v: unknown) => v === "ready" || v === "there";
 
 function parseOnce(value: unknown): OnceRun | null {
   if (
     !isObject(value) ||
     !ONCE_OF.includes(value.of) ||
     typeof value.timed !== "boolean" ||
-    !TIME(value.endAt)
+    !TIME(value.endAt) ||
+    !optional(value.aim, READY_AIM)
   ) {
     return null;
   }
@@ -1029,6 +1036,7 @@ function parseOnce(value: unknown): OnceRun | null {
     of: value.of as OnceOf,
     timed: value.timed,
     endAt: value.endAt as number,
+    ...(value.aim !== undefined && { aim: value.aim as ReadyAim }),
   };
 }
 

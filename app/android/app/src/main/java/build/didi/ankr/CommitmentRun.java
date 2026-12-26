@@ -36,6 +36,10 @@ import java.util.List;
  * arrival is current whatever is still open; "not yet" takes it back. Something set just once
  * carries "oneTime": its name is its own, not a usual place.
  *
+ * A routine started right away against a time (ADR 0044) carries "aim" in its "once": "startAt" is when
+ * to be ready ("ready"), or to be there ("there", with a trip). It counts down and ends on "I'm ready"
+ * or "I'm there". Steps left out before it started carry "leftOut" and come in as skipped.
+ *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
  */
@@ -144,6 +148,10 @@ final class CommitmentRun {
             Task task = new Task(t.optString("id"), t.optString("name"), t.optInt("minutes"));
             readItems(t, task);
             if (t.optLong("doneAt") > 0) task.carry(t.optLong("doneAt"));
+            else if (t.optBoolean("leftOut")) {
+                task.status = "skipped";
+                task.at = alarm.optLong("at");
+            }
             run.tasks.add(task);
         }
         run.carriedFirst();
@@ -169,8 +177,8 @@ final class CommitmentRun {
             carriedFirst();
             return;
         }
-        boolean been = last.arrivedAt > 0 && !last.alone();
-        boolean open = false;
+        boolean been = last.arrivedAt > 0 && !last.ofRoutine();
+        boolean all = true;
         for (Task t : tasks) {
             if (been) {
                 if (t.carried() && t.at <= last.arrivedAt) {
@@ -180,12 +188,15 @@ final class CommitmentRun {
                 }
             } else {
                 Task before = last.task(t.id);
-                if (before != null && "done".equals(before.status) && t.open()) t.carry(before.at);
+                boolean done = before != null && "done".equals(before.status);
+                if (done && t.open()) t.carry(before.at);
+                all &= done || t.carried();
             }
-            open |= t.open();
         }
-        if (alone() && !open) {
+        if (ofRoutine() && !been && all) {
+            // What was left out this once stays out (ADR 0044).
             for (Task t : tasks) {
+                if (!t.carried()) continue;
                 t.status = "open";
                 t.at = 0;
                 t.earlierAt = 0;
@@ -213,9 +224,24 @@ final class CommitmentRun {
         return once() != null;
     }
 
+    /** A shared routine by itself, not a commitment's steps. */
+    private boolean ofRoutine() {
+        return byHand() && "routine".equals(once().optString("of"));
+    }
+
     /** A routine on its own, with nothing to arrive at. */
     boolean alone() {
-        return byHand() && "routine".equals(once().optString("of"));
+        return ofRoutine() && !aimed();
+    }
+
+    /** Started right away against a time (ADR 0044). */
+    boolean aimed() {
+        return byHand() && !once().optString("aim").isEmpty();
+    }
+
+    /** Against a time to be ready by, with nowhere to be. */
+    boolean toBeReady() {
+        return byHand() && "ready".equals(once().optString("aim"));
     }
 
     /** Only a name ("A walk"): starting it is all there is. */
@@ -253,6 +279,24 @@ final class CommitmentRun {
     /** Still to head out. */
     boolean toLeave() {
         return trip() && !left();
+    }
+
+    /**
+     * What "5 min" is said before: leaving, or the time to be ready by. 0 when there is nothing to say
+     * it for, or the list began too close to it to need telling.
+     */
+    long lastCall() {
+        long at = toLeave() ? leaveAt() : toBeReady() ? startAt() : 0;
+        return aimed() && at - startedAt <= LAST_CALL_FROM_MS ? 0 : at;
+    }
+
+    private static final long LAST_CALL_FROM_MS = 10 * 60_000L;
+
+    /** "I'm ready", from the banner: it ends there, whatever is still open. */
+    void ready(long now) {
+        if (phase == Phase.DONE || !toBeReady()) return;
+        arrivedAt = now;
+        phase = Phase.DONE;
     }
 
     /** What the minutes count down to: leaving, then the start. */
@@ -366,6 +410,13 @@ final class CommitmentRun {
         return done;
     }
 
+    /** What {@link #doneCount} is out of. Against a time, a step left out isn't one to do. */
+    int total() {
+        int total = 0;
+        for (Task t : tasks) if (!aimed() || !"skipped".equals(t.status)) total++;
+        return total;
+    }
+
     /** Start: the checklist begins with its first task. */
     void start(long now) {
         startedAt = now;
@@ -411,11 +462,12 @@ final class CommitmentRun {
 
     /**
      * Swipe left on the current item: the task is skipped, or no gym today. Nothing on "Head out",
-     * nor on a one-time arrival: "Not today" is behind the list's dots.
+     * nor on a one-time arrival or against a time: "Not today" is behind the list's dots.
      */
     void skip(long now) {
         String current = current();
-        if (current == null || LEAVE.equals(current) || ARRIVAL.equals(current) && oneTime()) {
+        if (current == null || LEAVE.equals(current)
+                || ARRIVAL.equals(current) && (oneTime() || aimed())) {
             return;
         }
         if (ARRIVAL.equals(current)) {
@@ -632,6 +684,7 @@ final class CommitmentRun {
                 .put("leaveAt", leaveAt())
                 .put("leftAt", leftAt)
                 .put("oneTime", oneTime())
+                .put("aim", aimed() ? once().optString("aim") : JSONObject.NULL)
                 .put("current", current == null ? JSONObject.NULL : current)
                 .put("tasks", list);
     }

@@ -367,10 +367,13 @@ final class CommitmentAlarms {
         }
     }
 
-    /** "I'm heading out", from {@link LeaveSoon}: the list carries on with the way there. */
-    static void headOut(Context context) {
+    /** "I'm heading out", from {@link LeaveSoon}: the list carries on with the way there. Or "I'm
+     * ready", which ends it. */
+    static void go(Context context) {
         CommitmentRun run = run(context);
-        if (run != null) readyAct(context, run.id, "headOut", null, -1);
+        if (run != null) {
+            readyAct(context, run.id, run.toBeReady() ? "ready" : "headOut", null, -1);
+        }
         ReadyFloat.refresh(context);
     }
 
@@ -391,8 +394,8 @@ final class CommitmentAlarms {
     /**
      * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
      * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at
-     * the gym" becomes current), "leave" ("Head out" becomes current), "headOut" (on the way) and
-     * "notLeft" (not yet), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
+     * the gym" becomes current), "leave" ("Head out" becomes current), "headOut" (on the way),
+     * "ready" (against a time, done), "notLeft" (not yet), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
      * small item at {@code at}, and "move" ({@code taskId} is dragged to place {@code at}).
      * "notToday" ends it at any point, and "reopen" takes that back (ADR 0038).
      * "done" and "skip" may name the item they were meant for in {@code taskId}: if another is
@@ -432,6 +435,9 @@ final class CommitmentAlarms {
             case "headOut":
                 run.headOut(now);
                 break;
+            case "ready":
+                run.ready(now);
+                break;
             case "notLeft":
                 run.notLeft(now);
                 break;
@@ -460,7 +466,7 @@ final class CommitmentAlarms {
                 return readyRun(context, runId);
         }
         save(context, run);
-        if (!run.toLeave() || run.phase == CommitmentRun.Phase.DONE) LeaveSoon.hide(context);
+        if (run.lastCall() == 0 || run.phase == CommitmentRun.Phase.DONE) LeaveSoon.hide(context);
         if (run.phase == CommitmentRun.Phase.DONE) {
             log(context, run.noGym ? "no " + run.name() + " today" : "arrived at " + run.name());
             arm(context);
@@ -608,7 +614,7 @@ final class CommitmentAlarms {
 
     /**
      * Ends {@code run} when its commitment is over; a few minutes late is fine, so not exact. Before
-     * that, says when it is almost time to leave, to the minute.
+     * that, says when it is almost time to leave or to be ready, to the minute.
      */
     private static void setOverTimer(Context context, CommitmentRun run) {
         AlarmManager am = context.getSystemService(AlarmManager.class);
@@ -620,8 +626,8 @@ final class CommitmentAlarms {
             return;
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endAt(), overIntent(context));
-        long soon = run.leaveAt() - LEAVE_SOON_MINUTES * 60_000L;
-        if (run.toLeave() && soon > System.currentTimeMillis()) {
+        long soon = run.lastCall() - LEAVE_SOON_MINUTES * 60_000L;
+        if (soon > System.currentTimeMillis()) {
             WakeAlarms.setClock(am, soon, leaveIntent(context), screenIntent(context));
         }
     }

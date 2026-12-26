@@ -164,18 +164,26 @@ class FakePhoneReady implements PhoneReady {
             id: t['id']! as String,
             name: t['name']! as String,
             minutes: t['minutes']! as int,
-            status: t['doneAt'] == null ? ReadyStatus.open : ReadyStatus.done,
+            status: t['doneAt'] != null
+                ? ReadyStatus.done
+                : t['leftOut'] == true
+                ? ReadyStatus.skipped
+                : ReadyStatus.open,
             earlierAt: t['doneAt'] as int?,
           ),
       ],
-      current: (alarm['tasks']! as List)
-          .cast<Map<String, Object?>>()
-          .where((t) => t['doneAt'] == null)
-          .map((t) => t['id']! as String)
-          .firstOrNull,
+      current:
+          (alarm['tasks']! as List)
+              .cast<Map<String, Object?>>()
+              .where((t) => t['doneAt'] == null && t['leftOut'] != true)
+              .map((t) => t['id']! as String)
+              .firstOrNull ??
+          (alarm['leaveAt'] == null ? arrival : leave),
       done: false,
       countdown: once['timed'] == true,
-      alone: once['of'] == 'routine',
+      alone: once['of'] == 'routine' && once['aim'] == null,
+      leaveAt: alarm['leaveAt'] as int?,
+      aim: ReadyAim.read(once['aim']),
     );
     return true;
   }
@@ -302,6 +310,7 @@ class FakePhoneReady implements PhoneReady {
       leaveAt: r.leaveAt,
       leftAt: leftAt,
       oneTime: r.oneTime,
+      aim: r.aim,
     );
   }
 }
@@ -317,6 +326,7 @@ ReadyRun gymRun({
   int? leaveAt,
   int? leftAt,
   bool oneTime = false,
+  ReadyAim? aim,
 }) {
   const plan = [
     ('teeth', 'Brush my teeth', 3),
@@ -343,6 +353,7 @@ ReadyRun gymRun({
     leaveAt: leaveAt,
     leftAt: leftAt,
     oneTime: oneTime,
+    aim: aim,
     tasks: tasks,
     current:
         current ??
