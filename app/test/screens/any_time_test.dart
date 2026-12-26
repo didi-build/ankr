@@ -2,7 +2,8 @@
 // signed in, against a fake Worker and a fake of the phone's checklist. Proves "Gym and more"
 // behind the + button leads to the list, to a run set for later today or to one logged with only
 // its time, that a set one can be moved and taken off from Today with Undo, and that steps done in
-// the morning reach the phone as done.
+// the morning reach the phone as done. And that "Get ready now" (ADR 0044) starts a routine at once
+// against a time, without the steps left out, even when it doesn't fit.
 
 import 'package:ankr/add/camera.dart';
 import 'package:ankr/app_services.dart';
@@ -142,6 +143,54 @@ void main() {
     expect((phone.begun.single['once']! as Map)['of'], 'routine');
     expect(find.text('Brush my teeth'), findsOneWidget);
     expect(find.text("I'm at the gym"), findsNothing);
+  });
+
+  group('Get ready now (ADR 0044)', () {
+    Finder press(String label) =>
+        find.byWidgetPredicate((w) => w is Press && w.label == label);
+
+    Future<void> openNow(WidgetTester tester, List<DayRun> runs) async {
+      await open(tester, runs);
+      await openMore(tester);
+      await tap(tester, press('Get ready now, 10 minutes'));
+    }
+
+    testWidgets('a step left out, then the list opens on the time', (
+      tester,
+    ) async {
+      await openNow(tester, const []);
+      expect(find.text('by 2:32 pm'), findsOneWidget);
+      await tap(tester, press('Brush my teeth, 3 min. Leave it out'));
+      expect(find.text('Put back'), findsOneWidget);
+      await tap(tester, find.text('Start'));
+
+      final alarm = phone.begun.single;
+      expect(alarm['startAt'], mondayAt('14:32'));
+      expect((alarm['once']! as Map)['aim'], 'ready');
+      final first = (alarm['tasks']! as List).first as Map;
+      expect((first['id'], first['leftOut']), ('teeth', true));
+      expect(find.textContaining('left to get ready'), findsOneWidget);
+      expect(find.text("I'm ready"), findsOneWidget);
+      expect(find.text('by 2:32'), findsOneWidget);
+      expect(find.text('Get ready now'), findsNothing);
+    });
+
+    testWidgets('with a trip that is too long it still starts', (tester) async {
+      await openNow(tester, const []);
+      await tap(tester, find.text('Be there in'));
+      expect(find.text('The trip alone takes 15 min'), findsOneWidget);
+      await tap(tester, find.text('Start anyway'));
+      expect(phone.begun.single['leaveAt'], mondayAt('14:17'));
+      expect(find.textContaining('past leaving'), findsOneWidget);
+      expect(find.text("I'm there"), findsOneWidget);
+    });
+
+    testWidgets('back leaves the + page as it was', (tester) async {
+      await openNow(tester, const []);
+      await tap(tester, press('Back'));
+      expect(find.text('What are you up to?'), findsOneWidget);
+      expect(phone.begun, isEmpty);
+    });
   });
 
   testWidgets('Later today: set, moved, and taken off with Undo', (

@@ -26,6 +26,8 @@ data class ReadyLook(
     val progress: Float,
     /** Still to leave: the minutes are until then. */
     val leaving: Boolean = false,
+    /** Against a time (ADR 0044), what the minutes are: "left to get ready", "until you're due". */
+    val aim: String? = null,
 ) {
     /** "22", or "+4" once late. */
     val number: String get() = if (minutesLeft >= 0) "$minutesLeft" else "+${-minutesLeft}"
@@ -35,6 +37,7 @@ data class ReadyLook(
         get() = when {
             !countdown -> "min of steps left"
             leaving -> if (minutesLeft >= 0) "min until you leave" else "min past leaving"
+            aim != null -> "min $aim"
             minutesLeft >= 0 -> "min until $place"
             else -> "min late for $place"
         }
@@ -48,7 +51,8 @@ data class ReadyLook(
             val end = run.alarm.optLong("endAt")
             if (end > 0 && now > end) return null
             val left = CommitmentText.minutesUntil(run.target(), now)
-            val spare = CommitmentText.spare(run, if (run.trip()) left else maxOf(left, 0))
+            val pastCounts = run.trip() || run.aimed()
+            val spare = CommitmentText.spare(run, if (pastCounts) left else maxOf(left, 0))
             val current = run.current()
             val nowName = when (current) {
                 null -> ""
@@ -56,12 +60,18 @@ data class ReadyLook(
                 CommitmentRun.LEAVE -> "Head out"
                 else -> run.tasks.firstOrNull { it.id == current }?.name ?: ""
             }
-            val total = run.tasks.size
+            val total = run.total()
             return ReadyLook(
                 runId = run.id,
-                place = if (run.toLeave()) "to leave" else run.inLine(),
+                place = when {
+                    run.toLeave() -> "to leave"
+                    run.toBeReady() -> "to be ready"
+                    run.aimed() -> "to be there"
+                    else -> run.inLine()
+                },
                 minutesLeft = if (run.countdown()) left else CommitmentText.bigNumber(run, left),
                 leaving = run.toLeave(),
+                aim = if (run.aimed()) CommitmentText.bigUnit(run, left) else null,
                 countdown = run.countdown(),
                 pace = CommitmentText.pace(run, spare),
                 behind = run.countdown() && spare < 0,

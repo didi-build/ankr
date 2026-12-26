@@ -205,7 +205,7 @@ final class ReadyFloat {
         int spare = CommitmentText.spare(run, left);
         int pace = run.countdown() ? spare : 0;
         String paceText = CommitmentText.pace(run, spare);
-        words.addView(AlarmViews.text(c, run.doneCount() + " of " + run.tasks.size()
+        words.addView(AlarmViews.text(c, run.doneCount() + " of " + run.total()
                 + " done · " + paceText, 13, pace < 0 ? 700 : 400,
                 pace < 0 ? CommitmentText.RED : AlarmViews.MUTED));
         head.addView(words, new LinearLayout.LayoutParams(0,
@@ -256,7 +256,8 @@ final class ReadyFloat {
     private static String thenLine(Context c, CommitmentRun run, String current) {
         if (current == null || CommitmentRun.ARRIVAL.equals(current)) return null;
         if (CommitmentRun.LEAVE.equals(current)) {
-            return run.name() + " at " + WakeAlarms.clock(c, run.startAt());
+            return run.aimed() ? "Be there by " + WakeAlarms.clock(c, run.startAt())
+                    : run.name() + " at " + WakeAlarms.clock(c, run.startAt());
         }
         for (CommitmentRun.Task t : run.tasks) {
             if (t.open() && !t.id.equals(current)) {
@@ -316,7 +317,7 @@ final class ReadyFloat {
             front.addView(mins);
         }
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
-        if (arriving) band.setLabels("I'm here", null);
+        if (arriving) band.setLabels(run.toBeReady() ? "I'm ready" : "I'm here", null);
         if (leaving) band.setLabels("I'm heading out", null);
         band.blocked = itemsLeft > 0;
         band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
@@ -468,13 +469,16 @@ final class ReadyFloat {
         card.setElevation(AlarmViews.dp(c, 12));
         int pad = AlarmViews.dp(c, 16);
         card.setPadding(pad, pad, pad, pad);
-        String title = run.oneTime() ? "You're there."
+        String title = run.toBeReady() ? "You're ready."
+                : run.oneTime() || run.aimed() ? "You're there."
                 : !run.alone() ? "At the " + run.inLine() + "."
                 : run.noGym ? "Left for now." : "All ready.";
         card.addView(AlarmViews.text(c, title, 17, 800, AlarmViews.INK));
         int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
         String clock = WakeAlarms.clock(c, run.arrivedAt);
-        String when = run.alone() ? (run.noGym ? "" : "Done at " + clock + ".")
+        String when = run.aimed() ? (run.toBeReady() ? "Ready at " : "Arrived ") + clock
+                + (early > 0 ? ", " + early + " min early." : early == 0 ? ", right on time." : ".")
+                : run.alone() ? (run.noGym ? "" : "Done at " + clock + ".")
                 : "Arrived " + clock + (!run.countdown() ? ". Glad you went." : early > 0 ? ", " + early + " min early." : early < 0
                         ? ", " + -early + " min late." : ", right on time.");
         card.addView(AlarmViews.text(c, when, 14, 400, AlarmViews.MUTED));
@@ -493,16 +497,16 @@ final class ReadyFloat {
 
     private static View pill(Context c, CommitmentRun run, int left) {
         TextView pill = AlarmViews.text(c, run.name() + " "
-                + (run.trip() && left < 0 ? "+" : "")
+                + ((run.trip() || run.aimed()) && left < 0 ? "+" : "")
                 + CommitmentText.bigNumber(run, left) + "m · "
-                + run.doneCount() + "/" + run.tasks.size(), 14, 800, AlarmViews.ON);
+                + run.doneCount() + "/" + run.total(), 14, 800, AlarmViews.ON);
         GradientDrawable bg = AlarmViews.rounded(c, AlarmViews.SEA, 22, 0);
         pill.setBackground(bg);
         pill.setElevation(AlarmViews.dp(c, 8));
         int pad = AlarmViews.dp(c, 14);
         pill.setPadding(pad, AlarmViews.dp(c, 12), pad, AlarmViews.dp(c, 12));
         pill.setContentDescription(until(run, left) + ", "
-                + run.doneCount() + " of " + run.tasks.size() + " done. Show the checklist");
+                + run.doneCount() + " of " + run.total() + " done. Show the checklist");
         pill.setOnClickListener(v -> resize(c, false));
         pill.setOnTouchListener(new PillDrag(c));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(

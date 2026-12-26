@@ -8,6 +8,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/routines.dart' show ReadyAim;
+
 /// A small thing that goes with a task ("Grab a protein bar"): ticked or skipped on its own.
 @immutable
 class ReadyItem {
@@ -84,6 +86,7 @@ class ReadyRun {
     this.leaveAt,
     this.leftAt,
     this.oneTime = false,
+    this.aim,
   });
 
   final String id;
@@ -124,6 +127,9 @@ class ReadyRun {
   /// Set for one day only: "Movie", not "the gym".
   final bool oneTime;
 
+  /// A routine started against a time (ADR 0044): [startAt] is when to be ready, or to be there.
+  final ReadyAim? aim;
+
   /// Still to head out: everything counts down to that first.
   bool get toLeave => leaveAt != null && leftAt == null;
 
@@ -140,6 +146,11 @@ class ReadyRun {
   bool get unanswered => done && !noGym && arrivedAt == null;
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
+
+  /// What [doneCount] is out of. Against a time, a step left out isn't one to do.
+  int get total => aim == null
+      ? tasks.length
+      : tasks.where((t) => t.status != ReadyStatus.skipped).length;
 
   /// With open task [taskId] dragged to place [to] (counted without it), as CommitmentRun.move does
   /// it: above the current one it becomes current, just before it; the current one dragged down
@@ -175,6 +186,7 @@ class ReadyRun {
       leaveAt: leaveAt,
       leftAt: leftAt,
       oneTime: oneTime,
+      aim: aim,
     );
   }
 
@@ -206,6 +218,7 @@ class ReadyRun {
       leaveAt: leaveAt is int && leaveAt > 0 ? leaveAt : null,
       leftAt: leftAt is int && leftAt > 0 ? leftAt : null,
       oneTime: value['oneTime'] == true,
+      aim: ReadyAim.read(value['aim']),
       tasks: [
         for (final t in tasks)
           if (t is Map &&

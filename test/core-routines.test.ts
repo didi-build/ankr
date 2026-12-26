@@ -175,7 +175,15 @@ describe("strict reading of what the phone sends", () => {
       ...commitment,
       once,
     });
-    for (const wrong of [{ of: "nap" }, { timed: "no" }, { endAt: 1.5 }]) {
+    // Against a time, right away (ADR 0044).
+    const rush = { ...commitment, once: { ...once, timed: true, aim: "there" } };
+    expect(parseRunBody(rush)).toEqual(rush);
+    for (const wrong of [
+      { of: "nap" },
+      { timed: "no" },
+      { endAt: 1.5 },
+      { aim: "soon" },
+    ]) {
       expect(parseRunBody({ ...commitment, once: { ...once, ...wrong } })).toBeNull();
     }
   });

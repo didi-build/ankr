@@ -51,3 +51,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0041](./0041-my-rhythm-deletes-the-same-way.md)                                           | My rhythm deletes the way Today does (proposed)                                             |
 | [0042](./0042-any-time.md)                                                                 | A commitment or a routine can be started, planned or logged at any time (proposed)          |
 | [0043](./0043-just-once.md)                                                                | Something can be set just once, and its list counts down to leaving (proposed)              |
+| [0044](./0044-get-ready-now.md)                                                            | A routine can be started right away against a time (proposed)                               |

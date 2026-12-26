@@ -37,6 +37,22 @@ Routines? routinesNow(AppServices services) => routinesOnPhone(
   outbox: services.outbox,
 );
 
+/// Starts run [runId]'s list on the phone now and opens it; says so when the phone couldn't. True once
+/// it opened.
+Future<bool> beginList(
+  AppServices services,
+  String runId,
+  Map<String, Object?> alarm,
+) async {
+  if (!await services.phoneReady.begin(alarm)) {
+    services.edits.tell('The list didn’t open. Try again.');
+    return false;
+  }
+  services.readyRun.value = runId;
+  services.runInbox.pull().ignore();
+  return true;
+}
+
 /// The sheet for something [planned] for later today.
 Future<void> openPlanned(
   BuildContext context,
@@ -90,7 +106,9 @@ Future<bool> openAnyTime(
     case StartNow() when thing.of == OnceOf.other:
       await put(thing.wentBody(now, const {}), '${thing.name} logged');
     case StartNow():
-      final begun = await services.phoneReady.begin(
+      await beginList(
+        services,
+        runId,
         thing.alarm(
           runId: runId,
           day: day,
@@ -99,12 +117,6 @@ Future<bool> openAnyTime(
           ticks: ticks,
         ),
       );
-      if (begun) {
-        services.readyRun.value = runId;
-        services.runInbox.pull().ignore();
-      } else {
-        services.edits.tell('The list didn’t open. Try again.');
-      }
     case SetFor(:final minutes):
       await put(
         thing.laterBody(instantOf(day, minutes, zone)),

@@ -840,6 +840,62 @@ void main() {
     });
   });
 
+  group('Get ready now (ADR 0044)', () {
+    const prep = SharedRoutine(
+      id: 'prep',
+      name: 'Shower and get ready',
+      tasks: [
+        RoutineTask(id: 'shower', name: 'Take a shower', minutes: 10),
+        RoutineTask(id: 'dress', name: 'Get dressed', minutes: 5),
+        RoutineTask(id: 'hair', name: 'Do my hair', minutes: 8),
+        RoutineTask(id: 'bag', name: 'Pack my bag', minutes: 4),
+      ],
+    );
+
+    Finder starting(String label) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith(label) ?? false),
+    );
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('from the + button to being ready', (tester) async {
+      final usual = routinesFrom(server.routes['/api/routines']);
+      server.routes['/api/routines'] = usual
+          .copyWith(shared: [...usual.shared, prep])
+          .toJson();
+      await open(
+        tester,
+        ready: FakePhoneReady(null),
+        newCamera: () => FakeCamera(const CameraLive()),
+      );
+      await go(tester, 'Add a log');
+      await tap(tester, find.text('Gym and more'));
+      await tap(tester, starting('Get ready now, 20 minutes'));
+      await expectScreen(tester, 'now-fits');
+      await tap(tester, starting('Shower and get ready'));
+      await expectScreen(tester, 'now-too-long');
+      await tap(tester, starting('Do my hair'));
+      await tap(tester, find.text('30'));
+      await tap(tester, find.text('Be there in'));
+      await expectScreen(tester, 'now-there');
+      await tap(tester, find.text('Be ready in'));
+      await tap(tester, find.text('Start'));
+      await expectScreen(tester, 'now-list');
+      await tester.ensureVisible(find.text("I'm ready"));
+      await tap(tester, find.text("I'm ready"));
+      await expectScreen(tester, 'now-ready');
+      await tester.drag(find.text("I'm ready"), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await expectScreen(tester, 'now-done');
+      // It closes by itself.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+  });
+
   group('Be somewhere on time (ADR 0043)', () {
     /// The usual week, with [more] in it.
     void routines(List<Commitment> more) {

@@ -28,6 +28,9 @@
 //   is late. Steps done earlier that day come first, ticked, with when; swiped left they say Do
 //   again. A routine on its own has no arrival row: it is over after its last step.
 //
+// - A routine started against a time (ADR 0044) counts down to being ready, ending on "I'm ready", or
+//   to leaving and then being there. What was left out before Start is struck through, a tap away.
+//
 // Pure presentation: the checklist and the time come in, steps go out (ReadyPage wires them).
 
 import 'dart:math' as math;
@@ -132,7 +135,7 @@ class ReadyScreen extends StatelessWidget {
               ? _Head.until(
                   minutes: view.minutesLeft,
                   unit: view.unit,
-                  at: clockTime(run.target, zone),
+                  at: '${run.aim == null ? 'at' : 'by'} ${clockTime(run.target, zone)}',
                   onMore: onMore,
                 )
               : _Head.steps(
@@ -149,11 +152,7 @@ class ReadyScreen extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: _Status(
-            done: run.doneCount,
-            total: run.tasks.length,
-            view: view,
-          ),
+          child: _Status(done: run.doneCount, total: run.total, view: view),
         ),
       ],
     );
@@ -233,7 +232,10 @@ class ReadyScreen extends StatelessWidget {
         ? _Band(
             key: const ValueKey('band-arrival'),
             kick: Text(
-              run.countdown
+              run.aim != null
+                  ? 'BY ${clockTime(run.startAt, zone)}'
+                        '${run.toLeave ? '' : ' · ${view.arrivalLeft()}'}'
+                  : run.countdown
                   ? '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)}'
                         '${run.toLeave ? '' : ' · ${view.arrivalLeft()}'}'
                   : '${_name.toUpperCase()} · TODAY',
@@ -242,8 +244,8 @@ class ReadyScreen extends StatelessWidget {
             title: _arrivalTitle,
             marker: const _Flag(size: 20),
             onDone: onDone,
-            onSkip: run.oneTime ? null : onSkip,
-            doneLabel: 'Arrived',
+            onSkip: run.oneTime || run.aim != null ? null : onSkip,
+            doneLabel: run.aim == ReadyAim.ready ? 'Ready' : 'Arrived',
             skipLabel: _notToday,
           )
         : _padded(
@@ -306,11 +308,34 @@ class ReadyScreen extends StatelessWidget {
   String get _notToday =>
       run.oneTime ? 'Not today' : 'No ${run.name.toLowerCase()} today';
 
-  String get _arrivalTitle =>
-      run.oneTime ? "I'm there" : "I'm at the ${run.name.toLowerCase()}";
+  String get _arrivalTitle => run.aim == ReadyAim.ready
+      ? "I'm ready"
+      : run.oneTime || run.aim == ReadyAim.there
+      ? "I'm there"
+      : "I'm at the ${run.name.toLowerCase()}";
 
   Widget _finished(BuildContext context) {
     final arrived = run.arrivedAt;
+    if (run.aim case final aim?) {
+      final there = arrived != null && !run.noGym;
+      return _Acknowledge(
+        title: !there
+            ? 'Left for now.'
+            : aim == ReadyAim.ready
+            ? "You're ready."
+            : "You're there.",
+        line: there
+            ? GetReadyView.aimedLine(
+                aim,
+                clockTime(arrived, zone),
+                run.startAt,
+                arrived,
+              )
+            : null,
+        onUndo: run.noGym ? onReopen : null,
+        onEnd: onClose,
+      );
+    }
     if (!run.countdown && arrived != null && !run.noGym) {
       final clock = clockTime(arrived, zone);
       return _Acknowledge(
@@ -530,7 +555,7 @@ class _Head extends StatelessWidget {
   final String? unit;
   final String? name;
 
-  /// When that is; null without a start.
+  /// When that is ("at 8:30", "by 2:30"); null without a start.
   final String? at;
   final VoidCallback onMore;
 
@@ -587,7 +612,7 @@ class _Head extends StatelessWidget {
             ),
           ),
           Text(
-            at == null ? 'no set time' : 'at $at',
+            at ?? 'no set time',
             style: const TextStyle(
               fontSize: 14,
               color: RhythmColors.inkMuted,

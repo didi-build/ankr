@@ -20,13 +20,12 @@ import '../app_services.dart';
 import '../core/local_time.dart';
 import '../core/routines.dart';
 import '../theme/rhythm.dart';
-import '../theme/rhythm_icon.dart';
-import '../theme/rhythm_icons.g.dart';
 import '../ui/press.dart';
 import '../ui/rhythm_button.dart';
 import '../ui/routine_timeline.dart' show CommitmentFlag;
 import '../ui/segmented.dart';
 import '../ui/settings_list.dart';
+import '../ui/setup_page.dart';
 import '../ui/two_tap_delete.dart';
 import '../view/commitment_setup.dart';
 import '../view/format.dart';
@@ -72,28 +71,15 @@ Future<bool> openCommitmentSetup(
           now: now,
           weekly: weekly,
         );
-  final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-  final duration = still ? Duration.zero : const Duration(milliseconds: 280);
-  return await Navigator.of(context, rootNavigator: true).push<bool>(
-        PageRouteBuilder<bool>(
-          transitionDuration: duration,
-          reverseTransitionDuration: duration,
-          pageBuilder: (_, _, _) => CommitmentSetupPage(
-            services: services,
-            draft: draft,
-            backLabel: backLabel,
-            save: save ?? _saver(services),
-          ),
-          transitionsBuilder: (_, animation, _, child) => SlideTransition(
-            position: Tween(
-              begin: const Offset(1, 0),
-              end: Offset.zero,
-            ).chain(CurveTween(curve: RhythmCurves.easeOut)).animate(animation),
-            child: child,
-          ),
-        ),
-      ) ??
-      false;
+  return pushSetupPage(
+    context,
+    CommitmentSetupPage(
+      services: services,
+      draft: draft,
+      backLabel: backLabel,
+      save: save ?? _saver(services),
+    ),
+  );
 }
 
 DayAndMinute _now(AppServices services) {
@@ -230,12 +216,12 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(16, insets.top + 16, 16, 20),
               children: [
-                _backLink(),
+                SetupBack(label: widget.backLabel, onTap: _back),
                 _nameField(),
-                _card([_dayPicker(), _startPicker()]),
-                _card([const _Kick('BEFORE THAT'), _plan()]),
+                SetupCard([_dayPicker(), _startPicker()]),
+                SetupCard([const _Kick('BEFORE THAT'), _plan()]),
                 if (!also.isEmpty)
-                  _card([
+                  SetupCard([
                     _Kick('ALSO ON ${weekdayName(_draft.day).toUpperCase()}'),
                     ..._also(also),
                   ]),
@@ -251,36 +237,11 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               ],
             ),
           ),
-          _foot(insets.bottom),
+          _foot(),
         ],
       ),
     );
   }
-
-  Widget _backLink() => Align(
-    alignment: Alignment.centerLeft,
-    child: Press(
-      onTap: _back,
-      label: 'Back',
-      child: SizedBox(
-        height: 44,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(width: 8),
-            const RhythmIcon(
-              RhythmIcons.back,
-              size: 18,
-              color: RhythmColors.inkMuted,
-            ),
-            const SizedBox(width: 4),
-            Text(widget.backLabel, style: RhythmType.kick),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
-    ),
-  );
 
   Widget _nameField() => Container(
     padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
@@ -296,28 +257,15 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
         textInputAction: TextInputAction.done,
         cursorColor: RhythmColors.accentText,
         onChanged: (text) => _set(_draft.named(text)),
-        style: _big,
+        style: setupBig,
         decoration: InputDecoration(
           isCollapsed: true,
           border: InputBorder.none,
           counterText: '',
           hintText: 'What is it?',
-          hintStyle: _big.copyWith(color: RhythmColors.inkMuted),
+          hintStyle: setupBig.copyWith(color: RhythmColors.inkMuted),
         ),
       ),
-    ),
-  );
-
-  Widget _card(List<Widget> children) => Container(
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-    decoration: BoxDecoration(
-      color: RhythmColors.surface,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
     ),
   );
 
@@ -355,7 +303,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               Expanded(
                 child: Semantics(
                   liveRegion: true,
-                  child: Text(_draft.dayLine(now.day), style: _label),
+                  child: Text(_draft.dayLine(now.day), style: setupLabel),
                 ),
               ),
               if (!_draft.weekly)
@@ -364,7 +312,9 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                   label: 'Another date',
                   child: const SizedBox(
                     height: 44,
-                    child: Center(child: Text('Another date', style: _link)),
+                    child: Center(
+                      child: Text('Another date', style: setupLink),
+                    ),
                   ),
                 ),
             ],
@@ -384,7 +334,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
       ),
       child: Column(
         children: [
-          const Text('Be there at', style: _small),
+          const Text('Be there at', style: setupSmall),
           Row(
             children: [
               StepButton(
@@ -413,7 +363,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                         ],
                       ),
                       textAlign: TextAlign.center,
-                      style: _big.copyWith(
+                      style: setupBig.copyWith(
                         fontSize: 52,
                         letterSpacing: 52 * -0.03,
                       ),
@@ -500,9 +450,9 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                     name.isEmpty ? 'Be there' : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _strong,
+                    style: setupStrong,
                   ),
-                  const Text('Starts', style: _small),
+                  const Text('Starts', style: setupSmall),
                 ],
               ),
             ),
@@ -523,7 +473,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
           _draft.tasks.isEmpty
               ? 'Alarm: time to go'
               : 'Alarm: start getting ready',
-          style: _strong,
+          style: setupStrong,
         ),
         if (routine != null)
           Padding(
@@ -534,8 +484,8 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(routine.name, style: _label),
-                      Text(stepsLabel(routine), style: _small),
+                      Text(routine.name, style: setupLabel),
+                      Text(stepsLabel(routine), style: setupSmall),
                     ],
                   ),
                 ),
@@ -559,7 +509,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               height: 44,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('+ Add a step', style: _link),
+                child: Text('+ Add a step', style: setupLink),
               ),
             ),
           ),
@@ -585,9 +535,9 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
-                    Expanded(child: Text(t.name, style: _label)),
+                    Expanded(child: Text(t.name, style: setupLabel)),
                     const SizedBox(width: 8),
-                    Text('~${t.minutes} min', style: _small),
+                    Text('~${t.minutes} min', style: setupSmall),
                   ],
                 ),
               ),
@@ -644,13 +594,13 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               textCapitalization: TextCapitalization.sentences,
               cursorColor: RhythmColors.accentText,
               onSubmitted: (_) => _addStep(),
-              style: _label,
+              style: setupLabel,
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 counterText: '',
                 hintText: 'A shower, pack a bag…',
-                hintStyle: _label.copyWith(color: RhythmColors.inkMuted),
+                hintStyle: setupLabel.copyWith(color: RhythmColors.inkMuted),
               ),
             ),
           ),
@@ -663,7 +613,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
             child: Align(
               alignment: Alignment.centerLeft,
               widthFactor: 1,
-              child: Text('Add it', style: _link),
+              child: Text('Add it', style: setupLink),
             ),
           ),
         ),
@@ -694,64 +644,50 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
       ),
   ];
 
-  Widget _foot(double inset) {
+  Widget _foot() {
     final now = _time;
     final ring = _draft.ringLine(now);
-    return Container(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + inset),
-      decoration: const BoxDecoration(
-        color: RhythmColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x1F042F2B),
-            offset: Offset(0, -6),
-            blurRadius: 24,
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text(
-                    ring.when,
-                    style: _label.copyWith(color: RhythmColors.accentSoftText),
-                  ),
-                ),
-                Text(
-                  ring.time,
-                  style: _big.copyWith(
-                    fontSize: 26,
+    return SetupFoot(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  ring.when,
+                  style: setupLabel.copyWith(
                     color: RhythmColors.accentSoftText,
                   ),
                 ),
-              ],
-            ),
+              ),
+              Text(
+                ring.time,
+                style: setupBig.copyWith(
+                  fontSize: 26,
+                  color: RhythmColors.accentSoftText,
+                ),
+              ),
+            ],
           ),
-          if (_routines.paused)
-            const Text(
-              'All alerts are paused, so it won’t ring until you turn them '
-              'back on in My rhythm.',
-              style: _small,
-            ),
-          const SizedBox(height: 10),
-          RhythmButton(
-            label: _draft.action(now.day),
-            variant: RhythmButtonVariant.accent,
-            size: RhythmButtonSize.xl,
-            full: true,
-            onPressed: _save,
+        ),
+        if (_routines.paused)
+          const Text(
+            'All alerts are paused, so it won’t ring until you turn them '
+            'back on in My rhythm.',
+            style: setupSmall,
           ),
-        ],
-      ),
+        const SizedBox(height: 10),
+        RhythmButton(
+          label: _draft.action(now.day),
+          variant: RhythmButtonVariant.accent,
+          size: RhythmButtonSize.xl,
+          full: true,
+          onPressed: _save,
+        ),
+      ],
     );
   }
 }
@@ -802,7 +738,7 @@ class _DayChip extends StatelessWidget {
               children: [
                 Text(
                   weekdayName(day).substring(0, 2),
-                  style: _small.copyWith(
+                  style: setupSmall.copyWith(
                     fontWeight: FontWeight.w700,
                     color: color,
                   ),
@@ -810,7 +746,7 @@ class _DayChip extends StatelessWidget {
                 if (!weekly)
                   Text(
                     '${parseDayKey(day).day}',
-                    style: _strong.copyWith(color: color),
+                    style: setupStrong.copyWith(color: color),
                   ),
               ],
             ),
@@ -844,7 +780,7 @@ class _PlanRow extends StatelessWidget {
             child: Text(
               time,
               textAlign: TextAlign.right,
-              style: _strong.copyWith(fontSize: 14),
+              style: setupStrong.copyWith(fontSize: 14),
             ),
           ),
         ),
@@ -905,8 +841,8 @@ class _Stepped extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: _strong),
-            Text(line, style: _small),
+            Text(title, style: setupStrong),
+            Text(line, style: setupSmall),
           ],
         ),
       ),
@@ -947,11 +883,11 @@ class _AlsoPart extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(title, style: _label),
+        Text(title, style: setupLabel),
         const SizedBox(height: 2),
         Semantics(
           liveRegion: true,
-          child: Text(text, style: _small.copyWith(fontSize: 14)),
+          child: Text(text, style: setupSmall.copyWith(fontSize: 14)),
         ),
         const SizedBox(height: 10),
         Segmented(
@@ -963,47 +899,3 @@ class _AlsoPart extends StatelessWidget {
     ),
   );
 }
-
-const _big = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 34,
-  height: 1.15,
-  fontWeight: FontWeight.w800,
-  letterSpacing: 34 * -0.02,
-  color: RhythmColors.ink,
-  fontFeatures: RhythmType.tabular,
-);
-
-const _label = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 15,
-  height: 1.35,
-  fontWeight: FontWeight.w700,
-  color: RhythmColors.ink,
-  fontFeatures: RhythmType.tabular,
-);
-
-const _strong = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 15,
-  height: 1.35,
-  fontWeight: FontWeight.w800,
-  color: RhythmColors.ink,
-  fontFeatures: RhythmType.tabular,
-);
-
-const _small = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 13,
-  height: 1.35,
-  fontWeight: FontWeight.w500,
-  color: RhythmColors.inkMuted,
-  fontFeatures: RhythmType.tabular,
-);
-
-const _link = TextStyle(
-  fontFamily: RhythmType.family,
-  fontSize: 15,
-  fontWeight: FontWeight.w700,
-  color: RhythmColors.accentText,
-);

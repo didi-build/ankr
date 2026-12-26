@@ -63,6 +63,9 @@ DayRun byHand({
   String? arrivedAt,
   bool skipped = false,
   Map<String, String> done = const {},
+  String? aim,
+  String? leaveAt,
+  String? leftAt,
 }) => DayRun(
   id: id,
   day: _day,
@@ -79,12 +82,14 @@ DayRun byHand({
     'plan': {
       'name': name,
       'startAt': mondayAt(startAt),
+      if (leaveAt != null) 'leaveAt': mondayAt(leaveAt),
       'tasks': [
         for (final t in tasks ?? defaultRoutines.commitments.single.tasks)
           {'id': t.id, 'name': t.name, 'minutes': t.minutes},
       ],
     },
-    'once': {'of': of, 'timed': timed, 'endAt': mondayAt(endAt)},
+    if (leftAt != null) 'leftAt': mondayAt(leftAt),
+    'once': {'of': of, 'timed': timed, 'endAt': mondayAt(endAt), 'aim': ?aim},
   },
 );
 

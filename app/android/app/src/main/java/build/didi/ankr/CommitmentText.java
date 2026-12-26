@@ -30,10 +30,11 @@ final class CommitmentText {
 
     /**
      * Minutes left on {@code run}'s countdown: until leaving, then until the start (ADR 0043).
-     * Below 0 only with a trip, where being past it is said; the gym's stays at 0.
+     * Below 0 only with a trip or against a time, where being past it is said; the gym's stays at 0.
      */
     static int left(CommitmentRun run, long now) {
-        return run.trip() ? minutesUntil(run.target(), now) : minutesLeft(run.target(), now);
+        return run.trip() || run.aimed() ? minutesUntil(run.target(), now)
+                : minutesLeft(run.target(), now);
     }
 
     /**
@@ -56,25 +57,31 @@ final class CommitmentText {
     static String bigUnit(CommitmentRun run, int left) {
         if (!run.countdown()) return "of steps left";
         if (run.toLeave()) return left < 0 ? "past leaving" : "until you leave";
+        if (run.aimed()) {
+            return left < 0 ? "past the time"
+                    : run.toBeReady() ? "left to get ready" : "until you're due";
+        }
         if (left < 0) return "past the start";
         return run.oneTime() ? "until it starts" : "until " + run.inLine();
     }
 
-    /** "Leave in 5 min", "Time to leave" or "3 min past leaving". */
-    static String leaving(int left) {
+    /** "Leave in 5 min", "Time to leave" or "3 min past leaving"; "5 min left" to be ready. */
+    static String lastCall(CommitmentRun run, int left) {
+        if (run.toBeReady()) return left > 0 ? left + " min left" : "Time to be ready";
         return left > 0 ? "Leave in " + left + " min"
                 : left == 0 ? "Time to leave" : -left + " min past leaving";
     }
 
-    /** "I'm at the gym", or "I'm there" for something set just once. */
+    /** "I'm at the gym", "I'm there" for something set just once, "I'm ready". */
     static String arrivalLabel(CommitmentRun run) {
-        return run.oneTime() ? "I'm there" : "I'm at the " + run.inLine();
+        if (run.toBeReady()) return "I'm ready";
+        return run.oneTime() || run.aimed() ? "I'm there" : "I'm at the " + run.inLine();
     }
 
     /** "3 min ahead", "2 min behind", or "no rush" without a start. */
     static String pace(CommitmentRun run, int spare) {
         if (!run.countdown()) return "no rush";
-        if (run.trip() && spare == 0) return "right on time";
+        if ((run.trip() || run.aimed()) && spare == 0) return "right on time";
         return spare >= 0 ? spare + " min ahead" : -spare + " min behind";
     }
 
