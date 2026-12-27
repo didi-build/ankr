@@ -4,7 +4,8 @@
 // restarting it; a tap on the white part opens the app on Today.
 //
 // While a get-ready checklist runs (ADR 0031), it shows that instead (WidgetReady), ticks every
-// minute, and a tap anywhere opens the checklist. The alarm code redraws it at each step.
+// minute, and the white part opens the checklist; the water is still Log food (ADR 0045). The alarm
+// code redraws it at each step.
 //
 // It redraws when a plan arrives, when it's resized, after a reboot or an app update
 // (RearmReceiver), and on an alarm that doesn't wake the phone, every 5 minutes or at the next
@@ -104,7 +105,7 @@ class AnkrWidget : AppWidgetProvider() {
                     width = 170
                     height = 170
                 }
-                val water = WidgetArt.waterArea(width, height)
+                val water = WidgetArt.waterArea(width, height, ready != null)
                 val views = RemoteViews(
                     context.packageName,
                     if (water.onRight) R.layout.ankr_widget_side else R.layout.ankr_widget,
@@ -125,11 +126,8 @@ class AnkrWidget : AppWidgetProvider() {
                     )
                     val said = "Ankr: getting ready, ${ready.number} ${ready.unit}, ${ready.pace}. " +
                         "Now: ${ready.now}. Tap to open the checklist."
-                    val checklist = openReady(context, ready.runId)
                     views.setContentDescription(R.id.widget_open, said)
-                    views.setContentDescription(R.id.widget_log, "Open the checklist")
-                    views.setOnClickPendingIntent(R.id.widget_open, checklist)
-                    views.setOnClickPendingIntent(R.id.widget_log, checklist)
+                    views.setOnClickPendingIntent(R.id.widget_open, openReady(context, ready.runId))
                 } else {
                     views.setImageViewBitmap(
                         R.id.widget_art,
@@ -139,10 +137,10 @@ class AnkrWidget : AppWidgetProvider() {
                         R.id.widget_open,
                         "Ankr: ${look.big.replace('\n', ' ')}, ${look.sub}. Tap to open Ankr.",
                     )
-                    views.setContentDescription(R.id.widget_log, "Log food")
                     views.setOnClickPendingIntent(R.id.widget_open, openApp(context))
-                    views.setOnClickPendingIntent(R.id.widget_log, logFood(context))
                 }
+                views.setContentDescription(R.id.widget_log, "Log food")
+                views.setOnClickPendingIntent(R.id.widget_log, logFood(context))
                 manager.updateAppWidget(id, views)
             }
         }

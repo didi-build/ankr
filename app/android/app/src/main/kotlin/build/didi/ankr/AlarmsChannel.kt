@@ -80,6 +80,8 @@ class AlarmsChannel(
             "readyRun" -> result.success(
                 call.argument<String>("run")?.let { CommitmentAlarms.readyRun(context, it) }
             )
+            // The checklist running now, whichever it is, for the header over the app (ADR 0045).
+            "readyNow" -> result.success(CommitmentAlarms.readyNow(context))
             "readyAct" -> {
                 val run = call.argument<String>("run")
                 val action = call.argument<String>("action")

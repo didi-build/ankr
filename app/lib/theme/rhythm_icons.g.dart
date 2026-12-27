@@ -130,6 +130,13 @@ abstract final class RhythmIcons {
     '<path d="M4 20h4L19 9l-4-4L4 16z" />',
   );
 
+  /// Food (components/rhythm-base/icons.tsx FoodIcon).
+  static const food = RhythmIconData(
+    'Food',
+    2.2,
+    '<path d="M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11" />',
+  );
+
   /// Every icon, for tests and the gallery.
   static const all = [
     today,
@@ -150,5 +157,6 @@ abstract final class RhythmIcons {
     info,
     trash,
     pencil,
+    food,
   ];
 }

@@ -1,6 +1,6 @@
 // The widget while a get-ready checklist runs (ADR 0031 decision 11; board screen 8, locked by
-// Didi 2026-12-20): instead of the time since you ate, "GETTING READY · 22 min until gym ·
-// 3 min ahead · Now: Pack my gym bag" with a done bar, and a tap opens the checklist. It goes
+// Didi 2026-12-20; its water kept since ADR 0045): instead of the time since you ate, "22 min until
+// gym · 3 min ahead · Pack my gym bag" with a done bar, over the water that logs food. It goes
 // back to the rope once you're there (or not going). Read from the checklist the phone keeps
 // (CommitmentRun), so it is right with the app closed.
 

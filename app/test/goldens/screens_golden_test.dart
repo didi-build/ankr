@@ -575,6 +575,21 @@ void main() {
     await expectScreen(tester, 'ready');
   });
 
+  testWidgets('Get ready list as a header over every screen', (tester) async {
+    await open(
+      tester,
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:50'), statuses: progress),
+      ),
+      newCamera: () => FakeCamera(const CameraLive()),
+    );
+    await expectScreen(tester, 'header-today');
+    await go(tester, 'Days');
+    await expectScreen(tester, 'header-days');
+    await go(tester, 'Add a log');
+    await expectScreen(tester, 'header-add');
+  });
+
   testWidgets('Get ready checklist, not today', (tester) async {
     await open(
       tester,

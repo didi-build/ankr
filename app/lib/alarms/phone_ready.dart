@@ -314,6 +314,9 @@ abstract interface class PhoneReady {
   /// Run [runId]'s checklist, or null when the phone has no such run.
   Future<ReadyRun?> load(String runId);
 
+  /// The checklist that runs now, started and not over, or null (ADR 0045).
+  Future<ReadyRun?> running();
+
   /// Takes one step; answers the checklist after it, or null. [at] is the small item's place in
   /// [taskId], where [taskId] is dragged to, or the minutes [ReadyAction.retime] moves it by. For [ReadyAction.done] and [ReadyAction.skip],
   /// [taskId] is the item it was meant for: nothing happens if another is current by now.
@@ -342,6 +345,9 @@ class DevicePhoneReady implements PhoneReady {
 
   @override
   Future<ReadyRun?> load(String runId) => _call('readyRun', {'run': runId});
+
+  @override
+  Future<ReadyRun?> running() => _call('readyNow', const {});
 
   @override
   Future<ReadyRun?> act(

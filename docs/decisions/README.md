@@ -52,4 +52,5 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0042](./0042-any-time.md)                                                                 | A commitment or a routine can be started, planned or logged at any time (proposed)               |
 | [0043](./0043-just-once.md)                                                                | Something can be set just once, and its list counts down to leaving (proposed)                   |
 | [0044](./0044-get-ready-now.md)                                                            | A routine can be started right away against a time (proposed)                                    |
+| [0045](./0045-list-as-a-header.md)                                                         | A running list is a header over the app, and food is always one tap away (proposed)              |
 | [0046](./0046-lists-end-on-heading-out.md)                                                 | A list ends on heading out, its time can move, and falling behind gets one small buzz (proposed) |

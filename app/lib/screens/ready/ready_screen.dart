@@ -16,6 +16,8 @@
 //   right to go, whatever is still open, and the list is over (ADR 0046). Without one the list is over
 //   after its last task. Nobody is asked to say they arrived.
 // - The time at the top is a button: it moves when to be there, for this list only (ADR 0046).
+// - The arrow by the dots, like Back, shrinks the list into the small header over the app; "Log food"
+//   above the status does that and opens Log food (ADR 0045).
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
 //   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
@@ -40,6 +42,8 @@ import 'package:flutter/widgets.dart';
 import '../../alarms/phone_ready.dart';
 import '../../core/routines.dart';
 import '../../theme/rhythm.dart';
+import '../../theme/rhythm_icon.dart';
+import '../../theme/rhythm_icons.g.dart';
 import '../../ui/drag_sheet.dart';
 import '../../ui/not_done_swipe.dart';
 import '../../ui/press.dart';
@@ -49,7 +53,7 @@ import '../../view/any_time.dart' show whenDone;
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 import 'ready_items.dart';
-import 'swipe_strip.dart';
+import 'swipe_band.dart';
 
 const _gold = Color(0xFFB09C00);
 const _red = RhythmColors.danger;
@@ -79,6 +83,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onMove,
     required this.onMore,
     required this.onReopen,
+    required this.onLogFood,
     required this.onClose,
   });
 
@@ -110,6 +115,11 @@ class ReadyScreen extends StatelessWidget {
 
   /// Takes "No gym today" or "On your way" back.
   final VoidCallback onReopen;
+
+  /// Opens Log food, with the list as the header over it (ADR 0045).
+  final VoidCallback onLogFood;
+
+  /// Shrinks the list into the header, or ends the page once it is over.
   final VoidCallback onClose;
 
   @override
@@ -138,11 +148,13 @@ class ReadyScreen extends StatelessWidget {
                   at: '${run.aim == null ? 'at' : 'by'} ${clockTime(run.target, zone)}',
                   onAt: onRetime,
                   onMore: onMore,
+                  onShrink: onClose,
                 )
               : _Head.steps(
                   minutes: view.stepsLeft,
                   name: run.alone ? null : _name,
                   onMore: onMore,
+                  onShrink: onClose,
                 ),
         ),
         Expanded(
@@ -153,7 +165,13 @@ class ReadyScreen extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: _Status(done: run.doneCount, total: run.total, view: view),
+          child: Column(
+            children: [
+              _LogFood(onTap: onLogFood),
+              const SizedBox(height: 14),
+              _Status(done: run.doneCount, total: run.total, view: view),
+            ],
+          ),
         ),
       ],
     );
@@ -497,13 +515,18 @@ class _Head extends StatelessWidget {
     required String this.at,
     required this.onAt,
     required this.onMore,
+    required this.onShrink,
   }) : name = null;
 
   /// Minutes of steps left, with no start; [name] is what for, if anything.
-  const _Head.steps({required this.minutes, this.name, required this.onMore})
-    : at = null,
-      onAt = null,
-      unit = null;
+  const _Head.steps({
+    required this.minutes,
+    this.name,
+    required this.onMore,
+    required this.onShrink,
+  }) : at = null,
+       onAt = null,
+       unit = null;
 
   final int minutes;
 
@@ -517,6 +540,7 @@ class _Head extends StatelessWidget {
   /// A tap on it.
   final VoidCallback? onAt;
   final VoidCallback onMore;
+  final VoidCallback onShrink;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -524,7 +548,16 @@ class _Head extends StatelessWidget {
     children: [
       _countdown(),
       // Level with the top of the number, its touch area out to the page's edge.
-      Positioned(top: -8, right: -16, child: _More(onTap: onMore)),
+      Positioned(
+        top: -8,
+        right: -16,
+        child: Row(
+          children: [
+            _Shrink(onTap: onShrink),
+            _More(onTap: onMore),
+          ],
+        ),
+      ),
     ],
   );
 
@@ -589,6 +622,32 @@ class _Head extends StatelessWidget {
   }
 }
 
+/// A quiet arrow up: the list shrinks into the header over the app.
+class _Shrink extends StatelessWidget {
+  const _Shrink({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: 'Shrink the list',
+    child: const SizedBox.square(
+      dimension: 48,
+      child: Center(
+        child: RotatedBox(
+          quarterTurns: 2,
+          child: RhythmIcon(
+            RhythmIcons.chevronDown,
+            size: 20,
+            color: RhythmColors.inkMuted,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// "at 8:30": a tap changes it.
 class _Time extends StatelessWidget {
   const _Time({required this.at, required this.onTap});
@@ -623,6 +682,47 @@ class _Time extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Eating doesn't wait for the list: Log food, one tap away.
+class _LogFood extends StatelessWidget {
+  const _LogFood({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: 'Log food',
+    child: ExcludeSemantics(
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 50),
+        decoration: BoxDecoration(
+          color: RhythmColors.accentSoft,
+          borderRadius: BorderRadius.circular(25),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            RhythmIcon(
+              RhythmIcons.food,
+              size: 20,
+              color: RhythmColors.onAccent,
+            ),
+            SizedBox(width: 10),
+            Text(
+              'Log food',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: RhythmColors.onAccent,
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -1020,62 +1120,13 @@ class _Band extends StatefulWidget {
   State<_Band> createState() => _BandState();
 }
 
-/// The peek, as on the board: right twice (DONE), a long pause, left twice (SKIP), a longer one.
-const _peekMs = 18000;
-
-double _peekAt(double t) {
-  // Keyframes in fractions of the loop: (time, px).
-  const keys = [
-    (0.0, 0.0),
-    (0.03, 32.0),
-    (0.06, 0.0),
-    (0.09, 26.0),
-    (0.12, 0.0),
-    (0.38, 0.0),
-    (0.41, -32.0),
-    (0.44, 0.0),
-    (0.47, -26.0),
-    (0.50, 0.0),
-    (1.0, 0.0),
-  ];
-  for (var i = 1; i < keys.length; i++) {
-    final (t1, v1) = keys[i];
-    final (t0, v0) = keys[i - 1];
-    if (t <= t1) {
-      final u = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
-      return v0 + (v1 - v0) * const Cubic(0.45, 0, 0.55, 1).transform(u);
-    }
-  }
-  return 0;
-}
-
-class _BandState extends State<_Band> with TickerProviderStateMixin {
-  late final AnimationController _peek = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: _peekMs),
-  );
-  late final AnimationController _settle = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-  );
-  double _dx = 0;
-  bool _dragging = false;
-  bool _leaving = false;
-
+class _BandState extends State<_Band> {
   /// Swiped done with small items still open: the kick asks for them.
   bool _asked = false;
 
   int get _left => widget.items.where((i) => i.open).length;
 
-  /// How far the band follows the finger: only a little to the right while items are open.
-  double _give(double dx) => dx < 0 && widget.onSkip == null
-      ? 0
-      : _left > 0 && dx > 0
-      ? math.min(64, dx * 0.4)
-      : dx;
-
-  void _done() {
-    if (_left == 0) return widget.onDone();
+  void _ask() {
     setState(() => _asked = true);
     SemanticsService.sendAnnouncement(
       View.of(context),
@@ -1085,115 +1136,15 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduced) {
-      _peek.stop();
-      _peek.value = 0;
-    } else if (!_peek.isAnimating && !_dragging) {
-      // A second in, as on the board.
-      Future<void>.delayed(const Duration(seconds: 1), () {
-        if (mounted && !_dragging && !_leaving) _peek.repeat();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _peek.dispose();
-    _settle.dispose();
-    super.dispose();
-  }
-
-  void _start(DragStartDetails _) {
-    _peek.stop();
-    _peek.value = 0;
-    _settle.stop();
-    setState(() => _dragging = true);
-  }
-
-  void _update(DragUpdateDetails d) => setState(() => _dx += d.delta.dx);
-
-  void _end(DragEndDetails d, double width) {
-    _dragging = false;
-    final speed = d.velocity.pixelsPerSecond.dx;
-    final goRight = _dx > width * 0.35 || (speed > 900 && _dx > 0);
-    final goLeft =
-        widget.onSkip != null &&
-        (_dx < -width * 0.35 || (speed < -900 && _dx < 0));
-    final stays = goRight && _left > 0;
-    if (stays || _dx < 0) _dx = _give(_dx);
-    _animateTo(
-      stays
-          ? 0
-          : goRight
-          ? width
-          : goLeft
-          ? -width
-          : 0,
-      () {
-        if (goRight && !stays) widget.onDone();
-        if (goLeft) widget.onSkip?.call();
-      },
-    );
-    if (stays) _done();
-    _leaving = (goRight && !stays) || goLeft;
-  }
-
-  void _animateTo(double target, VoidCallback then) {
-    final from = _dx;
-    final curve = CurvedAnimation(parent: _settle, curve: RhythmCurves.easeOut);
-    void follow() => setState(() => _dx = from + (target - from) * curve.value);
-    _settle.addListener(follow);
-    _settle.forward(from: 0).whenCompleteOrCancel(() {
-      _settle.removeListener(follow);
-      curve.dispose();
-      if (mounted) then();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) => GestureDetector(
-        // TalkBack gets the swipes as named actions on the head.
-        excludeFromSemantics: true,
-        onHorizontalDragStart: _start,
-        onHorizontalDragUpdate: _update,
-        onHorizontalDragEnd: (d) => _end(d, box.maxWidth),
-        child: AnimatedBuilder(
-          animation: _peek,
-          builder: (context, child) {
-            final dx = _dragging
-                ? _give(_dx)
-                : _leaving || _settle.isAnimating
-                ? _dx
-                : _give(_peekAt(_peek.value));
-            return ClipRect(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ExcludeSemantics(
-                      child: dx < 0
-                          ? const SwipeStrip.skip()
-                          : _left > 0
-                          ? SwipeStrip.left(_left)
-                          : widget.doneLabel == 'Go'
-                          ? const SwipeStrip.go()
-                          : const SwipeStrip.done(),
-                    ),
-                  ),
-                  Transform.translate(offset: Offset(dx, 0), child: child),
-                ],
-              ),
-            );
-          },
-          child: _card(),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SwipeBand(
+    onDone: widget.onDone,
+    onSkip: widget.onSkip,
+    itemsLeft: _left,
+    onItemsLeft: _ask,
+    go: widget.doneLabel == 'Go',
+    peek: true,
+    child: _card(),
+  );
 
   Widget _card() => DecoratedBox(
     decoration: const BoxDecoration(
@@ -1228,7 +1179,9 @@ class _BandState extends State<_Band> with TickerProviderStateMixin {
         '${widget.onSkip == null ? '' : ', '
                   'left for ${widget.skipLabel.toLowerCase()}'}.',
     customSemanticsActions: {
-      CustomSemanticsAction(label: widget.doneLabel): _done,
+      CustomSemanticsAction(label: widget.doneLabel): _left == 0
+          ? widget.onDone
+          : _ask,
       if (widget.onSkip != null)
         CustomSemanticsAction(label: widget.skipLabel): widget.onSkip!,
     },
