@@ -24,6 +24,7 @@ import '../../ui/day_strip.dart';
 import '../../ui/edit_sheets.dart';
 import '../../ui/minute_tick.dart';
 import '../../ui/routine_trend.dart';
+import '../../view/format.dart' show inLine;
 import '../../view/days.dart';
 import '../../view/local_logs.dart';
 import '../../view/routine_day.dart' show newestRuns;
@@ -181,7 +182,10 @@ class _DaysPageState extends State<DaysPage> {
     if (await showRunSheet(
       context,
       title: c.name,
-      when: c.arrival == null ? day : '$day · arrived ${c.time}',
+      when: switch (c.arrival) {
+        final arrival? => '$day · ${inLine(arrival)}',
+        null => day,
+      },
       name: c.name,
     )) {
       await services.edits.deleteRun(c.run, name: c.name);

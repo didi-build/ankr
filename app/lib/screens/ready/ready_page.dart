@@ -18,6 +18,7 @@ import '../../theme/rhythm.dart';
 import '../../ui/drag_sheet.dart';
 import '../../ui/minute_tick.dart';
 import 'ready_screen.dart';
+import 'retime_sheet.dart';
 
 class ReadyPage extends StatefulWidget {
   const ReadyPage({super.key, required this.runId, required this.onClose});
@@ -111,7 +112,22 @@ class _ReadyPageState extends State<ReadyPage> {
     if (left > 0) _over = Timer(Duration(milliseconds: left + 50), _load);
   }
 
-  Future<void> _act(ReadyAction action, {String? taskId}) async {
+  /// "at 8:30" at the top: the time to be there changed (ADR 0046).
+  Future<void> _retime() async {
+    final run = _run;
+    if (run == null || run.done) return;
+    final services = AppScope.of(context);
+    final minutes = await showRetimeSheet(
+      context,
+      run: run,
+      now: services.clock.now(),
+      zone: services.zone.value,
+    );
+    if (minutes == null || minutes == 0 || !mounted) return;
+    await _act(ReadyAction.retime, at: minutes);
+  }
+
+  Future<void> _act(ReadyAction action, {String? taskId, int? at}) async {
     if (_busy) return;
     _busy = true;
     final services = AppScope.of(context);
@@ -120,6 +136,7 @@ class _ReadyPageState extends State<ReadyPage> {
         widget.runId,
         action,
         taskId: taskId,
+        at: at,
       );
       if (!mounted) return;
       if (run != null) _show(run);
@@ -201,7 +218,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onPick: (id) => _act(ReadyAction.pick, taskId: id),
         onArrival: () => _act(ReadyAction.arrival),
         onLeave: () => _act(ReadyAction.leave),
-        onNotLeft: () => _act(ReadyAction.notLeft),
+        onRetime: _retime,
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
         onMove: _move,

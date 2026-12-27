@@ -329,7 +329,7 @@ void main() {
     // In view once opened. Scrolling to it would also swipe the day's pages sideways.
     await tester.tap(pressLabelled('Edit Gym'));
     await tester.pumpAndSettle();
-    expect(find.text('Friday · arrived 8:33'), findsOneWidget);
+    expect(find.text('Friday · at the gym 8:33'), findsOneWidget);
     await tap(find.text('Delete gym'));
     await tap(find.text('Tap again to delete'));
     expect(find.text('Gym deleted'), findsOneWidget);

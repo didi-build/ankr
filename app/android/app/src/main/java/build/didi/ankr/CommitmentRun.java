@@ -16,29 +16,32 @@ import java.util.List;
  * <pre>
  *   RINGING ──In 5 min──▶ SNOOZED ──(5 min)──▶ RINGING
  *   RINGING ──10 min, no answer──▶ QUIET (the notification stays)
- *   RINGING, SNOOZED or QUIET ──Start──▶ STARTED ──I'm at the gym / no gym──▶ DONE
+ *   RINGING, SNOOZED or QUIET ──Start──▶ STARTED ──Head out, or the last step──▶ DONE
  *   any of them ──Not today, or the commitment is over (ADR 0038)──▶ DONE
  * </pre>
  *
  * The checklist (locked board screen, "Get ready checklist"): the current task is the first open
  * one, unless one was tapped. Done (swipe right) and skip (swipe left) end the current task; a
  * tapped task moves up to just before the current one and becomes current (a skipped one comes
- * back). After the tasks, or tapped early, "I'm at the gym" is current: swipe right to arrive,
- * left for no gym today. Each task records when it became current and when it ended.
+ * back). Heading out is the end of it (ADR 0046): nobody is asked to say they arrived. Each task
+ * records when it became current and when it ended.
  *
  * A run can also be made by hand (ADR 0042): its alarm carries "once". A list started with no set
  * time has no countdown, a routine on its own has no arrival and is over after its last step, and
  * something with only a name is just logged. Steps already done that day come in as done, first on
  * the list; they belong to the run they were done in, so this one doesn't record them.
  *
- * With a trip (ADR 0043) the alarm carries "leaveAt", and "Head out" comes between the tasks and the
- * arrival: everything counts down to leaving, then to the start. Swiped right it is left, and the
- * arrival is current whatever is still open; "not yet" takes it back. Something set just once
- * carries "oneTime": its name is its own, not a usual place.
+ * With a trip (ADR 0043) the alarm carries "leaveAt", and "Head out" comes after the tasks: everything
+ * counts down to leaving, and swiped right the list is over, whatever is still open. Without one it
+ * is over after its last task. Something set just once carries "oneTime": its name is its own, not a
+ * usual place.
  *
  * A routine started right away against a time (ADR 0044) carries "aim" in its "once": "startAt" is when
  * to be ready ("ready"), or to be there ("there", with a trip). It counts down and ends on "I'm ready"
- * or "I'm there". Steps left out before it started carry "leftOut" and come in as skipped.
+ * or "Head out". Steps left out before it started carry "leftOut" and come in as skipped.
+ *
+ * The time can move while the list runs ({@link #retime}), for this run only. A step that takes so
+ * long that the next one should have started gets one small buzz ({@link #behindAt}).
  *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
@@ -46,7 +49,7 @@ import java.util.List;
 final class CommitmentRun {
     enum Phase { RINGING, SNOOZED, QUIET, STARTED, DONE }
 
-    /** The current item when it is the arrival ("I'm at the gym"), not a task. */
+    /** The current item when it is "I'm ready", not a task: only against a time to be ready by. */
     static final String ARRIVAL = "arrival";
     /** The current item when it is "Head out". */
     static final String LEAVE = "leave";
@@ -77,6 +80,11 @@ final class CommitmentRun {
         /** Done, and not on this list. */
         boolean carried() {
             return earlierAt > 0 && at == earlierAt && "done".equals(status);
+        }
+
+        /** The step out of the door, where a commitment has one instead of a trip. */
+        boolean goesOut() {
+            return "out".equals(id) || name.toLowerCase(java.util.Locale.ROOT).startsWith("head out");
         }
 
         /** Done earlier today, at {@code when}: it needn't be done again. */
@@ -125,10 +133,12 @@ final class CommitmentRun {
     long updatedAt;
     /** The tapped task (or {@link #LEAVE}), while open; else the first open task is current. */
     String currentId;
-    /** "I'm at the gym" was tapped before the tasks were through. */
+    /** "I'm ready" was tapped before the tasks were through. */
     boolean arrivalFirst;
-    /** When "Head out" was swiped; 0 while not left. */
+    /** When it was over: "Head out" swiped, or without a trip the last task ended; 0 before that. */
     long leftAt;
+    /** The task the falling-behind buzz was given for: one buzz each. */
+    String nudgedFor;
     long arrivedAt;
     boolean noGym;
 
@@ -177,11 +187,12 @@ final class CommitmentRun {
             carriedFirst();
             return;
         }
-        boolean been = last.arrivedAt > 0 && !last.ofRoutine();
+        boolean been = last.went() && !last.ofRoutine();
+        long wentAt = last.leftAt > 0 ? last.leftAt : last.arrivedAt;
         boolean all = true;
         for (Task t : tasks) {
             if (been) {
-                if (t.carried() && t.at <= last.arrivedAt) {
+                if (t.carried() && t.at <= wentAt) {
                     t.status = "open";
                     t.at = 0;
                     t.earlierAt = 0;
@@ -272,13 +283,14 @@ final class CommitmentRun {
         return leaveAt() > 0;
     }
 
-    boolean left() {
-        return leftAt > 0;
+    /** It happened: headed out, ready, or said to have arrived before ADR 0046. */
+    boolean went() {
+        return leftAt > 0 || arrivedAt > 0;
     }
 
     /** Still to head out. */
     boolean toLeave() {
-        return trip() && !left();
+        return trip() && leftAt == 0;
     }
 
     /**
@@ -299,7 +311,7 @@ final class CommitmentRun {
         phase = Phase.DONE;
     }
 
-    /** What the minutes count down to: leaving, then the start. */
+    /** What the minutes count down to: leaving, or the start without a trip. */
     long target() {
         return toLeave() ? leaveAt() : startAt();
     }
@@ -319,21 +331,106 @@ final class CommitmentRun {
         return alarm.optJSONObject("homeBy");
     }
 
-    /** "I'm heading out", from the banner or the list: the arrival is current. */
+    /** "I'm heading out", from the banner or the list: it is over, whatever is still open. */
     void headOut(long now) {
         if (!toLeave() || phase == Phase.DONE) return;
         leftAt = now;
-        currentId = null;
-        arrivalFirst = false;
+        phase = Phase.DONE;
+        nextAt = 0;
     }
 
-    /** "Not yet": back home, with the list as it was. */
-    void notLeft(long now) {
-        if (phase == Phase.DONE || !left()) return;
-        leftAt = 0;
-        currentId = null;
-        arrivalFirst = false;
-        markStarted(now);
+    /**
+     * The time to be there (or ready) moves by {@code minutes}, and when to leave and the end with it,
+     * in this run only. Nothing without a time, or to one whose end is past.
+     */
+    void retime(int minutes, long now) {
+        long by = minutes * 60_000L;
+        if (phase == Phase.DONE || !countdown() || by == 0 || endAt() + by <= now) return;
+        try {
+            long leave = leaveAt();
+            long end = endAt();
+            alarm.put("startAt", startAt() + by).put("endAt", end + by);
+            if (leave > 0) alarm.put("leaveAt", leave + by);
+            // The day tells from this when a list made by hand is over.
+            if (byHand()) once().put("endAt", once().optLong("endAt") + by);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        nudgedFor = null;
+    }
+
+    // --- Falling behind (ADR 0046) --------------------------------------------------------------
+
+    /** What the buzz says: the step to start now, and what it costs not to. */
+    static final class Behind {
+        /** "Brush teeth now" */
+        final String title;
+        /** "or Shower won't fit" */
+        final String text;
+
+        Behind(String title, String text) {
+            this.title = title;
+            this.text = text;
+        }
+    }
+
+    /** The open task after the current one, or null. */
+    private Task nextTask() {
+        Task current = asTask(current());
+        if (current == null) return null;
+        for (Task t : tasks) if (t.open() && t != current) return t;
+        return null;
+    }
+
+    /**
+     * When to say that the next task should be starting: the last moment that still leaves time for it
+     * and all after it, or, when that is past already, once the current one has had its minutes. 0
+     * when there is nothing to say: no time to make, nothing after the current task, said already, or
+     * so close to leaving that "Leave in 5 min" says it.
+     */
+    long behindAt() {
+        if (phase != Phase.STARTED || !countdown()) return 0;
+        Task current = asTask(current());
+        if (current == null || nextTask() == null || current.id.equals(nudgedFor)) return 0;
+        long after = CommitmentText.sum(taskMinutes()) - current.minutes;
+        long at = Math.max(target() - after * 60_000L,
+                current.startedAt + current.minutes * 60_000L);
+        long call = lastCall();
+        long until = call > 0 ? call - CommitmentAlarms.LEAVE_SOON_MINUTES * 60_000L : target();
+        return at < until ? at : 0;
+    }
+
+    /** The words for {@link #behindAt}, if the next task started at {@code now}. */
+    Behind behind(long now) {
+        Task current = asTask(current());
+        Task next = nextTask();
+        if (current == null || next == null) return null;
+        String title = next.name + " now";
+        // Getting out of the door can't be dropped: its minutes are kept, and it is never the cost.
+        int left = CommitmentText.minutesUntil(target(), now);
+        List<Task> after = new ArrayList<>();
+        for (Task t : tasks) {
+            if (!t.open() || t == current) continue;
+            if (t.goesOut()) left -= t.minutes;
+            else after.add(t);
+        }
+        int used = 0;
+        List<Task> lost = new ArrayList<>();
+        for (Task t : after) {
+            used += t.minutes;
+            if (used > left) lost.add(t);
+        }
+        if (lost.contains(next) || next.goesOut() && left < 0) {
+            return new Behind(title, "You're " + (used - left) + " min behind");
+        }
+        if (lost.size() == 1) return new Behind(title, lost.get(0).name + " won't fit");
+        if (!lost.isEmpty()) {
+            return new Behind(title, lost.get(0).name + " and " + (lost.size() - 1)
+                    + " more won't fit");
+        }
+        Task last = after.isEmpty() ? null : after.get(after.size() - 1);
+        return new Behind(title, last == null || last == next ? "to stay on track"
+                : "or " + last.name + " won't fit");
     }
 
     /** A tap on "Head out" before the tasks are through: it becomes current. */
@@ -386,16 +483,15 @@ final class CommitmentRun {
         return null;
     }
 
-    /** The current task's id, {@link #LEAVE}, {@link #ARRIVAL}, or null once done. */
+    /** The current task's id, {@link #LEAVE}, {@link #ARRIVAL}, or null once nothing is left. */
     String current() {
-        if (phase == Phase.DONE || alone() && firstOpen() == null) return null;
+        if (phase == Phase.DONE) return null;
         Task tapped = asTask(currentId);
-        if (arrivalFirst) return ARRIVAL;
+        if (arrivalFirst && toBeReady()) return ARRIVAL;
         if (tapped != null && tapped.open()) return tapped.id;
-        if (left()) return ARRIVAL;
         Task first = firstOpen();
         if (first != null && !LEAVE.equals(currentId)) return first.id;
-        return toLeave() ? LEAVE : ARRIVAL;
+        return trip() ? LEAVE : toBeReady() ? ARRIVAL : null;
     }
 
     /** {@code current} when it is a task, else null. */
@@ -428,10 +524,12 @@ final class CommitmentRun {
             return;
         }
         markStarted(now);
+        // Everything was done before: there is nothing to wait for.
+        endIfAllDone(now);
     }
 
     /**
-     * Swipe right on the current item: the task is done, or arrived. A task with small items still
+     * Swipe right on the current item: the task is done, or it's time to go. A task with small items still
      * open stays as it is.
      */
     void done(long now) {
@@ -451,31 +549,24 @@ final class CommitmentRun {
         endIfAllDone(now);
     }
 
-    /** A routine on its own is over after its last step. */
+    /** Without a trip, or a time to be ready by, it is over after its last step. */
     private void endIfAllDone(long now) {
-        if (!alone() || firstOpen() != null) return;
+        if (trip() || toBeReady() || firstOpen() != null) return;
         phase = Phase.DONE;
         nextAt = 0;
-        if (doneCount() > 0) arrivedAt = now;
+        if (!alone()) leftAt = now;
+        else if (doneCount() > 0) arrivedAt = now;
         else noGym = true;
     }
 
     /**
-     * Swipe left on the current item: the task is skipped, or no gym today. Nothing on "Head out",
-     * nor on a one-time arrival or against a time: "Not today" is behind the list's dots.
+     * Swipe left on the current item: the task is skipped. Nothing on "Head out" or "I'm ready":
+     * "Not today" is behind the list's dots.
      */
     void skip(long now) {
         String current = current();
-        if (current == null || LEAVE.equals(current)
-                || ARRIVAL.equals(current) && (oneTime() || aimed())) {
-            return;
-        }
-        if (ARRIVAL.equals(current)) {
-            noGym = true;
-            phase = Phase.DONE;
-            return;
-        }
-        Task t = task(current);
+        Task t = asTask(current);
+        if (t == null) return;
         if (t.earlierAt == 0) {
             end(t, "skipped", now);
         } else {
@@ -495,9 +586,21 @@ final class CommitmentRun {
         nextAt = 0;
     }
 
-    /** Undo on "No gym today": the checklist carries on where it was. */
+    /**
+     * Undo on how it ended: the checklist carries on where it was. After "No gym today" or "Head out"
+     * nothing else changes; where the last task ended it, that one is open again.
+     */
     void reopen(long now) {
-        if (phase != Phase.DONE || !noGym) return;
+        if (phase != Phase.DONE || !noGym && leftAt == 0) return;
+        if (leftAt > 0 && !trip()) {
+            for (Task t : tasks) {
+                if (t.at != leftAt || t.carried()) continue;
+                t.status = "open";
+                t.at = 0;
+                currentId = t.id;
+            }
+        }
+        leftAt = 0;
         noGym = false;
         if (startedAt == 0) {
             start(now);
@@ -518,9 +621,9 @@ final class CommitmentRun {
         return true;
     }
 
-    /** Over, with neither "I'm at the gym" nor "Not today". */
+    /** Over, with neither "Head out" nor "Not today". */
     boolean unanswered() {
-        return phase == Phase.DONE && arrivedAt == 0 && !noGym;
+        return phase == Phase.DONE && !went() && !noGym;
     }
 
     private void end(Task t, String status, long now) {
@@ -597,16 +700,16 @@ final class CommitmentRun {
         markStarted(now);
     }
 
-    /** Where a tapped task goes when the arrival is current: after the done and skipped ones. */
+    /** Where a tapped task goes when none is current: after the done and skipped ones. */
     private int indexAfterLastClosed() {
         int at = 0;
         for (int i = 0; i < tasks.size(); i++) if (!tasks.get(i).open()) at = i + 1;
         return at;
     }
 
-    /** A tap on "I'm at the gym" before the tasks are through: it becomes current. */
+    /** A tap on "I'm ready" before the tasks are through: it becomes current. */
     void pickArrival() {
-        if (phase != Phase.DONE) arrivalFirst = true;
+        if (phase != Phase.DONE && toBeReady()) arrivalFirst = true;
     }
 
     private void markStarted(long now) {
@@ -639,7 +742,7 @@ final class CommitmentRun {
                 .put("skipped", noGym)
                 .put("tasks", events)
                 .put("plan", plan());
-        if (left()) body.put("leftAt", leftAt);
+        if (leftAt > 0) body.put("leftAt", leftAt);
         return byHand() ? body.put("once", once()) : body;
     }
 
@@ -738,6 +841,7 @@ final class CommitmentRun {
                     .put("leftAt", leftAt)
                     .put("arrivedAt", arrivedAt)
                     .put("noGym", noGym)
+                    .put("nudgedFor", nudgedFor == null ? JSONObject.NULL : nudgedFor)
                     .put("tasks", list)
                     .toString();
         } catch (JSONException e) {
@@ -762,6 +866,9 @@ final class CommitmentRun {
             run.leftAt = o.optLong("leftAt");
             run.arrivedAt = o.optLong("arrivedAt");
             run.noGym = o.optBoolean("noGym");
+            run.nudgedFor = o.isNull("nudgedFor") ? null : o.optString("nudgedFor", null);
+            // On the way when the app was updated to end there (ADR 0046).
+            if (run.leftAt > 0) run.phase = Phase.DONE;
             JSONArray list = o.optJSONArray("tasks");
             for (int i = 0; list != null && i < list.length(); i++) {
                 JSONObject t = list.getJSONObject(i);

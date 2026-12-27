@@ -753,11 +753,17 @@ export interface CommitmentRun {
   snoozedMinutes: number;
   /** When the checklist was started. */
   startedAt: number | null;
-  /** "Head out", if it had a trip and that was said (ADR 0043). */
+  /**
+   * When the list was over (ADR 0046): "Head out" with a trip (the plan's `leaveAt`), else its last
+   * step. Before that ADR only "Head out", with `arrivedAt` after it.
+   */
   leftAt?: number;
-  /** "I'm at the gym". */
+  /**
+   * "I'm ready", a routine on its own done, or logged by hand. On runs from before ADR 0046 also
+   * "I'm at the gym", which nobody is asked any more.
+   */
   arrivedAt: number | null;
-  /** Swiped "no gym today". */
+  /** "Not today". */
   skipped: boolean;
   tasks: TaskEvent[];
   /**

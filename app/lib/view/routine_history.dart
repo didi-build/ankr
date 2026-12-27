@@ -34,7 +34,7 @@ typedef CommitmentDay = ({
   /// Where its tile sits on the day strip: hours since the day's midnight.
   double hour,
 
-  /// The tile's time: the arrival ("8:28"), or a routine's last ticked step.
+  /// The tile's time: when it was ("8:30"), or a routine's last ticked step.
   String time,
 
   /// "3/5"; empty where no steps were kept.
@@ -93,7 +93,7 @@ RoutineHistoryDay _day(
       if (r.kind == 'commitment')
         if (isRoutine(r))
           ?_alone(day, r, runs, zone)
-        else if (r.body['arrivedAt'] is int)
+        else if (wentAt(r.body) != null)
           ?_commitment(day, r, runs, routines, zone)
         else
           ..._routines(day, r, runs, routines, zone),
@@ -166,7 +166,7 @@ List<CommitmentDay> _routines(
     (r) =>
         r.id != run.id &&
         r.body['commitmentId'] == id &&
-        r.body['arrivedAt'] is int,
+        wentAt(r.body) != null,
   );
   final again = runs.any(
     (r) => (OnceRun.read(r)?.of ?? OnceOf.other) != OnceOf.other,
@@ -199,7 +199,7 @@ List<CommitmentDay> _routines(
   ];
 }
 
-/// [run]'s commitment, once arrived at.
+/// [run]'s commitment, once gone to.
 CommitmentDay? _commitment(
   String day,
   DayRun run,
@@ -208,8 +208,8 @@ CommitmentDay? _commitment(
   String zone,
 ) {
   final body = run.body;
-  final arrivedAt = body['arrivedAt'];
-  if (arrivedAt is! int) return null;
+  final ended = wentAt(body);
+  if (ended == null) return null;
   final id = body['commitmentId'];
   final plan = planOfRun(
     run,
@@ -234,12 +234,16 @@ CommitmentDay? _commitment(
   // Logged with only its time, there is nothing to count.
   final bare = (OnceRun.read(run) != null || plan.oneTime) && total == 0;
   final started = OnceRun.read(run)?.of == OnceOf.other;
-  final clock = clockTime(arrivedAt, zone);
+  // Its own time, where the list only said when you left for it.
+  final at = body['arrivedAt'] is int || OnceRun.read(run)?.timed == false
+      ? ended
+      : plan.startAt;
+  final clock = clockTime(at, zone);
   return (
     id: run.id,
     run: run,
     name: name,
-    hour: _hour(day, arrivedAt, zone),
+    hour: _hour(day, at, zone),
     time: clock,
     count: bare ? '' : '$done/$total',
     caption: bare
@@ -248,8 +252,8 @@ CommitmentDay? _commitment(
     tasks: lines,
     arrival: started
         ? 'Started $clock'
-        : plan.oneTime
-        ? 'Arrived $clock'
+        : plan.oneTime || body['arrivedAt'] is! int
+        ? wentLine(body, zone)
         : 'At the $place $clock',
     note: carriedNote(before.values, zone),
   );
@@ -313,11 +317,13 @@ CommitmentTrend? buildCommitmentTrend(
             r.day.compareTo(week) >= 0 &&
             r.day.compareTo(today) <= 0)
           () {
-            final arrivedAt = r.body['arrivedAt'];
+            final at = wentAt(r.body);
             final plan = planOfRun(r, c);
-            return arrivedAt is int &&
-                plan != null &&
-                arrivedAt <= plan.startAt;
+            if (at == null || plan == null) return false;
+            final due = r.body['arrivedAt'] is int
+                ? plan.startAt
+                : plan.leaveAt ?? plan.startAt;
+            return at <= due;
           }(),
     ];
 

@@ -204,7 +204,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('counts to leaving, then to the start, then you’re there', (
+    testWidgets('counts to leaving, and Head out is the end of it', (
       tester,
     ) async {
       await open(
@@ -215,30 +215,45 @@ void main() {
       expect(find.text('min\nuntil you leave'), findsOneWidget);
       expect(find.text('20'), findsOneWidget);
       expect(find.text('at 2:42'), findsOneWidget);
+      expect(find.text("I'm there"), findsNothing);
       await swipe(tester, 'Head out', -300);
       expect(phone.steps, isEmpty, reason: 'nothing to skip');
       await swipe(tester, 'Head out', 300);
       expect(phone.steps, ['done']);
-      expect(find.text('min\nuntil it starts'), findsOneWidget);
-      expect(find.text('Headed out'), findsOneWidget);
-      await swipe(tester, "I'm there", -300);
-      expect(phone.steps, ['done']);
-      await swipe(tester, "I'm there", 300);
-      expect(find.text("You're there."), findsOneWidget);
+      expect(find.text('On your way.'), findsOneWidget);
+      expect(find.text('Left 2:40, 2 min early.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('On your way.'), findsNothing);
     });
 
-    testWidgets('not yet: Headed out swiped left goes back', (tester) async {
+    testWidgets('not left after all: Undo goes back to the list', (
+      tester,
+    ) async {
       await open(
         tester,
         link: link,
         run: run(statuses: ready),
       );
       await swipe(tester, 'Head out', 300);
-      await swipe(tester, 'Headed out', -200);
-      await tap(tester, find.text('Not yet'));
-      expect(phone.steps, ['done', 'notLeft']);
+      await tap(tester, find.text('Undo'));
+      expect(phone.steps, ['done', 'reopen']);
       expect(find.text('min\nuntil you leave'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Head out'), findsOneWidget, reason: 'still open');
+    });
+
+    testWidgets('changing when it starts moves leaving with it', (
+      tester,
+    ) async {
+      await open(tester, link: link, run: run());
+      await tap(tester, find.text('at 2:42'));
+      expect(find.text('3:15 pm', findRichText: true), findsOneWidget);
+      await tap(tester, find.bySemanticsLabel('Later'));
+      expect(find.text('Leave by 2:47 · Right on time'), findsOneWidget);
+      await tap(tester, find.text('Set the time'));
+      expect(phone.steps, ['retime 5']);
+      expect(find.text('at 2:47'), findsOneWidget);
     });
 
     testWidgets('Head out tapped early is only made current', (tester) async {
@@ -257,7 +272,8 @@ void main() {
       expect(find.text('min\nuntil you leave'), findsOneWidget);
       services.linkOpened(parseAppLink(link)!);
       await tester.pumpAndSettle();
-      expect(find.text('min\nuntil it starts'), findsOneWidget);
+      expect(find.text('On your way.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
     });
   });
 }
