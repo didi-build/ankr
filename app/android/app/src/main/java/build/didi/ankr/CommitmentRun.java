@@ -43,6 +43,10 @@ import java.util.List;
  * The time can move while the list runs ({@link #retime}), for this run only. A step that takes so
  * long that the next one should have started gets one small buzz ({@link #behindAt}).
  *
+ * Eating is a task too (ADR 0047), {@link #EAT}, with one difference: a log is what counts. Once food is
+ * logged ({@link #ate}) it is "Eating breakfast" until it is swiped done, and swiped left before that it is
+ * brought along ({@link #PACK}) rather than skipped.
+ *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
  */
@@ -53,6 +57,11 @@ final class CommitmentRun {
     static final String ARRIVAL = "arrival";
     /** The current item when it is "Head out". */
     static final String LEAVE = "leave";
+    /** The steps about food (lib/alarms/phone_ready.dart knows the same ids). */
+    static final String EAT = "eat";
+    static final String PACK = "pack";
+    private static final String PACK_NAME = "Pack something to eat";
+    private static final int PACK_MINUTES = 2;
 
     static final class Task {
         final String id;
@@ -66,6 +75,8 @@ final class CommitmentRun {
         long at;
         /** When it was done earlier today, not on this list; 0 if it wasn't. */
         long earlierAt;
+        /** On {@link #EAT}, when the food was logged; 0 before that. */
+        long loggedAt;
 
         Task(String id, String name, int minutes) {
             this.id = id;
@@ -75,6 +86,22 @@ final class CommitmentRun {
 
         boolean open() {
             return "open".equals(status);
+        }
+
+        /** About food: only what was eaten or packed for this list counts on it. */
+        boolean food() {
+            return EAT.equals(id) || PACK.equals(id);
+        }
+
+        /** The eating step with nothing logged yet. */
+        boolean toLog() {
+            return EAT.equals(id) && open() && loggedAt == 0;
+        }
+
+        /** Its name now: "Eat breakfast" is "Eating breakfast" once logged. */
+        String title() {
+            return open() && loggedAt > 0 && name.startsWith("Eat ")
+                    ? "Eating " + name.substring(4) : name;
         }
 
         /** Done, and not on this list. */
@@ -179,7 +206,7 @@ final class CommitmentRun {
             // The very same steps stay done, even once the gym is over (ADR 0043).
             for (Task t : tasks) {
                 Task before = last.task(t.id);
-                if (before != null && "done".equals(before.status) && t.open()
+                if (before != null && !t.food() && "done".equals(before.status) && t.open()
                         && t.name.equals(before.name)) {
                     t.carry(before.at);
                 }
@@ -191,6 +218,7 @@ final class CommitmentRun {
         long wentAt = last.leftAt > 0 ? last.leftAt : last.arrivedAt;
         boolean all = true;
         for (Task t : tasks) {
+            if (t.food()) continue;
             if (been) {
                 if (t.carried() && t.at <= wentAt) {
                     t.status = "open";
@@ -545,6 +573,7 @@ final class CommitmentRun {
             return;
         }
         Task t = task(current);
+        if (t.toLog()) return;
         if (t.itemsLeft() == 0) end(t, "done", now);
         endIfAllDone(now);
     }
@@ -561,12 +590,17 @@ final class CommitmentRun {
 
     /**
      * Swipe left on the current item: the task is skipped. Nothing on "Head out" or "I'm ready":
-     * "Not today" is behind the list's dots.
+     * "Not today" is behind the list's dots. Eating is brought along instead, and once logged it can
+     * only be finished.
      */
     void skip(long now) {
         String current = current();
         Task t = asTask(current);
-        if (t == null) return;
+        if (t == null || t.loggedAt > 0) return;
+        if (EAT.equals(t.id) && t.earlierAt == 0) {
+            eat("bring", PACK_NAME, PACK_MINUTES, now);
+            return;
+        }
         if (t.earlierAt == 0) {
             end(t, "skipped", now);
         } else {
@@ -576,6 +610,59 @@ final class CommitmentRun {
             markStarted(now);
         }
         endIfAllDone(now);
+    }
+
+    /**
+     * When to eat changes (ADR 0047): "before" puts the eating step first and current, "bring" a step to
+     * pack food last, "later" neither. Nothing once food is logged or packed.
+     */
+    void eat(String way, String name, int minutes, long now) {
+        if (phase == Phase.DONE) return;
+        for (Task t : tasks) {
+            if (t.food() && (t.loggedAt > 0 || "done".equals(t.status))) return;
+        }
+        // A step that goes was never done: it leaves no trace, on the list or in what is kept of it.
+        for (int i = tasks.size() - 1; i >= 0; i--) if (tasks.get(i).food()) tasks.remove(i);
+        if (task(currentId) == null && !LEAVE.equals(currentId)) currentId = null;
+        if ("before".equals(way)) {
+            Task before = asTask(current());
+            Task eat = new Task(EAT, name, minutes);
+            tasks.add(before == null ? indexAfterLastClosed() : tasks.indexOf(before), eat);
+            currentId = eat.id;
+            arrivalFirst = false;
+        } else if ("bring".equals(way)) {
+            // Before the step out of the door, where a list ends on one.
+            int at = tasks.size();
+            while (at > 0 && tasks.get(at - 1).open() && tasks.get(at - 1).goesOut()) at--;
+            tasks.add(at, new Task(PACK, name, minutes));
+        }
+        markStarted(now);
+        endIfAllDone(now);
+    }
+
+    /**
+     * Food was logged, eaten {@code minutesAgo}. The eating step is under way, and current; or done, if
+     * that was longer ago than eating takes. False when there is no such step to do.
+     */
+    boolean ate(int minutesAgo, long now) {
+        Task t = task(EAT);
+        if (phase == Phase.DONE || t == null || !t.toLog()) return false;
+        t.loggedAt = now - minutesAgo * 60_000L;
+        if (minutesAgo >= t.minutes) {
+            boolean current = t.id.equals(current());
+            t.status = "done";
+            t.at = now;
+            if (current) {
+                currentId = null;
+                markStarted(now);
+            }
+            endIfAllDone(now);
+            return true;
+        }
+        t.startedAt = t.loggedAt;
+        currentId = t.id;
+        arrivalFirst = false;
+        return true;
     }
 
     /** "Not today", at any point: what was done stays done, and the checklist is over. */
@@ -819,7 +906,8 @@ final class CommitmentRun {
                 .put("status", t.status)
                 .put("startedAt", t.startedAt)
                 .put("at", t.at)
-                .put("earlierAt", t.earlierAt);
+                .put("earlierAt", t.earlierAt)
+                .put("loggedAt", t.loggedAt);
     }
 
     String toJsonString() {
@@ -878,6 +966,7 @@ final class CommitmentRun {
                 task.startedAt = t.optLong("startedAt");
                 task.at = t.optLong("at");
                 task.earlierAt = t.optLong("earlierAt");
+                task.loggedAt = t.optLong("loggedAt");
                 run.tasks.add(task);
             }
             return run;

@@ -11,6 +11,7 @@
 //
 // Pure: no I/O. The rules (ring time, which days) are lib/core/routines.dart.
 
+import '../core/entry_rules.dart' show nextWindowOpensAfterMs;
 import '../core/local_time.dart';
 import '../core/nudges.dart' show morningNudgeMinutes;
 import '../core/routines.dart';
@@ -22,12 +23,15 @@ import '../view/any_time.dart';
 const planDays = 7;
 
 /// The JSON plan for [routines] from [now] in [zone]: alarms still to come, soonest first. [runs]
-/// are today's, the newest copy of each.
+/// are today's, the newest copy of each. Food logged at one of [logs] less than [gapMs] before an alarm
+/// is that list's meal, already eaten (ADR 0047).
 Map<String, Object?> routinePlanFor(
   Routines routines, {
   required String zone,
   required int now,
   List<DayRun> runs = const [],
+  Iterable<int> logs = const [],
+  int gapMs = nextWindowOpensAfterMs,
 }) {
   final here = localParts(now, zone);
   final today = toDayKey(here.year, here.month, here.day);
@@ -136,6 +140,9 @@ Map<String, Object?> routinePlanFor(
               : x.c.date == null
               ? ticks
               : sameSteps(x.c.tasks, runs, before: now),
+          ateAt: logs
+              .where((at) => at <= now && at > x.ringAt - gapMs)
+              .fold(null, (last, at) => last == null || at > last ? at : last),
         ),
       });
     }

@@ -274,7 +274,7 @@ final class ReadyFloat {
         }
         for (CommitmentRun.Task t : run.tasks) {
             if (t.open() && !t.id.equals(current)) {
-                return "Then: " + t.name + "  ~" + t.minutes + " min";
+                return "Then: " + t.title() + "  ~" + t.minutes + " min";
             }
         }
         if (run.trip()) return "Then: Head out at " + WakeAlarms.clock(c, run.leaveAt());
@@ -288,17 +288,20 @@ final class ReadyFloat {
         CommitmentRun.Task task = taskOf(run, current);
         int itemsLeft = task == null ? 0 : task.itemsLeft();
         String name = ready ? CommitmentText.READY
-                : leaving ? "Head out" : task == null ? "" : task.name;
+                : leaving ? "Head out" : task == null ? "" : task.title();
+        // Eating is logged, or brought along (ADR 0047).
+        boolean toLog = task != null && task.toLog();
+        boolean eating = task != null && task.loggedAt > 0;
 
         SwipeBand band = new SwipeBand(c);
         band.addView(itemsLeft > 0
                         ? strip(c, itemsLeft + " LEFT", SKIP_GREY, AlarmViews.MUTED, Gravity.START)
-                        : strip(c, leaving ? "GO" : "DONE", AlarmViews.SEA, AlarmViews.ON,
+                        : strip(c, leaving ? "GO" : toLog ? "LOG" : "DONE", AlarmViews.SEA, AlarmViews.ON,
                                 Gravity.START),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
-        if (task != null) {
-            band.addView(strip(c, "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
+        if (task != null && !eating) {
+            band.addView(strip(c, toLog ? "BRING" : "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
                     new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
         }
@@ -312,7 +315,7 @@ final class ReadyFloat {
         words.setOrientation(LinearLayout.VERTICAL);
         boolean asking = itemsLeft > 0 && task.id.equals(askedFor);
         words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft)
-                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : "NOW"));
+                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : eating ? "LOGGED " + WakeAlarms.clock(c, task.loggedAt) : "NOW"));
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
@@ -330,13 +333,18 @@ final class ReadyFloat {
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
         if (ready) band.setLabels(CommitmentText.READY, null);
         if (leaving) band.setLabels("I'm heading out", null);
+        if (toLog) band.setLabels("Log it", "Bring it");
+        if (eating) band.setLabels("Done", null);
         band.blocked = itemsLeft > 0;
-        band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
+        band.onDone = toLog ? () -> {
+            logFood(c);
+            draw(c);
+        } : itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
             askedFor = current;
             band.announceForAccessibility(ask(itemsLeft));
             draw(c);
         };
-        if (task != null) band.onSkip = () -> step(c, run, "skip");
+        if (task != null && !eating) band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;

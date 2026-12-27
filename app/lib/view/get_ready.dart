@@ -14,6 +14,13 @@ int minutesUntil(int at, int now) {
   return ms >= 0 ? (ms + 59999) ~/ 60000 : -((-ms) ~/ 60000);
 }
 
+/// "3 min ahead", "5 min behind", "right on time"
+String paceWords(int pace) => pace == 0
+    ? 'right on time'
+    : pace < 0
+    ? '${-pace} min behind'
+    : '$pace min ahead';
+
 /// Said when a task is swiped done with [left] small items still open (ADR 0035).
 String itemsFirst(int left) => left == 1
     ? 'Tick or skip the last one first'
@@ -73,13 +80,20 @@ class GetReadyView {
 
   /// What to do now, by name.
   String get nowTitle =>
-      currentTask?.name ?? (run.current == leave ? 'Head out' : arrivalTitle);
+      currentTask?.title ?? (run.current == leave ? 'Head out' : arrivalTitle);
 
   /// The big number: minutes left (or past), or of steps left where there is no start.
   int get bigMinutes => run.countdown ? minutesLeft.abs() : stepsLeft;
 
   /// What the big number counts, on one line: "min until you leave", "min of steps left".
   String get bigUnit => run.countdown ? 'min $unit' : 'min of steps left';
+
+  /// Ahead or behind if the food on the list took [minutes] (ADR 0047).
+  int paceWithFood(int minutes) => paceMinutes(minutesLeft, [
+    for (final t in run.openTasks)
+      if (!isFoodStep(t.id)) t.minutes,
+    minutes,
+  ]);
 
   /// "14 min ahead", "3 min behind", "No rush", "Right on time" to leave.
   String get paceLabel => !run.countdown

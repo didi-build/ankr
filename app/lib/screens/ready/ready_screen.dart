@@ -18,6 +18,9 @@
 // - The time at the top is a button: it moves when to be there, for this list only (ADR 0046).
 // - The arrow by the dots, like Back, shrinks the list into the small header over the app; "Log food"
 //   above the status does that and opens Log food (ADR 0045).
+// - Eating is a step like the others, except that swiped right it opens Log food, and left it is brought
+//   along; once logged, a second swipe right finishes it. A line above "Log food" changes when to eat
+//   (ADR 0047).
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
 //   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
@@ -50,10 +53,12 @@ import '../../ui/press.dart';
 import '../../ui/reorder_handle.dart' show liftedRow;
 import '../../ui/rhythm_button.dart';
 import '../../view/any_time.dart' show whenDone;
+import '../../view/eating.dart';
 import '../../view/format.dart';
 import '../../view/get_ready.dart';
 import 'ready_items.dart';
 import 'swipe_band.dart';
+import 'swipe_strip.dart';
 
 const _gold = Color(0xFFB09C00);
 const _red = RhythmColors.danger;
@@ -70,6 +75,8 @@ class ReadyScreen extends StatelessWidget {
   const ReadyScreen({
     super.key,
     required this.run,
+    this.meal,
+    this.onEat,
     required this.now,
     required this.zone,
     required this.onDone,
@@ -88,6 +95,10 @@ class ReadyScreen extends StatelessWidget {
   });
 
   final ReadyRun run;
+
+  /// The meal this list has to do with, or null: "Change" beside it is [onEat] (ADR 0047).
+  final Meal? meal;
+  final ValueChanged<Meal>? onEat;
   final int now;
   final String zone;
   final VoidCallback onDone;
@@ -167,6 +178,12 @@ class ReadyScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             children: [
+              if (meal case final meal?)
+                _MealLine(
+                  title: meal.title,
+                  line: wayLine(run),
+                  onTap: () => onEat?.call(meal),
+                ),
               _LogFood(onTap: onLogFood),
               const SizedBox(height: 14),
               _Status(done: run.doneCount, total: run.total, view: view),
@@ -181,15 +198,28 @@ class ReadyScreen extends StatelessWidget {
     Widget row(ReadyTask t) => t.id == run.current
         ? _Band(
             key: ValueKey('band-${t.id}'),
-            kick: _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
-            title: t.name,
+            kick: switch (t.loggedAt) {
+              final at? => Text(
+                'LOGGED ${clockTime(at, zone)}',
+                style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
+              ),
+              null => _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
+            },
+            title: t.title,
+            note: t.id != eatStepId
+                ? null
+                : !t.toLog
+                ? 'Swipe right when you’ve finished'
+                : view.behind
+                ? 'Short on time? Swipe left to bring it'
+                : 'Swipe right to log it',
             items: t.items,
             onItem: (i, status) => onItem(t.id, i, status),
             marker: const _Ring(),
             onDone: onDone,
-            onSkip: onSkip,
-            doneLabel: 'Done',
-            skipLabel: 'Skip',
+            onSkip: t.loggedAt == null ? onSkip : null,
+            doneLabel: t.toLog ? 'Log' : 'Done',
+            skipLabel: t.toLog ? 'Bring' : 'Skip',
           )
         : t.status == ReadyStatus.done
         ? NotDoneSwipe(
@@ -688,6 +718,64 @@ class _Time extends StatelessWidget {
   );
 }
 
+/// "Breakfast · Before I go, ~20 min", and Change.
+class _MealLine extends StatelessWidget {
+  const _MealLine({
+    required this.title,
+    required this.line,
+    required this.onTap,
+  });
+
+  final String title;
+  final String line;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: '$title: $line. Change when to eat',
+    child: ExcludeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: RhythmColors.ink,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: ' · $line',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w400,
+                        color: RhythmColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 15),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Text(
+              'Change',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: RhythmColors.accentText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Eating doesn't wait for the list: Log food, one tap away.
 class _LogFood extends StatelessWidget {
   const _LogFood({required this.onTap});
@@ -1093,6 +1181,7 @@ class _Band extends StatefulWidget {
     super.key,
     required this.kick,
     required this.title,
+    this.note,
     this.items = const [],
     this.onItem,
     required this.marker,
@@ -1104,6 +1193,9 @@ class _Band extends StatefulWidget {
 
   final Widget kick;
   final String title;
+
+  /// A line under the title: what a swipe does here, where it isn't the usual.
+  final String? note;
 
   /// The task's small items, under its name; [onItem] takes what happened to one.
   final List<ReadyItem> items;
@@ -1141,7 +1233,15 @@ class _BandState extends State<_Band> {
     onSkip: widget.onSkip,
     itemsLeft: _left,
     onItemsLeft: _ask,
-    go: widget.doneLabel == 'Go',
+    right: switch (widget.doneLabel) {
+      'Go' => const SwipeStrip.go(),
+      'Log' => const SwipeStrip.log(),
+      _ => const SwipeStrip.done(),
+    },
+    left: widget.skipLabel == 'Bring'
+        ? const SwipeStrip.bring()
+        : const SwipeStrip.skip(),
+    returns: widget.doneLabel == 'Log',
     peek: true,
     child: _card(),
   );
@@ -1225,6 +1325,18 @@ class _BandState extends State<_Band> {
                     color: RhythmColors.ink,
                   ),
                 ),
+                if (widget.note case final note?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      note,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.3,
+                        color: RhythmColors.accentSoftText,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

@@ -503,6 +503,39 @@ final class CommitmentAlarms {
             default:
                 return readyRun(context, runId);
         }
+        changed(context, run);
+        return readyRun(context, runId);
+    }
+
+    /**
+     * When to eat changes on run {@code runId} (ADR 0047): {@code way} is "before", "bring" or "later", with
+     * the step's name and minutes. Returns the checklist after it, or null if it isn't the current one.
+     */
+    static String readyEat(Context context, String runId, String way, String name, int minutes) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.id.equals(runId)) return null;
+        run.eat(way, name, minutes, System.currentTimeMillis());
+        changed(context, run);
+        return readyRun(context, runId);
+    }
+
+    /**
+     * Food was logged, eaten {@code minutesAgo}: the current run's eating step counts it, also while its
+     * alarm still rings. Returns the checklist if it changed and is started, else null.
+     */
+    static String readyAte(Context context, int minutesAgo) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.ate(minutesAgo, System.currentTimeMillis())) return null;
+        if (run.phase != CommitmentRun.Phase.STARTED && run.phase != CommitmentRun.Phase.DONE) {
+            save(context, run);
+            return null;
+        }
+        changed(context, run);
+        return readyRun(context, run.id);
+    }
+
+    /** After a step on the checklist: keeps it, and sets or stops what follows from it. */
+    private static void changed(Context context, CommitmentRun run) {
         save(context, run);
         if (run.lastCall() == 0 || run.phase == CommitmentRun.Phase.DONE) LeaveSoon.hide(context);
         FallingBehind.hide(context);
@@ -512,7 +545,6 @@ final class CommitmentAlarms {
         } else {
             setOverTimer(context, run);
         }
-        return readyRun(context, runId);
     }
 
     /** Rang 10 minutes with no answer: snoozes itself if it can, else goes quiet. */

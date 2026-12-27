@@ -204,6 +204,71 @@ class FakePhoneReady implements PhoneReady {
   Future<ReadyRun?> running() async => (run?.done ?? true) ? null : run;
 
   @override
+  Future<ReadyRun?> eat(
+    String runId,
+    EatWay way, {
+    required String name,
+    required int minutes,
+  }) async {
+    final r = run!;
+    steps.add('eat ${way.name} $name $minutes');
+    final step = ReadyTask(
+      id: way == EatWay.before ? eatStepId : packStepId,
+      name: name,
+      minutes: minutes,
+      status: ReadyStatus.open,
+    );
+    final rest = r.tasks.where((t) => !isFoodStep(t.id)).toList();
+    final open = rest.indexWhere((t) => t.open);
+    final tasks = switch (way) {
+      EatWay.before => [
+        ...rest.take(open < 0 ? rest.length : open),
+        step,
+        ...rest.skip(open < 0 ? rest.length : open),
+      ],
+      EatWay.bring => [...rest, step],
+      EatWay.later => rest,
+    };
+    return run = _withTasks(r, tasks);
+  }
+
+  @override
+  Future<ReadyRun?> ate(int minutesAgo) async {
+    final r = run;
+    if (r == null || !r.tasks.any((t) => t.toLog)) return null;
+    steps.add('ate $minutesAgo');
+    return run = _withTasks(r, [
+      for (final t in r.tasks)
+        t.toLog
+            ? ReadyTask(
+                id: t.id,
+                name: t.name,
+                minutes: t.minutes,
+                status: ReadyStatus.open,
+                loggedAt: r.startAt - 60 * 60000,
+              )
+            : t,
+    ]);
+  }
+
+  static ReadyRun _withTasks(ReadyRun r, List<ReadyTask> tasks) => ReadyRun(
+    id: r.id,
+    name: r.name,
+    startAt: r.startAt,
+    startedAt: r.startedAt,
+    tasks: tasks,
+    current:
+        tasks.where((t) => t.open).firstOrNull?.id ?? _lastOn(r.leaveAt, r.aim),
+    done: r.done,
+    endAt: r.endAt,
+    countdown: r.countdown,
+    alone: r.alone,
+    leaveAt: r.leaveAt,
+    oneTime: r.oneTime,
+    aim: r.aim,
+  );
+
+  @override
   Future<ReadyRun?> act(
     String runId,
     ReadyAction action, {
@@ -311,6 +376,7 @@ class FakePhoneReady implements PhoneReady {
       tasks: tasks,
       current: current,
       done: done,
+      startedAt: r.startedAt,
       arrivedAt: arrivedAt,
       noGym: noGym,
       endAt: r.endAt,

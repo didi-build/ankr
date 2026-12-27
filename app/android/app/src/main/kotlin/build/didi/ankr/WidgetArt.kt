@@ -50,6 +50,7 @@ object WidgetArt {
     /** How deep the 1×1's water is while getting ready, from the wave's top, of 76. */
     private const val READY_TILE_WATER = 34f
 
+    private const val TAP_TO_LOG = "TAP TO LOG"
     private val fonts = HashMap<Int, Typeface>()
 
     /** Where the water is drawn: on the right (2×1) or along the bottom, and how deep, in dp. */
@@ -149,7 +150,7 @@ object WidgetArt {
             canvas.drawText(ellipsized(name, r.now, room), left, baseline + 46f * s, name)
         }
         bar(canvas, left, w - left, waterTop - 11f * s, 5f * s, r)
-        tapToLog(context, canvas, w, h, s)
+        onWater(context, canvas, r.log?.let { "LOG ${it.uppercase()}" } ?: TAP_TO_LOG, w, h, s)
     }
 
     /** 2×1 getting ready: "22 min", "until gym", the bar; the water on the right with the anchor. */
@@ -283,17 +284,17 @@ object WidgetArt {
         canvas.drawCircle(ax, y, knob / 2f, knobPaint)
         anchor(canvas, ax, y, 16f * s, ON_ACCENT)
 
-        tapToLog(context, canvas, w, h, s)
+        onWater(context, canvas, TAP_TO_LOG, w, h, s)
     }
 
-    /** 2×2: "TAP TO LOG" on the water. */
-    private fun tapToLog(context: Context, canvas: Canvas, w: Float, h: Float, s: Float) {
+    /** 2×2: [words] on the water, what a tap on it does. */
+    private fun onWater(context: Context, canvas: Canvas, words: String, w: Float, h: Float, s: Float) {
         val label = text(context, 700, ON_ACCENT).apply {
             textSize = 12f * s
             letterSpacing = 0.06f
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("TAP TO LOG", w - 14f * s, h - 14f * s, label)
+        canvas.drawText(words, w - 14f * s, h - 14f * s, label)
     }
 
     /** Sea glass water from [top] down, with the wave along its top edge. */

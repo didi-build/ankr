@@ -7,6 +7,7 @@ import 'package:ankr/view/commitment_setup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/any_time_runs.dart';
+import '../support/meals.dart';
 
 void main() {
   // Monday 2026-12-14, 2:22 pm. The gym is on every day, the wake alarm at 7:45.
@@ -18,7 +19,14 @@ void main() {
     commitments: [gym],
   );
   SetupDraft fresh({String day = tomorrow, bool weekly = false}) =>
-      SetupDraft.fresh(r, id: 'new', day: day, now: now, weekly: weekly);
+      SetupDraft.fresh(
+        r,
+        id: 'new',
+        day: day,
+        now: now,
+        meals: noMeals,
+        weekly: weekly,
+      );
 
   test('works backwards: there early, the trip, the steps, the alarm', () {
     final d = fresh();
@@ -99,7 +107,7 @@ void main() {
   });
 
   test('changing one starts from what it is', () {
-    final d = SetupDraft.of(movie(skips: ['gym']));
+    final d = SetupDraft.of(movie(skips: ['gym']), meals: noMeals);
     expect((d.isNew, d.action(now.day)), (false, 'Save'));
     expect(d.skips, {'gym'});
     final x = r.copyWith(commitments: [gym, movie()]);

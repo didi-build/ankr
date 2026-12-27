@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart' show Material;
 import 'package:uuid/uuid.dart';
 
 import '../app_services.dart';
+import '../alarms/phone_ready.dart' show EatWay;
 import '../core/routines.dart';
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
+import '../ui/eat_choices.dart';
 import '../ui/minute_tick.dart';
 import '../ui/press.dart';
 import '../ui/rhythm_button.dart';
@@ -18,6 +20,7 @@ import '../ui/segmented.dart';
 import '../ui/settings_list.dart';
 import '../ui/setup_page.dart';
 import '../view/any_time.dart';
+import '../view/eating.dart';
 import '../view/format.dart';
 import '../view/ready_now.dart';
 import 'any_time.dart';
@@ -45,6 +48,7 @@ Future<bool> openReadyNow(
         routine: routines.first,
         minutes: minutes,
         ticks: carriedTicks(runsNow(services), before: services.clock.now()),
+        meals: mealsNow(services),
       ),
     ),
   );
@@ -89,6 +93,7 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
         runId: runId,
         day: calendarDay(services),
         now: services.clock.now(),
+        zone: _zone,
       ),
     );
     _starting = false;
@@ -136,6 +141,7 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
                   _quick(),
                   if (_plan.there) _trip(now),
                 ]),
+                if (_plan.meal(now, _zone) case final meal?) _eat(meal, now),
                 SetupCard([
                   if (widget.routines.length > 1) ...[
                     _routines(),
@@ -161,6 +167,32 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
       ),
     ),
   );
+
+  Widget _eat(Meal meal, int now) => SetupCard([
+    const Text('When will you eat?', style: setupStrong),
+    Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 10),
+      child: Text(
+        '${meal.title} is around ${minuteAsClock(meal.minutes).time}.',
+        style: setupSmall,
+      ),
+    ),
+    EatChoices(
+      way: _plan.wayFor(meal, now, _zone),
+      minutes: _plan.minutesToEat,
+      quiet: RhythmColors.lineSoft,
+      lineOf: (way) {
+        final spare = _plan.spareWith(way);
+        return way == EatWay.later
+            ? ''
+            : spare < 0
+            ? '${-spare} min too long'
+            : 'fits';
+      },
+      onWay: (way) => _set(_plan.eating(way)),
+      onMinutes: (by) => _set(_plan.eatingBy(by)),
+    ),
+  ]);
 
   Widget _minutes(int now) {
     final minutes = _plan.minutes;

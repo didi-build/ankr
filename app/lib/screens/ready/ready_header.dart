@@ -13,6 +13,7 @@ import '../../theme/rhythm_icons.g.dart';
 import '../../ui/press.dart';
 import '../../view/get_ready.dart';
 import 'swipe_band.dart';
+import 'swipe_strip.dart';
 
 class ReadyHeader extends StatelessWidget {
   const ReadyHeader({
@@ -35,6 +36,9 @@ class ReadyHeader extends StatelessWidget {
     final view = GetReadyView(run, now);
     final task = view.currentTask;
     final itemsLeft = task?.items.where((i) => i.open).length ?? 0;
+    final toLog = run.toLog;
+    // Eating is brought along rather than skipped, and once logged only finished (ADR 0047).
+    final canSkip = task != null && task.loggedAt == null;
     final done = itemsLeft == 0 ? onDone : onOpen;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -53,10 +57,18 @@ class ReadyHeader extends StatelessWidget {
         child: SwipeBand(
           key: ValueKey('header-${run.id}-${run.current}'),
           onDone: onDone,
-          onSkip: task == null ? null : onSkip,
+          onSkip: canSkip ? onSkip : null,
           itemsLeft: itemsLeft,
           onItemsLeft: onOpen,
-          go: run.current == leave,
+          right: run.current == leave
+              ? const SwipeStrip.go()
+              : toLog
+              ? const SwipeStrip.log()
+              : const SwipeStrip.done(),
+          left: toLog
+              ? const SwipeStrip.bring(flat: true)
+              : const SwipeStrip.skip(),
+          returns: toLog,
           child: Semantics(
             container: true,
             button: true,
@@ -65,9 +77,10 @@ class ReadyHeader extends StatelessWidget {
                 'Now: ${view.nowTitle}. Open the list',
             onTap: onOpen,
             customSemanticsActions: {
-              const CustomSemanticsAction(label: 'Done'): done,
-              if (task != null)
-                const CustomSemanticsAction(label: 'Skip'): onSkip,
+              CustomSemanticsAction(label: toLog ? 'Log it' : 'Done'): done,
+              if (canSkip)
+                CustomSemanticsAction(label: toLog ? 'Bring it' : 'Skip'):
+                    onSkip,
             },
             excludeSemantics: true,
             child: Press(onTap: onOpen, child: _row(view)),

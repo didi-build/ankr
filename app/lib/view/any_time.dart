@@ -11,6 +11,7 @@
 //
 // Pure: runs and routines in, run bodies and alarms out.
 
+import '../alarms/phone_ready.dart' show eatStepId, packStepId;
 import '../core/local_time.dart';
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
@@ -290,13 +291,22 @@ class AnyTimeThing {
   }
 }
 
-/// [tasks] as an alarm carries them, `doneAt` on the ones [carried].
+/// [tasks] as an alarm carries them, `doneAt` on the ones [carried]. Only a log, at [ateAt], ticks the
+/// eating step (ADR 0047): lunch isn't eaten because breakfast was.
 List<Map<String, Object?>> tasksWithTicks(
   List<RoutineTask> tasks,
-  Map<String, int> carried,
-) => [
-  for (final t in tasks) {...t.toJson(), 'doneAt': ?carried[t.id]},
-];
+  Map<String, int> carried, {
+  int? ateAt,
+}) {
+  int? doneAt(String id) => switch (id) {
+    eatStepId => ateAt,
+    packStepId => null,
+    _ => carried[id],
+  };
+  return [
+    for (final t in tasks) {...t.toJson(), 'doneAt': ?doneAt(t.id)},
+  ];
+}
 
 /// The thing [run] was made for, as it is now in [routines]; from what the run kept once that is
 /// gone.

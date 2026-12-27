@@ -337,6 +337,7 @@ class _AddPageState extends State<AddPage> {
           photos: photos,
         );
       }
+      _services.running.ate(startedAt).ignore();
       if (!mounted) return;
       _update(() {
         _saved = savedWords(

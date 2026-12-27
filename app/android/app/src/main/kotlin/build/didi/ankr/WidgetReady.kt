@@ -28,6 +28,8 @@ data class ReadyLook(
     val leaving: Boolean = false,
     /** Against a time (ADR 0044), what the minutes are: "left to get ready", "until you're due". */
     val aim: String? = null,
+    /** What to log now, when eating is the step: "breakfast" (ADR 0047). */
+    val log: String? = null,
 ) {
     /** "22", or "+4" once late. */
     val number: String get() = if (minutesLeft >= 0) "$minutesLeft" else "+${-minutesLeft}"
@@ -58,8 +60,9 @@ data class ReadyLook(
                 null -> ""
                 CommitmentRun.ARRIVAL -> CommitmentText.READY
                 CommitmentRun.LEAVE -> "Head out"
-                else -> run.tasks.firstOrNull { it.id == current }?.name ?: ""
+                else -> run.tasks.firstOrNull { it.id == current }?.title() ?: ""
             }
+            val toLog = run.tasks.firstOrNull { it.id == current && it.toLog() }
             val total = run.total()
             return ReadyLook(
                 runId = run.id,
@@ -76,6 +79,7 @@ data class ReadyLook(
                 pace = CommitmentText.pace(run, spare),
                 behind = run.countdown() && spare < 0,
                 now = nowName,
+                log = toLog?.name?.removePrefix("Eat ")?.removePrefix("a "),
                 progress = if (total == 0) 0f else run.doneCount().toFloat() / total,
             )
         }
