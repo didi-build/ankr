@@ -4,7 +4,7 @@
 // takes a still (or opens the camera app when the live camera can't run), the library and
 // "No photo" lead to the review, a file that isn't a photo is refused with a word why, and Save
 // puts the log in the outbox so Today shows it at once, with no signal, and sends it when the
-// signal is back. How a prepared photo is made is test/add/photo_prep_test.dart's business.
+// signal is back. Once a log is saved, asking for Add again always opens a new one. How a prepared photo is made is test/add/photo_prep_test.dart's business.
 
 import 'dart:typed_data';
 
@@ -16,9 +16,12 @@ import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/outbox.dart';
+import 'package:ankr/links/app_links.dart';
 import 'package:ankr/main.dart';
 import 'package:ankr/screens/add/add_page.dart';
+import 'package:ankr/screens/add/saved.dart';
 import 'package:ankr/screens/add/viewfinder.dart';
+import 'package:ankr/shell/routes.dart';
 import 'package:ankr/ui/orbit_button.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField;
@@ -135,7 +138,8 @@ void main() {
       answers: MemoryAnswerStore(),
       zone: zone,
       clock: clock,
-      newCamera: () => camera,
+      // Each Add has a camera of its own, and disposes it.
+      newCamera: () => camera = FakeCamera(camera.reachable),
       picker: picker,
       prepare: fakePrepare,
       // No phone here: no nudge link to take.
@@ -336,6 +340,82 @@ void main() {
     await tester.tap(shutter);
     await tester.pumpAndSettle();
     expect(pressLabelled('Retake photo 2'), findsOneWidget);
+  });
+
+  /// Logs with "No photo" up to the saved moment, with the time to go back to Today still running.
+  Future<void> saveALog(WidgetTester tester) async {
+    await openAdd(tester);
+    await tester.tap(pressLabelled('No photo'));
+    await tester.pumpAndSettle();
+    server.offline = true;
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Afternoon snack saved'), findsOneWidget);
+  }
+
+  /// A new log is ready to take, and the last one's timer doesn't take it away.
+  Future<void> expectFreshLog(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    expect(find.text('Afternoon snack saved'), findsNothing);
+    expect(find.byKey(const ValueKey('live')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: savedScreenMs));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live')), findsOneWidget);
+    await deliver(tester);
+    // Coming back to the app tried to send again, so the next try may be the longer wait.
+    await tester.pump(const Duration(seconds: 15));
+    expect(services.outbox.items, isEmpty);
+  }
+
+  testWidgets('Log food opens the camera when the phone was put away on the '
+      'saved moment', (tester) async {
+    await saveALog(tester);
+    // Hidden, the app draws nothing: the return to Today comes due with no frame to show it.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(milliseconds: savedScreenMs));
+    services.links.put(const AppLink(AppPage.add));
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await expectFreshLog(tester);
+  });
+
+  testWidgets('Log food opens the camera while the saved moment still shows', (
+    tester,
+  ) async {
+    await saveALog(tester);
+    services.links.put(const AppLink(AppPage.add));
+    await expectFreshLog(tester);
+  });
+
+  testWidgets('the Add button opens the camera while the saved moment still '
+      'shows', (tester) async {
+    await saveALog(tester);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Add a log',
+      ),
+    );
+    await expectFreshLog(tester);
+  });
+
+  testWidgets('Log food keeps a log that isn’t saved yet', (tester) async {
+    await openAdd(tester);
+    await tester.tap(shutter);
+    await tester.pumpAndSettle();
+    services.links.put(const AppLink(AppPage.add));
+    await tester.pumpAndSettle();
+    expect(pressLabelled('Retake photo 1'), findsOneWidget);
   });
 
   testWidgets('the camera stops while the app is hidden', (tester) async {

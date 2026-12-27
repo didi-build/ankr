@@ -6,6 +6,8 @@
 //   toward their side of the nav, Settings pushes in and pops back.
 // - Today and Days stay alive once shown, hidden while out of view, so coming back shows them as
 //   they were (data, scroll). Add and Settings live only while in view.
+// - A page that has done its job (Add, once a log is saved) says so with `finished`: asked for
+//   again, it starts over, even while it is still in view or on its way out.
 // - A sideways drag on Today or Days moves the page with the finger, the neighbour beside it; on
 //   release both snap onto the new page (past a third of the width, or a flick) or back.
 // - The nav stays put; its thumb glides. It hides while a page shows an overlay.
@@ -33,6 +35,7 @@ class ShellScope extends InheritedWidget {
     required this.go,
     required this.setOverlay,
     required this.setBack,
+    required this.finished,
     required super.child,
   });
 
@@ -48,6 +51,9 @@ class ShellScope extends InheritedWidget {
   /// A page with a step of its own to go back to (Add's viewfinder over its review) takes
   /// Android's back while it holds one; null hands back to the shell. Only the page in view can.
   final ValueChanged<VoidCallback?> setBack;
+
+  /// The page has done its job: the next [go] to it starts it over instead of showing this one.
+  final VoidCallback finished;
 
   static ShellScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ShellScope>()!;
@@ -111,9 +117,13 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
   AppPage? _landing;
   double _width = 1;
 
-  final _keys = {
-    for (final page in AppPage.values) page: GlobalKey(debugLabel: page.name),
-  };
+  /// Each page's state lives under its key: a new key starts the page over.
+  final _keys = {for (final page in AppPage.values) page: _newKey(page)};
+
+  static GlobalKey _newKey(AppPage page) => GlobalKey(debugLabel: page.name);
+
+  /// The page that has done its job and starts over when next asked for.
+  AppPage? _finished;
 
   AppPage get current => _current;
 
@@ -146,7 +156,16 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   /// Moves to [page] with its transition.
   void go(AppPage page) {
-    if (page == _current || _snap.isAnimating) return;
+    if (_snap.isAnimating) return;
+    final startOver = page == _finished;
+    if (startOver) {
+      _finished = null;
+      _keys[page] = _newKey(page);
+    }
+    if (page == _current) {
+      if (startOver) setState(() {});
+      return;
+    }
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     setState(() {
       _leaving = _current;
@@ -231,14 +250,19 @@ class AppShellState extends State<AppShell> with TickerProviderStateMixin {
   Widget _page(AppPage page, _Role role) {
     final away = role != _Role.current;
     final parked = role == _Role.parked;
+    final key = _keys[page];
     Widget child = ShellScope(
       page: page,
-      go: go,
+      // A page that was started over has no say any more (its timer may still be due).
+      go: (to) {
+        if (_keys[page] == key) go(to);
+      },
       setOverlay: away ? (_) {} : _setOverlay,
       setBack: away ? (_) {} : _setBack,
+      finished: () => _finished = page,
       child: Builder(builder: (context) => widget.pageBuilder(context, page)),
     );
-    child = KeyedSubtree(key: _keys[page], child: child);
+    child = KeyedSubtree(key: key, child: child);
     child = ExcludeSemantics(
       excluding: away,
       child: IgnorePointer(ignoring: away, child: child),
