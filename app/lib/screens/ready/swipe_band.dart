@@ -21,7 +21,9 @@ class SwipeBand extends StatefulWidget {
     this.onSkip,
     this.itemsLeft = 0,
     this.onItemsLeft,
-    this.go = false,
+    this.right = const SwipeStrip.done(),
+    this.left = const SwipeStrip.skip(),
+    this.returns = false,
     this.peek = false,
   });
 
@@ -35,8 +37,12 @@ class SwipeBand extends StatefulWidget {
   final int itemsLeft;
   final VoidCallback? onItemsLeft;
 
-  /// "GO" rather than "DONE" under it: heading out.
-  final bool go;
+  /// What shows under it, swiped right and left.
+  final SwipeStrip right;
+  final SwipeStrip left;
+
+  /// Swiped right it comes back: [onDone] opens something, and this stays the row it is.
+  final bool returns;
   final bool peek;
 
   @override
@@ -132,7 +138,7 @@ class _SwipeBandState extends State<SwipeBand> with TickerProviderStateMixin {
     final goLeft =
         widget.onSkip != null &&
         (_dx < -width * 0.35 || (speed < -900 && _dx < 0));
-    final stays = goRight && _left > 0;
+    final stays = goRight && (_left > 0 || widget.returns);
     if (stays || _dx < 0) _dx = _give(_dx);
     _animateTo(
       stays
@@ -147,7 +153,7 @@ class _SwipeBandState extends State<SwipeBand> with TickerProviderStateMixin {
         if (goLeft) widget.onSkip?.call();
       },
     );
-    if (stays) widget.onItemsLeft?.call();
+    if (stays) _left > 0 ? widget.onItemsLeft?.call() : widget.onDone();
     _leaving = (goRight && !stays) || goLeft;
   }
 
@@ -186,12 +192,10 @@ class _SwipeBandState extends State<SwipeBand> with TickerProviderStateMixin {
                   Positioned.fill(
                     child: ExcludeSemantics(
                       child: dx < 0
-                          ? const SwipeStrip.skip()
+                          ? widget.left
                           : _left > 0
                           ? SwipeStrip.left(_left)
-                          : widget.go
-                          ? const SwipeStrip.go()
-                          : const SwipeStrip.done(),
+                          : widget.right,
                     ),
                   ),
                   Transform.translate(offset: Offset(dx, 0), child: child),

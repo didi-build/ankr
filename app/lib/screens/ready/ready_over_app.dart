@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../alarms/phone_ready.dart';
 import '../../app_services.dart';
+import '../../links/app_links.dart';
+import '../../shell/routes.dart';
 import '../../ui/minute_tick.dart';
 import 'ready_header.dart';
 
@@ -53,6 +55,11 @@ class _ReadyOverAppState extends State<ReadyOverApp> {
   }
 
   Future<void> _swipe(ReadyAction action) async {
+    // Eating is done by logging it (ADR 0047).
+    if (action == ReadyAction.done && (_services.running.run?.toLog ?? false)) {
+      _services.links.put(const AppLink(AppPage.add));
+      return;
+    }
     final after = await _services.running.swipe(action);
     // The last step was taken: the full list says so, and closes itself.
     if (mounted && after != null && after.done && !after.unanswered) {

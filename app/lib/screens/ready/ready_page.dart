@@ -20,6 +20,9 @@ import '../../shell/routes.dart';
 import '../../theme/rhythm.dart';
 import '../../ui/drag_sheet.dart';
 import '../../ui/minute_tick.dart';
+import '../../view/eating.dart';
+import '../any_time.dart' show mealsNow;
+import 'eat_sheet.dart';
 import 'ready_screen.dart';
 import 'retime_sheet.dart';
 
@@ -123,17 +126,35 @@ class _ReadyPageState extends State<ReadyPage> {
     await _act(ReadyAction.retime, at: minutes);
   }
 
-  Future<void> _act(ReadyAction action, {String? taskId, int? at}) async {
+  /// "Change" beside the meal: when to eat (ADR 0047).
+  Future<void> _eat(Meal meal) async {
+    final run = _run;
+    if (run == null || run.done) return;
+    final answer = await showEatSheet(
+      context,
+      run: run,
+      meal: meal,
+      now: AppScope.of(context).clock.now(),
+    );
+    if (answer == null || !mounted) return;
+    final (:way, :minutes) = answer;
+    final step = way == EatWay.bring ? packStep : meal.step(minutes);
+    await _step(
+      (phone) =>
+          phone.eat(widget.runId, way, name: step.name, minutes: step.minutes),
+    );
+  }
+
+  Future<void> _act(ReadyAction action, {String? taskId, int? at}) =>
+      _step((phone) => phone.act(widget.runId, action, taskId: taskId, at: at));
+
+  /// One change to the checklist at a time, drawn as the phone answers it.
+  Future<void> _step(Future<ReadyRun?> Function(PhoneReady phone) take) async {
     if (_busy) return;
     _busy = true;
     final services = AppScope.of(context);
     try {
-      final run = await services.phoneReady.act(
-        widget.runId,
-        action,
-        taskId: taskId,
-        at: at,
-      );
+      final run = await take(services.phoneReady);
       if (!mounted) return;
       if (run != null) _show(run);
       services.runInbox.pull().ignore();
@@ -203,13 +224,17 @@ class _ReadyPageState extends State<ReadyPage> {
 
   Widget _screen(ReadyRun run) {
     final services = AppScope.of(context);
+    void logFood() => services.links.put(const AppLink(AppPage.add));
     return MinuteTick(
       clock: services.clock,
       builder: (context, now) => ReadyScreen(
         run: run,
+        meal: mealOn(run, mealsNow(services), now, services.zone.value),
+        onEat: _eat,
         now: now,
         zone: services.zone.value,
-        onDone: () => _act(ReadyAction.done, taskId: run.current),
+        onDone: () =>
+            run.toLog ? logFood() : _act(ReadyAction.done, taskId: run.current),
         onSkip: () => _act(ReadyAction.skip, taskId: run.current),
         onPick: (id) => _act(ReadyAction.pick, taskId: id),
         onArrival: () => _act(ReadyAction.arrival),
@@ -220,7 +245,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onMove: _move,
         onMore: () => setState(() => _asking = true),
         onReopen: () => _act(ReadyAction.reopen),
-        onLogFood: () => services.links.put(const AppLink(AppPage.add)),
+        onLogFood: logFood,
         onClose: widget.onClose,
       ),
     );

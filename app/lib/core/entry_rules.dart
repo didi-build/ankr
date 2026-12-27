@@ -68,17 +68,18 @@ List<T> sortEntries<T extends TimedEntry>(Iterable<T> entries) {
 /// Names for one day's entries, given oldest first. The first log is Breakfast if before 11:30;
 /// the first in the lunch window is Lunch and the first in the dinner window is Dinner; any other
 /// log is a snack named by its time.
-List<EntryName> nameEntries(List<TimedEntry> entries, int cutoffMinutes) {
+List<EntryName> nameEntries(List<TimedEntry> entries, int cutoffMinutes) =>
+    namesAt([
+      for (final e in entries) minutesIntoDay(e.startedAt, e.tz, cutoffMinutes),
+    ]);
+
+/// The same, from the entries' [minutes] into the day.
+List<EntryName> namesAt(List<int> minutes) {
   var hadLunch = false;
   var hadDinner = false;
   return [
-    for (var i = 0; i < entries.length; i++)
+    for (final (i, minute) in minutes.indexed)
       () {
-        final minute = minutesIntoDay(
-          entries[i].startedAt,
-          entries[i].tz,
-          cutoffMinutes,
-        );
         if (i == 0 && minute < breakfastBefore) return EntryName.breakfast;
         if (!hadLunch && _inWindow(minute, _lunch)) {
           hadLunch = true;

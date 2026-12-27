@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/local_time.dart' show minuteMs;
 import '../core/types.dart';
 import 'phone_ready.dart';
 
@@ -67,6 +68,15 @@ class RunningList extends ChangeNotifier {
     } finally {
       _busy = false;
     }
+  }
+
+  /// Food was logged, eaten at [at]: the eating step counts it (ADR 0047).
+  Future<void> ate(int at) async {
+    final ago = (_clock.now() - at) ~/ minuteMs;
+    final after = await _phone.ate(ago < 0 ? 0 : ago);
+    if (after == null) return;
+    saw(after);
+    _onStep();
   }
 
   /// The app left the screen: the list floats over what comes next.

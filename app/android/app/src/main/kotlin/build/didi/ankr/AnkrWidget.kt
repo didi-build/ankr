@@ -139,7 +139,7 @@ class AnkrWidget : AppWidgetProvider() {
                     )
                     views.setOnClickPendingIntent(R.id.widget_open, openApp(context))
                 }
-                views.setContentDescription(R.id.widget_log, "Log food")
+                views.setContentDescription(R.id.widget_log, "Log ${ready?.log ?: "food"}")
                 views.setOnClickPendingIntent(R.id.widget_log, logFood(context))
                 manager.updateAppWidget(id, views)
             }

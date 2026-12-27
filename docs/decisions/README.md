@@ -54,3 +54,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0044](./0044-get-ready-now.md)                                                            | A routine can be started right away against a time (proposed)                                    |
 | [0045](./0045-list-as-a-header.md)                                                         | A running list is a header over the app, and food is always one tap away (proposed)              |
 | [0046](./0046-lists-end-on-heading-out.md)                                                 | A list ends on heading out, its time can move, and falling behind gets one small buzz (proposed) |
+| [0047](./0047-choose-when-to-eat.md)                                                       | A plan asks when you will eat, and eating is a step on the list (proposed)                       |

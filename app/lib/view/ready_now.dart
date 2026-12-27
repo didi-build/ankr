@@ -4,9 +4,11 @@
 //
 // Pure: the choices and the time in, the words and what the phone starts out.
 
-import '../core/local_time.dart' show minuteMs;
+import '../alarms/phone_ready.dart' show EatWay;
+import '../core/local_time.dart';
 import '../core/routines.dart';
 import 'any_time.dart';
+import 'eating.dart';
 import 'format.dart';
 
 /// The times offered on the + page, then on the page itself.
@@ -28,6 +30,9 @@ class ReadyNow {
     this.aim = ReadyAim.ready,
     this.tripMinutes = 15,
     this.leftOut = const {},
+    required this.meals,
+    this.eatWay,
+    this.eatMinutes,
   });
 
   final AnyTimeThing routine;
@@ -45,6 +50,13 @@ class ReadyNow {
   /// The steps done today, by task id, with when.
   final Map<String, int> ticks;
 
+  /// What was eaten today, for whether a meal is coming up (ADR 0047).
+  final DayMeals meals;
+
+  /// The answer to "When will you eat?" and the minutes for it; null until picked.
+  final EatWay? eatWay;
+  final int? eatMinutes;
+
   bool get there => aim == ReadyAim.there;
 
   /// The steps done earlier that count here.
@@ -56,6 +68,8 @@ class ReadyNow {
     ReadyAim? aim,
     int? tripMinutes,
     Set<String>? leftOut,
+    EatWay? eatWay,
+    int? eatMinutes,
   }) => ReadyNow(
     routine: routine ?? this.routine,
     minutes: minutes ?? this.minutes,
@@ -63,6 +77,9 @@ class ReadyNow {
     tripMinutes: tripMinutes ?? this.tripMinutes,
     leftOut: leftOut ?? this.leftOut,
     ticks: ticks,
+    meals: meals,
+    eatWay: eatWay ?? this.eatWay,
+    eatMinutes: eatMinutes ?? this.eatMinutes,
   );
 
   ReadyNow inMinutes(int minutes) =>
@@ -87,8 +104,51 @@ class ReadyNow {
 
   int get _trip => there ? tripMinutes : 0;
 
-  /// The minutes of steps to do.
-  int get stepMinutes {
+  // --- Eating (ADR 0047) ----------------------------------------------------------------------------
+
+  /// The meal coming up before this is over, or null: nothing to ask.
+  Meal? meal(int now, String zone) {
+    final here = localParts(now, zone);
+    if (toDayKey(here.year, here.month, here.day) != meals.day) return null;
+    final from = here.hour * 60 + here.minute;
+    return meals
+        .at(from)
+        .due(from: from, to: from + minutes + _openAfterMs ~/ minuteMs);
+  }
+
+  int get minutesToEat => eatMinutes ?? usualEatMinutes;
+
+  /// Minutes to spare with [way]; negative when it is too long.
+  int spareWith(EatWay way) =>
+      minutes - _trip - _readyMinutes - minutesOf(way, minutesToEat);
+
+  EatWay wayFor(Meal meal, int now, String zone) {
+    final here = localParts(now, zone);
+    return eatWay ??
+        firstWay(
+          meal,
+          start: here.hour * 60 + here.minute + minutes,
+          fits: spareWith(EatWay.before) >= 0,
+        );
+  }
+
+  ReadyNow eating(EatWay way) => _with(eatWay: way);
+
+  ReadyNow eatingBy(int delta) => _with(
+    eatMinutes: (minutesToEat + delta).clamp(
+      eatMinutesRange.$1,
+      eatMinutesRange.$2,
+    ),
+  );
+
+  /// The minutes of steps to do, with the food.
+  int stepMinutes(int now, String zone) {
+    final eat = meal(now, zone);
+    return _readyMinutes +
+        (eat == null ? 0 : minutesOf(wayFor(eat, now, zone), minutesToEat));
+  }
+
+  int get _readyMinutes {
     final done = carried;
     return taskMinutes([
       for (final t in routine.tasks)
@@ -113,7 +173,7 @@ class ReadyNow {
       : 'Head out by ${clockTime(leaveAt(now)!, zone)}';
 
   ReadyFit fit(int now, String zone) {
-    final steps = stepMinutes;
+    final steps = stepMinutes(now, zone);
     final spare = minutes - _trip - steps;
     final due = clockTime(dueAt(now), zone);
     if (spare >= 0 && !tripTooLong) {
@@ -153,8 +213,10 @@ class ReadyNow {
     required String runId,
     required String day,
     required int now,
+    required String zone,
   }) {
     final due = dueAt(now);
+    final eat = meal(now, zone);
     final done = carried;
     return {
       'kind': 'commitment',
@@ -168,7 +230,17 @@ class ReadyNow {
       'endAt': due + _openAfterMs,
       'leaveAt': ?leaveAt(now),
       'tasks': [
-        for (final t in tasksWithTicks(routine.tasks, done))
+        for (final t in tasksWithTicks(
+          eat == null
+              ? routine.tasks
+              : withFood(
+                  routine.tasks,
+                  eat,
+                  wayFor(eat, now, zone),
+                  minutesToEat,
+                ),
+          done,
+        ))
           {
             ...t,
             if (leftOut.contains(t['id']) && !done.containsKey(t['id']))

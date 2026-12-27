@@ -7,12 +7,15 @@ import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import '../app_services.dart';
+import '../core/alerts.dart' show nudgeTiming;
 import '../core/local_time.dart';
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
 import '../data/routines_on_phone.dart';
+import '../data/today_on_phone.dart';
 import '../ui/any_time_sheet.dart';
 import '../view/any_time.dart';
+import '../view/eating.dart';
 import '../view/format.dart';
 import '../view/routine_day.dart' show instantOf;
 
@@ -29,6 +32,34 @@ List<DayRun> runsNow(AppServices services) => runsToday(
   outbox: services.outbox,
   day: calendarDay(services),
 );
+
+/// What was logged today and the usual gap, for which meal lands on a plan (ADR 0047).
+DayMeals mealsNow(AppServices services) {
+  final zone = services.zone.value;
+  final now = services.clock.now();
+  final here = localParts(now, zone);
+  final day = calendarDay(services);
+  final minutes = here.hour * 60 + here.minute;
+  final today = todayOnPhone(
+    cache: services.cache,
+    api: services.api,
+    outbox: services.outbox,
+    zone: zone,
+    clock: services.clock,
+  );
+  // Before the day has turned, today's meals are all still to come.
+  if (today == null || today.view.day != day) {
+    return DayMeals(day: day, now: minutes);
+  }
+  return DayMeals.of(
+    day,
+    today.view.entries,
+    zone: zone,
+    cutoffMinutes: today.settings.dayCutoffMinutes,
+    gapMs: nudgeTiming(today.settings.alerts).nudgeAfterMs,
+    now: minutes,
+  );
+}
 
 /// The routines known on this phone.
 Routines? routinesNow(AppServices services) => routinesOnPhone(

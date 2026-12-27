@@ -99,6 +99,21 @@ class AlarmsChannel(
                     )
                 )
             }
+            // When to eat, on a running list, and a log that counts for it (ADR 0047).
+            "readyEat" -> {
+                val run = call.argument<String>("run")
+                val way = call.argument<String>("way")
+                val name = call.argument<String>("name")
+                val minutes = call.argument<Int>("minutes")
+                if (run == null || way == null || name == null || minutes == null) {
+                    result.error("bad_args", "run, way, name and minutes are needed", null)
+                    return
+                }
+                result.success(CommitmentAlarms.readyEat(context, run, way, name, minutes))
+            }
+            "readyAte" -> result.success(
+                CommitmentAlarms.readyAte(context, call.argument<Int>("minutesAgo") ?: 0)
+            )
             // A list started by hand, with no alarm (ADR 0042).
             "readyBegin" -> {
                 val alarm = call.argument<String>("alarm")

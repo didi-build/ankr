@@ -7,10 +7,12 @@
 
 import 'package:flutter/services.dart';
 
+import '../core/alerts.dart' show defaultAlerts, nudgeTiming;
 import '../core/local_time.dart';
 import '../data/data_cache.dart' show freshMs;
 import '../data/queries.dart';
 import '../data/routines_on_phone.dart';
+import '../data/today_on_phone.dart';
 import '../data/today_planner.dart';
 import 'routine_plan.dart';
 
@@ -62,11 +64,20 @@ class RoutinePlanner extends PhonePlanner {
     if (routines == null) return null;
     final here = localParts(now, zone.value);
     final today = toDayKey(here.year, here.month, here.day);
+    final eaten = todayOnPhone(
+      cache: cache,
+      api: api,
+      outbox: outbox,
+      zone: zone.value,
+      clock: clock,
+    );
     return routinePlanFor(
       routines,
       zone: zone.value,
       now: now,
       runs: runsToday(cache: cache, api: api, outbox: outbox, day: today),
+      logs: [...?eaten?.view.entries.map((e) => e.startedAt)],
+      gapMs: nudgeTiming(eaten?.settings.alerts ?? defaultAlerts).nudgeAfterMs,
     );
   }
 }
