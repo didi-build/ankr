@@ -1,7 +1,7 @@
 // Seam: the get-ready checklist (lib/screens/ready/) in the whole app, opened by a commitment
 // alarm's Start link (ankr://app/ready?run=…), against a fake of the phone's checklist
 // (CommitmentRun.java's steps, played in Dart). Proves the link opens it over Today, swipes and
-// taps reach the phone and redraw from its answer, the arrival ends it, Done closes it, and
+// taps reach the phone and redraw from its answer, the last step ends it, its time can move, and
 // leaving the app floats it over other apps until the app is back.
 
 import 'package:ankr/alarms/phone_ready.dart';
@@ -76,7 +76,8 @@ void main() {
     expect(find.text('NOW · '), findsOneWidget);
     expect(find.text('0 of 5'), findsNothing, reason: 'rich text');
     expect(find.text('5 min ahead'), findsOneWidget);
-    expect(find.text("I'm at the gym"), findsOneWidget);
+    expect(find.text('Head out to the gym'), findsOneWidget);
+    expect(find.text("I'm at the gym"), findsNothing, reason: 'nobody asks');
   });
 
   testWidgets(
@@ -128,7 +129,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('No gym today.'), findsNothing);
-    expect(find.text("I'm at the gym"), findsNothing);
+    expect(find.text('Head out to the gym'), findsNothing);
   });
 
   testWidgets('the sheet keeps the list by its button and by back', (
@@ -146,10 +147,10 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Not today'), findsNothing);
-    expect(find.text("I'm at the gym"), findsOneWidget);
+    expect(find.text('Head out to the gym'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text("I'm at the gym"), findsNothing);
+    expect(find.text('Head out to the gym'), findsNothing);
     expect(phone.steps, isEmpty);
   });
 
@@ -179,7 +180,7 @@ void main() {
       done: true,
     );
     await open(tester);
-    expect(find.text("I'm at the gym"), findsNothing);
+    expect(find.text('Head out to the gym'), findsNothing);
     expect(find.text('At the gym.'), findsNothing);
   });
 
@@ -188,7 +189,7 @@ void main() {
       gymRun(startAt: at('2026-12-14T08:30'), endAt: at('2026-12-14T09:30')),
     );
     await open(tester);
-    expect(find.text("I'm at the gym"), findsOneWidget);
+    expect(find.text('Head out to the gym'), findsOneWidget);
     final r = phone.run!;
     phone.run = ReadyRun(
       id: r.id,
@@ -201,7 +202,7 @@ void main() {
     );
     await tester.pump(const Duration(minutes: 91));
     await tester.pumpAndSettle();
-    expect(find.text("I'm at the gym"), findsNothing);
+    expect(find.text('Head out to the gym'), findsNothing);
   });
 
   group('small items', () {
@@ -419,27 +420,54 @@ void main() {
     expect(find.text('Not done'), findsNothing);
   });
 
-  testWidgets('the arrival is acknowledged, then the page closes itself', (
+  testWidgets('the last step ends it, with Undo, then the page closes itself', (
     tester,
   ) async {
     phone.run = gymRun(
       startAt: at('2026-12-14T08:30'),
       statuses: {
-        for (final id in ['teeth', 'clothes', 'water', 'bag', 'out'])
+        for (final id in ['teeth', 'clothes', 'water', 'bag'])
           id: ReadyStatus.done,
       },
     );
     await open(tester);
-    expect(find.textContaining('GYM AT 8:30 · 30 MIN LEFT'), findsOneWidget);
-    await swipe(tester, "I'm at the gym", 300);
-    expect(phone.steps, ['done']);
-    expect(find.text('At the gym.'), findsOneWidget);
-    expect(find.text('Arrived 8:14, 16 min early.'), findsOneWidget);
-    expect(find.text('Done'), findsNothing, reason: 'no page to close');
-    await tester.pump(const Duration(milliseconds: 1800));
+    await swipe(tester, 'Head out to the gym', 300);
+    expect(find.text('All ready.'), findsOneWidget);
+    expect(find.text('Done at 8:18.'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.text('At the gym.'), findsNothing);
+    expect(phone.steps, ['done', 'reopen']);
+    await swipe(tester, 'Head out to the gym', 300);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('All ready.'), findsNothing);
     expect(services.readyRun.value, isNull);
+  });
+
+  testWidgets('the time at the top moves, for this list only (ADR 0046)', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel('at 8:30. Change the time'));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.bySemanticsLabel(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Earlier');
+    await tap('Earlier');
+    expect(find.text('5 min behind'), findsOneWidget, reason: 'said first');
+    for (var i = 0; i < 5; i++) {
+      await tap('Later');
+    }
+    expect(find.text('20 min ahead'), findsOneWidget);
+    expect(phone.steps, isEmpty);
+    await tester.tap(find.text('Set the time'));
+    await tester.pumpAndSettle();
+    expect(phone.steps, ['retime 15']);
+    expect(find.text('at 8:45'), findsOneWidget);
+    expect(find.text('45'), findsOneWidget);
   });
 
   testWidgets('a run the phone no longer has opens nothing', (tester) async {

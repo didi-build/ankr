@@ -34,6 +34,8 @@ import java.util.UUID;
  *   its own run (ADR 0042).
  * - With a trip (ADR 0043) the list counts down to leaving, and {@link LeaveSoon} says so
  *   {@value #LEAVE_SOON_MINUTES} minutes before.
+ * - When the next step should be starting and this one isn't done, {@link FallingBehind} gives one
+ *   small buzz (ADR 0046).
  * - Each change is kept for the app to send ({@link RunOutbox}).
  *
  * Each step is written to the Developer log ("commitment: …").
@@ -46,6 +48,8 @@ final class CommitmentAlarms {
     /** Time to leave soon, and "I'm heading out" on its notification (ADR 0043). */
     static final String ACTION_LEAVE = "build.didi.ankr.COMMITMENT_LEAVE";
     static final String ACTION_HEAD_OUT = "build.didi.ankr.COMMITMENT_HEAD_OUT";
+    /** The next step should be starting (ADR 0046). */
+    static final String ACTION_BEHIND = "build.didi.ankr.COMMITMENT_BEHIND";
     /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
     static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
     static final String EXTRA_ID = "build.didi.ankr.COMMITMENT_ID";
@@ -64,7 +68,8 @@ final class CommitmentAlarms {
     private static final int START_BUTTON = 9204;
     private static final int OVER_ALARM = 9205;
     private static final int LEAVE_ALARM = 9206;
-    // 9207 and 9208 are LeaveSoon's buttons.
+    // 9207 and 9208 are LeaveSoon's buttons, 9210 FallingBehind's tap.
+    private static final int BEHIND_ALARM = 9209;
 
     static final int LEAVE_SOON_MINUTES = 5;
 
@@ -121,8 +126,10 @@ final class CommitmentAlarms {
             am.cancel(runIntent(context));
             am.cancel(overIntent(context));
             am.cancel(leaveIntent(context));
+            am.cancel(behindIntent(context));
         }
         LeaveSoon.hide(context);
+        FallingBehind.hide(context);
         RingService.stop(context, RingService.Kind.COMMITMENT);
         CommitmentBanner.hide(context);
         ReadyFloat.hide(context);
@@ -175,6 +182,7 @@ final class CommitmentAlarms {
         ReadyFloat.hide(context);
         clearNotes(context);
         LeaveSoon.hide(context);
+        FallingBehind.hide(context);
         next.start(System.currentTimeMillis());
         save(context, next);
         log(context, "started " + next.name() + " by hand");
@@ -208,7 +216,7 @@ final class CommitmentAlarms {
                 || !run.commitmentId().equals(alarm.optString("id"))) {
             return false;
         }
-        return !run.byHand() || run.phase == CommitmentRun.Phase.STARTED || run.arrivedAt > 0;
+        return !run.byHand() || run.phase == CommitmentRun.Phase.STARTED || run.went();
     }
 
     private static java.util.Set<String> rang(Context context) {
@@ -286,6 +294,7 @@ final class CommitmentAlarms {
         if (run == null || !run.endIfOver(System.currentTimeMillis())) return;
         save(context, run);
         LeaveSoon.hide(context);
+        FallingBehind.hide(context);
         clearNotes(context);
         log(context, run.name() + " is over: its checklist closed by itself");
     }
@@ -350,7 +359,8 @@ final class CommitmentAlarms {
                     android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        if (inPlace && Settings.canDrawOverlays(context)) {
+        if (inPlace && run.phase == CommitmentRun.Phase.STARTED
+                && Settings.canDrawOverlays(context)) {
             ReadyFloat.show(context, run.id);
             return;
         }
@@ -367,14 +377,32 @@ final class CommitmentAlarms {
         }
     }
 
-    /** "I'm heading out", from {@link LeaveSoon}: the list carries on with the way there. Or "I'm
-     * ready", which ends it. */
+    /** "I'm heading out" or "I'm ready", from {@link LeaveSoon}: either ends the list. */
     static void go(Context context) {
         CommitmentRun run = run(context);
         if (run != null) {
             readyAct(context, run.id, run.toBeReady() ? "ready" : "headOut", null, -1);
         }
         ReadyFloat.refresh(context);
+    }
+
+    /** The current step has gone on into the next one's time: one buzz, unless things moved on. */
+    static void behind(Context context) {
+        CommitmentRun run = run(context);
+        if (run == null) return;
+        long now = System.currentTimeMillis();
+        long at = run.behindAt();
+        if (at == 0 || now < at) {
+            setOverTimer(context, run);
+            return;
+        }
+        CommitmentRun.Behind words = run.behind(now);
+        if (words == null) return;
+        run.nudgedFor = run.current();
+        // Only the phone needs to know: nothing the app or the server keeps has changed.
+        keep(context, run);
+        FallingBehind.show(context, run, words);
+        log(context, "behind: " + words.title + ", " + words.text);
     }
 
     // --- The checklist (the app's screen and the floating card, ReadyFloat) -------------------------
@@ -393,11 +421,11 @@ final class CommitmentAlarms {
 
     /**
      * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
-     * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at
-     * the gym" becomes current), "leave" ("Head out" becomes current), "headOut" (on the way),
-     * "ready" (against a time, done), "notLeft" (not yet), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
+     * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm
+     * ready" becomes current), "leave" ("Head out" becomes current), "headOut" and "ready" (over),
+     * "retime" (the time moves by {@code at} minutes, for this run), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
      * small item at {@code at}, and "move" ({@code taskId} is dragged to place {@code at}).
-     * "notToday" ends it at any point, and "reopen" takes that back (ADR 0038).
+     * "notToday" ends it at any point, and "reopen" takes that back, or "Head out" (ADR 0038, 0046).
      * "done" and "skip" may name the item they were meant for in {@code taskId}: if another is
      * current by now (the notification's "I'm heading out"), nothing happens.
      * Returns the checklist after it, or null if run {@code runId} isn't the current one.
@@ -438,8 +466,10 @@ final class CommitmentAlarms {
             case "ready":
                 run.ready(now);
                 break;
-            case "notLeft":
-                run.notLeft(now);
+            case "retime":
+                run.retime(at, now);
+                // Said for the time as it was.
+                LeaveSoon.hide(context);
                 break;
             case "undo":
                 if (taskId != null) run.undo(taskId, now);
@@ -467,8 +497,9 @@ final class CommitmentAlarms {
         }
         save(context, run);
         if (run.lastCall() == 0 || run.phase == CommitmentRun.Phase.DONE) LeaveSoon.hide(context);
+        FallingBehind.hide(context);
         if (run.phase == CommitmentRun.Phase.DONE) {
-            log(context, run.noGym ? "no " + run.name() + " today" : "arrived at " + run.name());
+            log(context, run.noGym ? "no " + run.name() + " today" : run.name() + ": list done");
             arm(context);
         } else {
             setOverTimer(context, run);
@@ -614,13 +645,15 @@ final class CommitmentAlarms {
 
     /**
      * Ends {@code run} when its commitment is over; a few minutes late is fine, so not exact. Before
-     * that, says when it is almost time to leave or to be ready, to the minute.
+     * that, says when it is almost time to leave or to be ready, and when the next step should be
+     * starting, to the minute.
      */
     private static void setOverTimer(Context context, CommitmentRun run) {
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am == null) return;
         am.cancel(overIntent(context));
         am.cancel(leaveIntent(context));
+        am.cancel(behindIntent(context));
         if (run == null || (run.phase != CommitmentRun.Phase.STARTED
                 && run.phase != CommitmentRun.Phase.QUIET)) {
             return;
@@ -630,6 +663,23 @@ final class CommitmentAlarms {
         if (soon > System.currentTimeMillis()) {
             WakeAlarms.setClock(am, soon, leaveIntent(context), screenIntent(context));
         }
+        long behind = run.behindAt();
+        if (behind > System.currentTimeMillis()) setExact(am, behind, behindIntent(context));
+    }
+
+    /** To the minute, without the clock icon an alarm puts in the status bar. */
+    private static void setExact(AlarmManager am, long at, PendingIntent operation) {
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation);
+        } catch (SecurityException e) {
+            // Exact alarms not allowed (Android 12 without the permission): a little late.
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation);
+        }
+    }
+
+    private static PendingIntent behindIntent(Context context) {
+        Intent intent = new Intent(context, CommitmentReceiver.class).setAction(ACTION_BEHIND);
+        return PendingIntent.getBroadcast(context, BEHIND_ALARM, intent, WakeAlarms.flags());
     }
 
     private static PendingIntent leaveIntent(Context context) {
@@ -702,9 +752,13 @@ final class CommitmentAlarms {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-        prefs(context).edit().putString(RUN, run.toJsonString()).apply();
+        keep(context, run);
         // The widget shows the checklist while it runs (WidgetReady.kt), and the rope after.
         AnkrWidget.refreshAll(context);
+    }
+
+    private static void keep(Context context, CommitmentRun run) {
+        prefs(context).edit().putString(RUN, run.toJsonString()).apply();
     }
 
     private static SharedPreferences prefs(Context context) {

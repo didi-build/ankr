@@ -70,6 +70,23 @@ class OnceRun {
   }
 }
 
+/// When a list with [body] was over with what it was for on: headed out, or its last step done
+/// (ADR 0046), or arrived, on days before that and on what was logged by hand. Null if it wasn't.
+int? wentAt(Map<String, Object?> body) =>
+    body['arrivedAt'] as int? ?? body['leftAt'] as int?;
+
+/// How [body] ended, in words: "Arrived 8:28", "Headed out 2:21", or "Ready 8:18" without a trip.
+String? wentLine(Map<String, Object?> body, String zone) {
+  final at = wentAt(body);
+  if (at == null) return null;
+  final clock = clockTime(at, zone);
+  if (body['arrivedAt'] is int) return 'Arrived $clock';
+  return switch (body['plan']) {
+    {'leaveAt': int _} => 'Headed out $clock',
+    _ => 'Ready $clock',
+  };
+}
+
 /// How far a run made by hand has come.
 enum OnceState {
   /// Set for later today, not started.
@@ -78,7 +95,7 @@ enum OnceState {
   /// Its list is open.
   running,
 
-  /// At the gym, or done getting ready.
+  /// Off to the gym, or done getting ready.
   there,
 
   /// "Not today", or its time passed.
@@ -87,7 +104,7 @@ enum OnceState {
 
 OnceState onceState(DayRun run, OnceRun once, int now) {
   final body = run.body;
-  if (body['arrivedAt'] is int) return OnceState.there;
+  if (wentAt(body) != null) return OnceState.there;
   if (body['skipped'] == true || now >= once.endAt) return OnceState.gone;
   return body['startedAt'] is int ? OnceState.running : OnceState.planned;
 }
@@ -322,7 +339,7 @@ int? startOf(DayRun run) => switch (run.body['plan']) {
 };
 
 /// The steps ticked in the day's [runs] up to [before], by task id, with when: what the next list
-/// starts with. Arriving somewhere uses them up, since what comes after is another outing. [except]
+/// starts with. Going somewhere uses them up, since what comes after is another outing. [except]
 /// is the run asking.
 Map<String, int> carriedTicks(
   Iterable<DayRun> runs, {
@@ -336,7 +353,7 @@ Map<String, int> carriedTicks(
   var since = 0;
   for (final r in others) {
     final of = OnceRun.read(r)?.of ?? OnceOf.commitment;
-    if (r.body['arrivedAt'] case final int at
+    if (wentAt(r.body) case final int at
         when of == OnceOf.commitment && at <= before && at > since) {
       since = at;
     }
@@ -413,7 +430,12 @@ ThingToday thingToday(
             OnceRun(
               of: OnceOf.commitment,
               timed: true,
-              endAt: instantOf(day, commitment?.endMinutes ?? 0, zone),
+              // As long after its start as usual, if that was moved (ADR 0046).
+              endAt: switch ((startOf(r), commitment)) {
+                (final startAt?, final c?) =>
+                  startAt + (c.endMinutes - c.startMinutes) * minuteMs,
+                _ => instantOf(day, commitment?.endMinutes ?? 0, zone),
+              },
             ),
             now,
           );
@@ -423,7 +445,7 @@ ThingToday thingToday(
       case OnceState.planned when once != null:
         planned = r;
       case OnceState.there:
-        final at = body['arrivedAt']! as int;
+        final at = wentAt(body)!;
         if (went == null || at > went) went = at;
       default:
     }

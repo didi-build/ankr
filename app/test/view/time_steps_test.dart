@@ -28,4 +28,11 @@ void main() {
     expect(steps.later(14 * 60 + 20), 14 * 60 + 22);
     expect(steps.earlier(0), 0);
   });
+
+  test('a list already running: any time from now on, in fives', () {
+    const steps = TimeSteps.soon(now: 14 * 60 + 22);
+    expect(steps.later(14 * 60 + 42), 14 * 60 + 45);
+    expect(steps.earlier(14 * 60 + 42), 14 * 60 + 40);
+    expect(steps.earlier(14 * 60 + 24), 14 * 60 + 23);
+  });
 }

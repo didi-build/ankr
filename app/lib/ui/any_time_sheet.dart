@@ -4,7 +4,6 @@
 // (ADR 0040). It answers what was chosen, once it is away.
 
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show TimeOfDay, showTimePicker;
 
 import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
@@ -15,6 +14,7 @@ import '../view/time_steps.dart';
 import 'edit_sheets.dart';
 import 'press.dart';
 import 'rhythm_button.dart';
+import 'time_stepper.dart';
 import 'two_tap_delete.dart';
 
 sealed class AnyTimeChoice {
@@ -111,15 +111,6 @@ class _AnyTimeSheetState extends State<_AnyTimeSheet> {
     _step = step;
     _pick = _times.start(step == _Step.later ? widget.setFor : null);
   });
-
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: _pick ~/ 60, minute: _pick % 60),
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _pick = _times.fit(picked.hour * 60 + picked.minute));
-  }
 
   String get _sub => switch (_step) {
     _Step.ways when widget.setFor != null =>
@@ -227,51 +218,12 @@ class _AnyTimeSheetState extends State<_AnyTimeSheet> {
     required VoidCallback onDone,
     bool quiet = false,
   }) {
-    final (:time, :period) = minuteAsClock(_pick);
     return [
       const SizedBox(height: 6),
-      Row(
-        children: [
-          _Stepper(
-            icon: '−',
-            label: 'Earlier',
-            onTap: () => setState(() => _pick = _times.earlier(_pick)),
-          ),
-          Expanded(
-            child: Press(
-              onTap: _pickTime,
-              label: '$time $period. Pick another time',
-              child: ExcludeSemantics(
-                child: Text.rich(
-                  TextSpan(
-                    text: time,
-                    children: [
-                      TextSpan(
-                        text: ' $period',
-                        style: const TextStyle(fontSize: 20, letterSpacing: 0),
-                      ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: RhythmType.family,
-                    fontSize: 52,
-                    height: 1.1,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 52 * -0.03,
-                    color: RhythmColors.ink,
-                    fontFeatures: RhythmType.tabular,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          _Stepper(
-            icon: '+',
-            label: 'Later',
-            onTap: () => setState(() => _pick = _times.later(_pick)),
-          ),
-        ],
+      TimeStepper(
+        minutes: _pick,
+        steps: _times,
+        onChange: (minutes) => setState(() => _pick = minutes),
       ),
       const SizedBox(height: 12),
       Semantics(
@@ -396,47 +348,6 @@ class ChoiceRow extends StatelessWidget {
               color: RhythmColors.inkMuted,
             ),
           ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final String icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Press(
-    onTap: onTap,
-    label: label,
-    child: SizedBox.square(
-      dimension: 56,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: RhythmColors.ground,
-          shape: BoxShape.circle,
-        ),
-        child: Center(
-          child: ExcludeSemantics(
-            child: Text(
-              icon,
-              style: const TextStyle(
-                fontFamily: RhythmType.family,
-                fontSize: 26,
-                height: 1,
-                fontWeight: FontWeight.w600,
-                color: RhythmColors.ink,
-              ),
-            ),
-          ),
         ),
       ),
     ),

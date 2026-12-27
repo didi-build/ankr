@@ -9,7 +9,7 @@
 // Once there: "Ready for gym · 5 of 5" and "Gym · Arrived 8:28" (early or late is only on Trends). While
 // the checklist runs (until the commitment is over, ADR 0038), the headline is "22 min until gym" with "2 of 5 ready · 3 min ahead".
 //
-// A commitment that didn't happen, by "Not today" or by its time passing with no arrival, isn't
+// A commitment that didn't happen, by "Not today" or by its time passing with no word, isn't
 // shown (Didi, 2026-12-23; ADR 0038). What was ticked of a shared routine on the way stays, under
 // the routine's own name: "Getting ready · 2 of 3" (ADR 0039).
 //
@@ -117,7 +117,7 @@ final class ReadyBlock extends RoutineRow {
     this.finished = false,
     this.runId,
     this.name = '',
-    this.arrivedAt,
+    this.ended,
     this.run,
     this.note,
     this.planned,
@@ -150,8 +150,8 @@ final class ReadyBlock extends RoutineRow {
   final String name;
   final DayRun? run;
 
-  /// "8:28", once there.
-  final String? arrivedAt;
+  /// "Arrived 8:28", "Headed out 2:21" or "Ready 8:18", once gone.
+  final String? ended;
 
   /// "2 steps done this morning": what it started with.
   final String? note;
@@ -183,7 +183,7 @@ final class CommitmentRow extends RoutineRow {
   /// Just once (ADR 0043), and still to come: a tap opens its set-up page.
   final bool edits;
 
-  /// Arrived: drawn quieter.
+  /// Gone to: drawn quieter.
   final bool over;
 
   /// What Delete removes, where no get-ready block above it does.
@@ -193,7 +193,8 @@ final class CommitmentRow extends RoutineRow {
   final DayRun? planned;
 }
 
-/// The trip to a commitment (ADR 0043): "Head out", "30 min trip", then "Headed out".
+/// The trip to a commitment (ADR 0043): "Head out", "30 min trip", then "Headed out", which ends its
+/// list (ADR 0046).
 final class HeadOutRow extends RoutineRow {
   const HeadOutRow({
     required super.time,
@@ -212,7 +213,7 @@ final class HeadOutRow extends RoutineRow {
   /// Said so on the list.
   final bool left;
 
-  /// Arrived: drawn quieter.
+  /// Gone to: drawn quieter.
   final bool over;
 }
 
@@ -360,7 +361,7 @@ RoutineDay buildRoutineDay({
     if (run == null && goneTo(c.id)) continue;
     final body = run?.body ?? const <String, Object?>{};
     // Once it has rung, the start it rang for: a new time set later today doesn't make this
-    // arrival early or late.
+    // going early or late.
     final plan = run == null ? null : keptPlan(run);
     final startAt = plan?.startAt ?? at(c.startMinutes);
     final justOnce = c.date != null;
@@ -386,10 +387,11 @@ RoutineDay buildRoutineDay({
     final done = lines.where((l) => l.done).length + carried.length;
     final rangAt = body['rangAt'];
     final startedAt = body['startedAt'];
-    final arrivedAt = body['arrivedAt'];
-    final arrived = arrivedAt is int;
-    final didNotHappen =
-        !arrived && (body['skipped'] == true || now >= at(c.endMinutes));
+    final ended = wentLine(body, zone);
+    final went = ended != null;
+    // As long after its start as usual, if that was moved on the list (ADR 0046).
+    final endAt = startAt + (c.endMinutes - c.startMinutes) * minuteMs;
+    final didNotHappen = !went && (body['skipped'] == true || now >= endAt);
     if (didNotHappen) {
       final kept = goneTo(c.id) || _plannedFor(byHand, c.id)
           ? allDone(c, routines.shared, body, zone)
@@ -413,12 +415,10 @@ RoutineDay buildRoutineDay({
       }
       continue;
     }
-    final running = startedAt is int && !arrived;
+    final running = startedAt is int && !went;
 
     final String status;
-    if (arrivedAt is int) {
-      status = '$done of $total';
-    } else if (running) {
+    if (went || running) {
       status = '$done of $total';
     } else if (rangAt is int) {
       status = 'Rang ${clockTime(rangAt, zone)}';
@@ -435,16 +435,16 @@ RoutineDay buildRoutineDay({
           at: at(ringMinutes(c)),
           note: carriedNote(carried.values, zone),
           id: c.id,
-          title: arrivedAt is int ? 'Ready for $place' : 'Get ready for $place',
+          title: went ? 'Ready for $place' : 'Get ready for $place',
           status: status,
           tasks: lines,
           progress: running && total > 0 ? done / total : null,
           active: running,
-          finished: arrived,
+          finished: went,
           runId: running ? run!.id : null,
           name: c.name,
-          arrivedAt: arrivedAt is int ? clockTime(arrivedAt, zone) : null,
-          run: arrived ? run : null,
+          ended: ended,
+          run: went ? run : null,
         ),
       );
     }
@@ -458,20 +458,21 @@ RoutineDay buildRoutineDay({
           at: leftAt is int ? leftAt : leaveAt,
           id: c.id,
           left: leftAt is int,
-          over: arrived,
+          over: went,
           line: '${c.tripMinutes} min trip',
         ),
       );
     }
     rows.add(
       CommitmentRow(
-        time: clockOf(c.startMinutes),
+        time: clockTime(startAt, zone),
         at: startAt,
         id: c.id,
         name: c.name,
-        over: arrived,
-        line: arrivedAt is int
-            ? 'Arrived ${clockTime(arrivedAt, zone)}'
+        over: went,
+        // Heading out has a row of its own above.
+        line: went && (body['arrivedAt'] is int || leaveAt == null)
+            ? ended
             : justOnce
             ? [
                 'Just once',
@@ -480,10 +481,10 @@ RoutineDay buildRoutineDay({
                       ? 'rang ${clockTime(rangAt, zone)}'
                       : 'alarm at ${clockOf(ringMinutes(c))}',
               ].join(' · ')
-            : '${clockOf(c.startMinutes)} to ${clockOf(c.endMinutes)} · commitment',
-        edits: justOnce && !arrived,
+            : '${clockTime(startAt, zone)} to ${clockTime(endAt, zone)} · commitment',
+        edits: justOnce && !went,
         // Without steps no block above it can be deleted.
-        run: arrived && justOnce && total == 0 ? run : null,
+        run: went && justOnce && total == 0 ? run : null,
       ),
     );
 
@@ -491,7 +492,6 @@ RoutineDay buildRoutineDay({
       head = _tripHead(
         runId: run!.id,
         until: minutesUntil(leaveAt, now),
-        left: leftAt is int,
         ready: total > 0 ? '$done of $total ready' : null,
         there: '${c.name} at ${clockTime(startAt, zone)}',
       );
@@ -529,17 +529,12 @@ RoutineDay buildRoutineDay({
 ReadyHead _tripHead({
   required String runId,
   required int until,
-  required bool left,
   required String? ready,
   required String there,
 }) => ReadyHead(
   runId: runId,
-  headline: left
-      ? 'On your way'
-      : until > 0
-      ? '$until min until you leave'
-      : 'Time to leave',
-  sub: left ? there : ready ?? there,
+  headline: until > 0 ? '$until min until you leave' : 'Time to leave',
+  sub: ready ?? there,
 );
 
 typedef _Made = ({DayRun run, OnceRun once, OnceState state});
@@ -581,8 +576,8 @@ RoutineDay _byHand(
   final alone = once.of == OnceOf.routine;
   final startAt = plan.startAt;
   final startedAt = body['startedAt'] as int?;
-  final arrivedAt = body['arrivedAt'] as int?;
-  final before = startedAt ?? arrivedAt ?? now;
+  final went = wentAt(body);
+  final before = startedAt ?? went ?? now;
   final ticks = carriedTicks(runs, except: run.id, before: before);
   // Still to come: as My rhythm has it now. Else as it was when it started.
   final tasks = state == OnceState.planned ? thing.tasks : plan.tasks;
@@ -614,7 +609,7 @@ RoutineDay _byHand(
 
   /// What was ticked on this list, once it is over.
   ReadyBlock over(String title, List<ReadyLine> lines, {bool there = false}) {
-    final at = startedAt ?? arrivedAt ?? startAt;
+    final at = startedAt ?? went ?? startAt;
     return ReadyBlock(
       time: clockTime(at, zone),
       at: at,
@@ -625,7 +620,7 @@ RoutineDay _byHand(
       note: there ? note : null,
       finished: true,
       name: there ? name : title,
-      arrivedAt: there && arrivedAt != null ? clockTime(arrivedAt, zone) : null,
+      ended: there ? wentLine(body, zone) : null,
       run: run,
     );
   }
@@ -645,23 +640,32 @@ RoutineDay _byHand(
       );
 
     case OnceState.there when aim != null:
-      final early = minutesUntil(startAt, arrivedAt!);
+      final arrived = body['arrivedAt'] is int;
       final leftAt = body['leftAt'];
+      // Left in time to be there, on a list that ends there (ADR 0046).
+      final early = minutesUntil(
+        arrived ? startAt : plan.leaveAt ?? startAt,
+        went!,
+      );
       return RoutineDay(
         rows: [
           if (ticked.isNotEmpty) over(name, ticked),
           CommitmentRow(
-            time: clockTime(arrivedAt, zone),
-            at: arrivedAt,
+            time: clockTime(went, zone),
+            at: went,
             id: run.id,
-            name: aim == ReadyAim.ready ? 'Ready' : 'Got there',
+            name: aim == ReadyAim.ready
+                ? 'Ready'
+                : arrived
+                ? 'Got there'
+                : 'Headed out',
             over: true,
             // Late is not said on the day.
             line: [
-              if (leftAt is int) 'Left ${clockTime(leftAt, zone)}',
-              early > 0
-                  ? '$early min early'
-                  : 'For ${clockTime(startAt, zone)}',
+              if (arrived && leftAt is int) 'Left ${clockTime(leftAt, zone)}',
+              if (early > 0) '$early min early',
+              if (early <= 0 || !arrived)
+                '${arrived ? 'For' : 'To be there by'} ${clockTime(startAt, zone)}',
             ].join(' · '),
             run: ticked.isEmpty ? run : null,
           ),
@@ -672,13 +676,13 @@ RoutineDay _byHand(
       if (alone) {
         return RoutineDay(rows: [if (ticked.isNotEmpty) over(name, ticked)]);
       }
-      final clock = clockTime(arrivedAt!, zone);
+      final clock = clockTime(went!, zone);
       return RoutineDay(
         rows: [
           if (ticked.isNotEmpty) over('Ready for $place', ticked, there: true),
           CommitmentRow(
             time: clock,
-            at: arrivedAt,
+            at: went,
             id: run.id,
             name: name,
             over: true,
@@ -687,8 +691,8 @@ RoutineDay _byHand(
                 : startedAt == null
                 ? 'Went at $clock'
                 : total == 0
-                ? 'Arrived $clock'
-                : 'Arrived $clock · $done of $total ready',
+                ? wentLine(body, zone)!
+                : '${wentLine(body, zone)} · $done of $total ready',
             run: ticked.isEmpty ? run : null,
           ),
         ],
@@ -741,7 +745,6 @@ RoutineDay _byHand(
             ? _tripHead(
                 runId: run.id,
                 until: minutesUntil(plan.leaveAt!, now),
-                left: body['leftAt'] is int,
                 ready: total > 0 ? '$done of $total ready' : null,
                 there: aim == null
                     ? '$name at ${clockTime(startAt, zone)}'

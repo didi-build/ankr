@@ -28,13 +28,12 @@ import android.widget.TextView;
  * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
- * comes after. With a trip (ADR 0043) "Head out" comes after the tasks, and the minutes are until
- * leaving. The current task's small items sit under it: a tap ticks one (or brings it back), a
+ * comes after. With a trip (ADR 0043) "Head out" comes last, and the minutes are until leaving. The current task's small items sit under it: a tap ticks one (or brings it back), a
  * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
- * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
- * moment and goes away. Once the commitment is over it goes by itself. There is no "not today"
- * here, not even on the arrival: that is only in the app's own list (ADR 0038).
+ * the card's head goes back to the checklist in the app. After "Head out" (or the last task, with
+ * no trip) it says so for a moment and goes away. Once the commitment is over it goes by itself.
+ * There is no "not today" here: that is only in the app's own list (ADR 0038).
  *
  * It reads and changes the same checklist the app does ({@link CommitmentAlarms#readyAct}), so
  * either can carry on where the other stopped. Drawn with Display over other apps, like the
@@ -250,7 +249,7 @@ final class ReadyFloat {
     }
 
     /**
-     * "Then: Water bottle ~2 min", "Then: Head out at 2:25", "Then: I'm at the gym", or null when
+     * "Then: Water bottle ~2 min", "Then: Head out at 2:25", "Then: I'm ready", or null when
      * nothing follows.
      */
     private static String thenLine(Context c, CommitmentRun run, String current) {
@@ -264,19 +263,17 @@ final class ReadyFloat {
                 return "Then: " + t.name + "  ~" + t.minutes + " min";
             }
         }
-        if (run.alone()) return null;
-        return "Then: " + (run.toLeave()
-                ? "Head out at " + WakeAlarms.clock(c, run.leaveAt())
-                : CommitmentText.arrivalLabel(run));
+        if (run.trip()) return "Then: Head out at " + WakeAlarms.clock(c, run.leaveAt());
+        return run.toBeReady() ? "Then: " + CommitmentText.READY : null;
     }
 
     /** The band: NOW, the item, its ~minutes in its risk colour; DONE and SKIP underneath. */
     private static View band(Context c, CommitmentRun run, String current, int left) {
-        boolean arriving = CommitmentRun.ARRIVAL.equals(current);
+        boolean ready = CommitmentRun.ARRIVAL.equals(current);
         boolean leaving = CommitmentRun.LEAVE.equals(current);
         CommitmentRun.Task task = taskOf(run, current);
         int itemsLeft = task == null ? 0 : task.itemsLeft();
-        String name = arriving ? CommitmentText.arrivalLabel(run)
+        String name = ready ? CommitmentText.READY
                 : leaving ? "Head out" : task == null ? "" : task.name;
 
         SwipeBand band = new SwipeBand(c);
@@ -317,7 +314,7 @@ final class ReadyFloat {
             front.addView(mins);
         }
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
-        if (arriving) band.setLabels(run.toBeReady() ? "I'm ready" : "I'm here", null);
+        if (ready) band.setLabels(CommitmentText.READY, null);
         if (leaving) band.setLabels("I'm heading out", null);
         band.blocked = itemsLeft > 0;
         band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
@@ -450,7 +447,7 @@ final class ReadyFloat {
         draw(c);
     }
 
-    /** "At the gym. Arrived 8:14, 16 min early." for a moment, then gone. */
+    /** "On your way. Left 2:21, 4 min early." for a moment, then gone. */
     private static void finish(Context c, CommitmentRun run) {
         FrameLayout frame = showing;
         if (frame == null) return;
@@ -469,18 +466,17 @@ final class ReadyFloat {
         card.setElevation(AlarmViews.dp(c, 12));
         int pad = AlarmViews.dp(c, 16);
         card.setPadding(pad, pad, pad, pad);
-        String title = run.toBeReady() ? "You're ready."
-                : run.oneTime() || run.aimed() ? "You're there."
-                : !run.alone() ? "At the " + run.inLine() + "."
-                : run.noGym ? "Left for now." : "All ready.";
+        String title = run.noGym ? "Left for now."
+                : run.trip() ? "On your way."
+                : run.toBeReady() ? "You're ready." : "All ready.";
         card.addView(AlarmViews.text(c, title, 17, 800, AlarmViews.INK));
-        int early = (int) Math.round((run.startAt() - run.arrivedAt) / 60_000.0);
-        String clock = WakeAlarms.clock(c, run.arrivedAt);
-        String when = run.aimed() ? (run.toBeReady() ? "Ready at " : "Arrived ") + clock
-                + (early > 0 ? ", " + early + " min early." : early == 0 ? ", right on time." : ".")
-                : run.alone() ? (run.noGym ? "" : "Done at " + clock + ".")
-                : "Arrived " + clock + (!run.countdown() ? ". Glad you went." : early > 0 ? ", " + early + " min early." : early < 0
-                        ? ", " + -early + " min late." : ", right on time.");
+        long at = run.leftAt > 0 ? run.leftAt : run.arrivedAt;
+        String clock = WakeAlarms.clock(c, at);
+        // Late is not said: it can't be helped any more.
+        int early = CommitmentText.minutesUntil(run.trip() ? run.leaveAt() : run.startAt(), at);
+        String when = run.noGym ? "" : !run.trip() && !run.toBeReady() ? "Done at " + clock + "."
+                : (run.trip() ? "Left " : "Ready at ") + clock
+                + (early > 0 ? ", " + early + " min early." : early == 0 ? ", right on time." : ".");
         card.addView(AlarmViews.text(c, when, 14, 400, AlarmViews.MUTED));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);

@@ -18,6 +18,8 @@ DayRun gym(
   String id,
   String day, {
   String? arrived,
+  String? left,
+  String? plannedLeave,
   bool skipped = false,
   String? plannedStart,
   List<(String, String, String, String)> tasks = const [],
@@ -32,6 +34,7 @@ DayRun gym(
     'snoozedMinutes': 0,
     'startedAt': at('${day}T08:01'),
     'arrivedAt': arrived == null ? null : at('${day}T$arrived'),
+    'leftAt': ?(left == null ? null : at('${day}T$left')),
     'skipped': skipped,
     'tasks': [
       for (final (taskId, status, from, to) in tasks)
@@ -50,6 +53,7 @@ DayRun gym(
       'plan': {
         'name': 'Gym',
         'startAt': at('${day}T$plannedStart'),
+        'leaveAt': ?(plannedLeave == null ? null : at('${day}T$plannedLeave')),
         'tasks': [
           {'id': 'teeth', 'name': 'Brush my teeth', 'minutes': 3},
           {'id': 'water', 'name': 'Fill my water bottle', 'minutes': 2},
@@ -98,6 +102,29 @@ void main() {
       '8:04',
       'skipped',
       '~5 min',
+    ]);
+  });
+
+  test('headed out: at its own time, on time by when you left (ADR 0046)', () {
+    DayRun run(String id, String day, String left, {String? leave}) =>
+        gym(id, day, left: left, plannedStart: '08:30', plannedLeave: leave);
+    final runs = [
+      run('r1', '2026-12-12', '08:12', leave: '08:10'),
+      run('r2', '2026-12-13', '08:08', leave: '08:10'),
+      run('r3', '2026-12-14', '08:18'),
+    ];
+    final history = buildRoutineHistory(runs, routines, zone);
+    (String, String?) of(String day) {
+      final c = history[day]!.commitments.single;
+      return (c.time, c.arrival);
+    }
+
+    expect(of('2026-12-13'), ('8:30', 'Headed out 8:08'));
+    expect(of('2026-12-14'), ('8:30', 'Ready 8:18'));
+    expect(buildCommitmentTrend(runs, routines, '2026-12-14', zone)!.onTime, [
+      false,
+      true,
+      true,
     ]);
   });
 

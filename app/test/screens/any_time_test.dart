@@ -182,7 +182,8 @@ void main() {
       await tap(tester, find.text('Start anyway'));
       expect(phone.begun.single['leaveAt'], mondayAt('14:17'));
       expect(find.textContaining('past leaving'), findsOneWidget);
-      expect(find.text("I'm there"), findsOneWidget);
+      expect(find.text('Head out'), findsOneWidget);
+      expect(find.text("I'm there"), findsNothing);
     });
 
     testWidgets('back leaves the + page as it was', (tester) async {

@@ -978,7 +978,6 @@ void main() {
 
     ReadyRun list({
       Map<String, ReadyStatus> statuses = const {},
-      int? leftAt,
       String? current,
     }) => ReadyRun(
       id: 'r1',
@@ -986,7 +985,6 @@ void main() {
       startAt: at('2026-12-14T15:00'),
       endAt: at('2026-12-14T16:00'),
       leaveAt: at('2026-12-14T14:25'),
-      leftAt: leftAt,
       oneTime: true,
       done: false,
       current: current,
@@ -1013,15 +1011,6 @@ void main() {
         () => list(statuses: {'teeth': ReadyStatus.done}, current: 'dress'),
       ),
       ('leave', '2026-12-14T14:22', () => list(statuses: all, current: leave)),
-      (
-        'way',
-        '2026-12-14T14:40',
-        () => list(
-          statuses: all,
-          leftAt: at('2026-12-14T14:24'),
-          current: arrival,
-        ),
-      ),
     ]) {
       testWidgets('the list: $name', (tester) async {
         await open(
@@ -1033,5 +1022,21 @@ void main() {
         await expectScreen(tester, 'once-ready-$name');
       });
     }
+
+    testWidgets('the list: another time (ADR 0046)', (tester) async {
+      await open(
+        tester,
+        now: '2026-12-14T14:14',
+        link: 'ankr://app/ready?run=r1',
+        ready: FakePhoneReady(
+          list(statuses: {'teeth': ReadyStatus.done}, current: 'dress'),
+        ),
+      );
+      await tester.tap(find.text('at 2:25'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Later'));
+      await tester.pumpAndSettle();
+      await expectScreen(tester, 'once-ready-retime');
+    });
   });
 }

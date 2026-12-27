@@ -62,10 +62,10 @@ enum ReadyStatus {
   };
 }
 
-/// The current item when it is "I'm at the gym" rather than a task.
+/// The current item when it is "I'm ready" rather than a task: only against a time to be ready by.
 const arrival = 'arrival';
 
-/// The current item when it is "Head out" (ADR 0043).
+/// The current item when it is "Head out" (ADR 0043), the last thing on a list with a trip.
 const leave = 'leave';
 
 /// One commitment's checklist, as the phone has it now.
@@ -103,8 +103,10 @@ class ReadyRun {
   /// The current task's id, [leave], [arrival], or null once done.
   final String? current;
 
-  /// Arrived, no gym today, or [unanswered].
+  /// Headed out, ready, no gym today, or [unanswered].
   final bool done;
+
+  /// "I'm ready", or a routine on its own done.
   final int? arrivedAt;
   final bool noGym;
 
@@ -121,7 +123,7 @@ class ReadyRun {
   /// When to head out (UTC ms); null without a trip (ADR 0043).
   final int? leaveAt;
 
-  /// When "Head out" was swiped; null while still to leave.
+  /// When it was over (ADR 0046): "Head out" swiped, or without a trip the last step ended.
   final int? leftAt;
 
   /// Set for one day only: "Movie", not "the gym".
@@ -130,20 +132,17 @@ class ReadyRun {
   /// A routine started against a time (ADR 0044): [startAt] is when to be ready, or to be there.
   final ReadyAim? aim;
 
-  /// Still to head out: everything counts down to that first.
-  bool get toLeave => leaveAt != null && leftAt == null;
-
-  /// What the minutes count down to: leaving, then the start.
-  int get target => toLeave ? leaveAt! : startAt;
+  /// What the minutes count down to: leaving, or the start without a trip.
+  int get target => leaveAt ?? startAt;
 
   List<ReadyTask> get openTasks => [
     for (final t in tasks)
       if (t.open) t,
   ];
 
-  /// Over with neither "I'm at the gym" nor "Not today": the commitment's time passed, and the
-  /// phone closed the checklist (ADR 0038).
-  bool get unanswered => done && !noGym && arrivedAt == null;
+  /// Over with neither "Head out" nor "Not today": the commitment's time passed, and the phone
+  /// closed the checklist (ADR 0038).
+  bool get unanswered => done && !noGym && arrivedAt == null && leftAt == null;
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
 
@@ -171,24 +170,31 @@ class ReadyRun {
     }
     next.insert(at, task);
     if (current == taskId) now = next.firstWhere((t) => t.open).id;
-    return ReadyRun(
-      id: id,
-      name: name,
-      startAt: startAt,
-      tasks: next,
-      current: now,
-      done: done,
-      arrivedAt: arrivedAt,
-      noGym: noGym,
-      endAt: endAt,
-      countdown: countdown,
-      alone: alone,
-      leaveAt: leaveAt,
-      leftAt: leftAt,
-      oneTime: oneTime,
-      aim: aim,
-    );
+    return _with(tasks: next, current: now);
   }
+
+  /// With its time [minutes] later, or earlier below 0, as CommitmentRun.retime does it: leaving and
+  /// the end move along.
+  ReadyRun retimed(int minutes) => _with(shift: minutes * 60000);
+
+  ReadyRun _with({List<ReadyTask>? tasks, String? current, int shift = 0}) =>
+      ReadyRun(
+        id: id,
+        name: name,
+        startAt: startAt + shift,
+        tasks: tasks ?? this.tasks,
+        current: current ?? this.current,
+        done: done,
+        arrivedAt: arrivedAt,
+        noGym: noGym,
+        endAt: endAt == null ? null : endAt! + shift,
+        countdown: countdown,
+        alone: alone,
+        leaveAt: leaveAt == null ? null : leaveAt! + shift,
+        leftAt: leftAt,
+        oneTime: oneTime,
+        aim: aim,
+      );
 
   /// The snapshot CommitmentRun.snapshot() writes, or null if it can't be read.
   static ReadyRun? fromJson(Object? value) {
@@ -257,26 +263,26 @@ class ReadyRun {
 
 /// A step on the checklist.
 enum ReadyAction {
-  /// Swipe right on the current item: done, or arrived.
+  /// Swipe right on the current item: done, or time to go.
   done,
 
-  /// Swipe left: skipped, or no gym today.
+  /// Swipe left: skipped.
   skip,
 
   /// Tap a task: it becomes current.
   pick,
 
-  /// Tap "I'm at the gym" early: it becomes current.
+  /// Tap "I'm ready" early: it becomes current.
   arrival,
 
   /// Tap "Head out" early: it becomes current.
   leave,
 
-  /// On the way: "I'm there" is current, whatever is still open.
+  /// "I'm heading out" on the banner: the list is over, whatever is still open.
   headOut,
 
-  /// Swipe "Headed out" left, then Not yet: the list is as it was before.
-  notLeft,
+  /// The time moves by some minutes, for this list only (ADR 0046).
+  retime,
 
   /// Swipe a done task left, then Not done: it is open again, and current, its items as they were.
   undo,
@@ -292,7 +298,7 @@ enum ReadyAction {
   /// "Not today", at any point: the checklist is over, what was done stays done (ADR 0038).
   notToday,
 
-  /// Undo on "No gym today": it carries on where it was.
+  /// Undo on "No gym today" or "On your way": it carries on where it was.
   reopen;
 
   /// The step that leaves a small item [status].
@@ -309,7 +315,7 @@ abstract interface class PhoneReady {
   Future<ReadyRun?> load(String runId);
 
   /// Takes one step; answers the checklist after it, or null. [at] is the small item's place in
-  /// [taskId], or where [taskId] is dragged to. For [ReadyAction.done] and [ReadyAction.skip],
+  /// [taskId], where [taskId] is dragged to, or the minutes [ReadyAction.retime] moves it by. For [ReadyAction.done] and [ReadyAction.skip],
   /// [taskId] is the item it was meant for: nothing happens if another is current by now.
   Future<ReadyRun?> act(
     String runId,

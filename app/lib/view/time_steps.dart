@@ -1,9 +1,15 @@
 // The times a sheet's − and + go through (ADR 0042), in minutes after midnight: later today in
-// quarters of an hour, or earlier today in steps of five minutes. Pure.
+// quarters of an hour, and earlier today or for a list already running in steps of five minutes. Pure.
 
 class TimeSteps {
   /// From now back to midnight.
   const TimeSteps.past({required int now}) : first = 0, last = now, step = 5;
+
+  /// Another time for a list that is running (ADR 0046): from the next minute to the end of the day.
+  const TimeSteps.soon({required int now})
+    : first = now + 1,
+      last = 23 * 60 + 55,
+      step = 5;
 
   /// From the first start an alarm can still ring for, [lead] minutes before it, to the end of the
   /// day.

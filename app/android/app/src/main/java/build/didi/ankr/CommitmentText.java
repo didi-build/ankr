@@ -29,7 +29,7 @@ final class CommitmentText {
     }
 
     /**
-     * Minutes left on {@code run}'s countdown: until leaving, then until the start (ADR 0043).
+     * Minutes left on {@code run}'s countdown: until leaving, or the start without a trip (ADR 0043).
      * Below 0 only with a trip or against a time, where being past it is said; the gym's stays at 0.
      */
     static int left(CommitmentRun run, long now) {
@@ -37,14 +37,8 @@ final class CommitmentText {
                 : minutesLeft(run.target(), now);
     }
 
-    /**
-     * Ahead or behind with {@code left} minutes to go: before leaving, what the open tasks leave;
-     * on the way, how early you left, and never ahead once it started.
-     */
+    /** Ahead or behind with {@code left} minutes to go: what the open tasks leave of them. */
     static int spare(CommitmentRun run, int left) {
-        if (run.trip() && run.left()) {
-            return Math.min(minutesUntil(run.leaveAt(), run.leftAt), left);
-        }
         return spare(left, run.taskMinutes());
     }
 
@@ -72,11 +66,8 @@ final class CommitmentText {
                 : left == 0 ? "Time to leave" : -left + " min past leaving";
     }
 
-    /** "I'm at the gym", "I'm there" for something set just once, "I'm ready". */
-    static String arrivalLabel(CommitmentRun run) {
-        if (run.toBeReady()) return "I'm ready";
-        return run.oneTime() || run.aimed() ? "I'm there" : "I'm at the " + run.inLine();
-    }
+    /** What a list against a time to be ready by ends on. */
+    static final String READY = "I'm ready";
 
     /** "3 min ahead", "2 min behind", or "no rush" without a start. */
     static String pace(CommitmentRun run, int spare) {

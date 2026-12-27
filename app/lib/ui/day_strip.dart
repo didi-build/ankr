@@ -1,7 +1,7 @@
 // One day on Looking back › Photos (components/day-strip): each log's dot sits at its true time
 // on a 6 am to 2 am line; photos and times alternate above and below the line, each joined to its
 // dot by a short stem (lib/view/lanes.dart places them). A commitment (the gym) is a tile among
-// them at its arrival time, with its tasks done (ADR 0031).
+// them at its time, with its tasks done (ADR 0031).
 //
 // A tap on any of them opens it inside the card, under the line; a sideways swipe there moves to
 // the day's next or previous one, food or gym, and a second tap closes it (Didi, 2026-12-22).
