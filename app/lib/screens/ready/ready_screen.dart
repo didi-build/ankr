@@ -12,26 +12,24 @@
 //   then, so the swipe explains itself (not with reduced motion). Its small items sit under its
 //   name, each ticked or skipped on its own (ready_items.dart); while one is open the band gives
 //   only a little to the right, springs back, and says how many are left (ADR 0035).
-// - The last row is "I'm at the gym": current after the tasks (or tapped early); swipe right to
-//   arrive, left for no gym today.
-// - With a trip (ADR 0043) the minutes are until you leave, and "Head out" comes between the tasks and
-//   the arrival: swipe right to go. Then the minutes are until the start, and it reads "Headed out",
-//   swiped left for Not yet. Something set just once ends on "I'm there", with nothing on its left:
-//   "Not today" is behind the dots.
+// - With a trip (ADR 0043) the minutes are until you leave, and the last row is "Head out": swipe it
+//   right to go, whatever is still open, and the list is over (ADR 0046). Without one the list is over
+//   after its last task. Nobody is asked to say they arrived.
+// - The time at the top is a button: it moves when to be there, for this list only (ADR 0046).
 // - The arrow by the dots, like Back, shrinks the list into the small header over the app; "Log food"
 //   above the status does that and opens Log food (ADR 0045).
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
 //   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
-// - Then, for a moment: a check that draws itself over "At the gym. Arrived 8:14, 16 min early."
-//   (or "No gym today.", a little longer, with Undo), and the page closes by itself: no page of its own (Didi, 2026-12-22).
+// - Then, for a moment: a check that draws itself over "On your way. Left 2:21, 4 min early." (or "No
+//   gym today."), with Undo, and the page closes by itself: no page of its own (Didi, 2026-12-22).
 //
 // - Started by hand with no set time (ADR 0042), the top counts the minutes of steps left and nothing
 //   is late. Steps done earlier that day come first, ticked, with when; swiped left they say Do
-//   again. A routine on its own has no arrival row: it is over after its last step.
+//   again.
 //
 // - A routine started against a time (ADR 0044) counts down to being ready, ending on "I'm ready", or
-//   to leaving and then being there. What was left out before Start is struck through, a tap away.
+//   to leaving. What was left out before Start is struck through, a tap away.
 //
 // Pure presentation: the checklist and the time come in, steps go out (ReadyPage wires them).
 
@@ -79,7 +77,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onPick,
     required this.onArrival,
     required this.onLeave,
-    required this.onNotLeft,
+    required this.onRetime,
     required this.onUndo,
     required this.onItem,
     required this.onMove,
@@ -95,13 +93,15 @@ class ReadyScreen extends StatelessWidget {
   final VoidCallback onDone;
   final VoidCallback onSkip;
   final ValueChanged<String> onPick;
+
+  /// Tapped "I'm ready" early.
   final VoidCallback onArrival;
 
   /// Tapped "Head out" early.
   final VoidCallback onLeave;
 
-  /// Not on the way after all.
-  final VoidCallback onNotLeft;
+  /// The time at the top: opens the sheet that moves it.
+  final VoidCallback onRetime;
   final ValueChanged<String> onUndo;
 
   /// Task [taskId]'s small item [index] is now [status].
@@ -113,7 +113,7 @@ class ReadyScreen extends StatelessWidget {
   /// The dots at the top: opens [NotTodaySheet].
   final VoidCallback onMore;
 
-  /// Takes "No gym today" back.
+  /// Takes "No gym today" or "On your way" back.
   final VoidCallback onReopen;
 
   /// Opens Log food, with the list as the header over it (ADR 0045).
@@ -146,6 +146,7 @@ class ReadyScreen extends StatelessWidget {
                   minutes: view.minutesLeft,
                   unit: view.unit,
                   at: '${run.aim == null ? 'at' : 'by'} ${clockTime(run.target, zone)}',
+                  onAt: onRetime,
                   onMore: onMore,
                   onShrink: onClose,
                 )
@@ -213,66 +214,12 @@ class ReadyScreen extends StatelessWidget {
             _TaskRow(task: t, risk: view.riskOf(t), onTap: () => onPick(t.id)),
           );
     final leaveAt = run.leaveAt;
-    final leftAt = run.leftAt;
-    final out = leaveAt == null
-        ? null
-        : leftAt != null
-        ? NotDoneSwipe(
-            key: const ValueKey('left'),
-            name: 'Headed out at ${clockTime(leftAt, zone)}',
-            end: _pagePad,
-            action: 'Not yet',
-            onUndo: onNotLeft,
-            child: _padded(
-              _LeaveRow(left: true, at: clockTime(leftAt, zone), onTap: null),
-            ),
-          )
-        : run.current == leave
-        ? _Band(
-            key: const ValueKey('band-leave'),
-            kick: Text(
-              'BY ${clockTime(leaveAt, zone)}',
-              style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
-            ),
-            title: 'Head out',
-            marker: const _Ring(),
-            onDone: onDone,
-            doneLabel: 'Go',
-          )
-        : _padded(
-            _LeaveRow(
-              left: false,
-              at: clockTime(leaveAt, zone),
-              onTap: onLeave,
-            ),
-          );
-    final last = run.current == arrival
-        ? _Band(
-            key: const ValueKey('band-arrival'),
-            kick: Text(
-              run.aim != null
-                  ? 'BY ${clockTime(run.startAt, zone)}'
-                        '${run.toLeave ? '' : ' · ${view.arrivalLeft()}'}'
-                  : run.countdown
-                  ? '${_name.toUpperCase()} AT ${clockTime(run.startAt, zone)}'
-                        '${run.toLeave ? '' : ' · ${view.arrivalLeft()}'}'
-                  : '${_name.toUpperCase()} · TODAY',
-              style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
-            ),
-            title: view.arrivalTitle,
-            marker: const _Flag(size: 20),
-            onDone: onDone,
-            onSkip: run.oneTime || run.aim != null ? null : onSkip,
-            doneLabel: run.aim == ReadyAim.ready ? 'Ready' : 'Arrived',
-            skipLabel: _notToday,
-          )
-        : _padded(
-            _ArrivalRow(
-              title: view.arrivalTitle,
-              at: run.countdown ? clockTime(run.startAt, zone) : null,
-              onTap: onArrival,
-            ),
-          );
+    // Nothing comes after the tasks where there is nowhere to head out to in time.
+    final last = leaveAt != null
+        ? _leaving(leaveAt)
+        : run.aim == ReadyAim.ready
+        ? _ready(view)
+        : null;
     final earlier = run.tasks.where((t) => t.earlierAt != null).toList();
     return Stack(
       children: [
@@ -310,8 +257,7 @@ class ReadyScreen extends StatelessWidget {
                 child: row(run.tasks[i]),
               ),
             ),
-            ?out,
-            if (!run.alone) last,
+            ?last,
           ],
         ),
       ],
@@ -323,62 +269,76 @@ class ReadyScreen extends StatelessWidget {
     child: row,
   );
 
+  Widget _leaving(int leaveAt) => run.current == leave
+      ? _Band(
+          key: const ValueKey('band-leave'),
+          kick: Text(
+            'BY ${clockTime(leaveAt, zone)}',
+            style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
+          ),
+          title: 'Head out',
+          marker: const _Flag(size: 20),
+          onDone: onDone,
+          doneLabel: 'Go',
+        )
+      : _padded(
+          _LastRow(
+            title: 'Head out',
+            at: clockTime(leaveAt, zone),
+            onTap: onLeave,
+          ),
+        );
+
+  Widget _ready(GetReadyView view) => run.current == arrival
+      ? _Band(
+          key: const ValueKey('band-arrival'),
+          kick: Text(
+            'BY ${clockTime(run.startAt, zone)} · ${view.arrivalLeft()}',
+            style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
+          ),
+          title: "I'm ready",
+          marker: const _Flag(size: 20),
+          onDone: onDone,
+          doneLabel: 'Ready',
+        )
+      : _padded(
+          _LastRow(
+            title: "I'm ready",
+            at: clockTime(run.startAt, zone),
+            onTap: onArrival,
+          ),
+        );
+
   String get _notToday =>
       run.oneTime ? 'Not today' : 'No ${run.name.toLowerCase()} today';
 
   Widget _finished(BuildContext context) {
-    final arrived = run.arrivedAt;
-    if (run.aim case final aim?) {
-      final there = arrived != null && !run.noGym;
-      return _Acknowledge(
-        title: !there
-            ? 'Left for now.'
-            : aim == ReadyAim.ready
-            ? "You're ready."
-            : "You're there.",
-        line: there
-            ? GetReadyView.aimedLine(
-                aim,
-                clockTime(arrived, zone),
-                run.startAt,
-                arrived,
-              )
-            : null,
-        onUndo: run.noGym ? onReopen : null,
-        onEnd: onClose,
-      );
-    }
-    if (!run.countdown && arrived != null && !run.noGym) {
-      final clock = clockTime(arrived, zone);
-      return _Acknowledge(
-        title: run.alone ? 'All ready.' : 'At the $_name.',
-        line: run.alone ? 'Done at $clock.' : 'Arrived $clock. Glad you went.',
-        onEnd: onClose,
-      );
-    }
-    final line = run.noGym || arrived == null
-        ? null
-        : GetReadyView.arrivedLine(
-            clockTime(arrived, zone),
-            run.startAt,
-            arrived,
-          );
+    final ready = run.aim == ReadyAim.ready;
+    final at = run.leftAt ?? run.arrivedAt;
+    final leaveAt = run.leaveAt;
+    final clock = at == null ? '' : clockTime(at, zone);
     return _Acknowledge(
-      title: run.noGym && run.alone
-          ? 'Left for now.'
-          : run.noGym
-          ? '$_notToday.'
-          : run.oneTime
-          ? "You're there."
-          : 'At the ${run.name.toLowerCase()}.',
-      line: line,
-      onUndo: run.noGym ? onReopen : null,
+      title: run.noGym
+          ? (run.alone || run.aim != null ? 'Left for now.' : '$_notToday.')
+          : leaveAt != null
+          ? 'On your way.'
+          : ready
+          ? "You're ready."
+          : 'All ready.',
+      line: run.noGym || at == null
+          ? null
+          : leaveAt != null
+          ? GetReadyView.finishLine('Left', clock, leaveAt, at)
+          : ready
+          ? GetReadyView.finishLine('Ready at', clock, run.startAt, at)
+          : 'Done at $clock.',
+      onUndo: run.noGym || run.leftAt != null ? onReopen : null,
       onEnd: onClose,
     );
   }
 }
 
-/// The arrival acknowledged: a sea circle pops in and its check draws itself, the words rise in,
+/// The end acknowledged: a sea circle pops in and its check draws itself, the words rise in,
 /// and a moment later the page closes. Still under reduced motion; read out by TalkBack.
 class _Acknowledge extends StatefulWidget {
   const _Acknowledge({
@@ -553,6 +513,7 @@ class _Head extends StatelessWidget {
     required this.minutes,
     required String this.unit,
     required String this.at,
+    required this.onAt,
     required this.onMore,
     required this.onShrink,
   }) : name = null;
@@ -564,6 +525,7 @@ class _Head extends StatelessWidget {
     required this.onMore,
     required this.onShrink,
   }) : at = null,
+       onAt = null,
        unit = null;
 
   final int minutes;
@@ -574,6 +536,9 @@ class _Head extends StatelessWidget {
 
   /// When that is ("at 8:30", "by 2:30"); null without a start.
   final String? at;
+
+  /// A tap on it.
+  final VoidCallback? onAt;
   final VoidCallback onMore;
   final VoidCallback onShrink;
 
@@ -599,7 +564,7 @@ class _Head extends StatelessWidget {
   Widget _countdown() {
     final ready = at == null && minutes == 0;
     final forWhat = name == null ? '' : 'for the $name';
-    return Semantics(
+    final number = Semantics(
       label: ready
           ? 'All ready $forWhat'
           : at == null
@@ -638,16 +603,21 @@ class _Head extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            at ?? 'no set time',
-            style: const TextStyle(
-              fontSize: 14,
-              color: RhythmColors.inkMuted,
-              fontFeatures: RhythmType.tabular,
-            ),
-          ),
         ],
       ),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(child: number),
+        if (at case final at?)
+          _Time(at: at, onTap: onAt!)
+        else
+          const Text(
+            'no set time',
+            style: TextStyle(fontSize: 14, color: RhythmColors.inkMuted),
+          ),
+      ],
     );
   }
 }
@@ -671,6 +641,46 @@ class _Shrink extends StatelessWidget {
             RhythmIcons.chevronDown,
             size: 20,
             color: RhythmColors.inkMuted,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// "at 8:30": a tap changes it.
+class _Time extends StatelessWidget {
+  const _Time({required this.at, required this.onTap});
+
+  final String at;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: '$at. Change the time',
+    child: ExcludeSemantics(
+      child: SizedBox(
+        height: 48,
+        child: Align(
+          alignment: Alignment.bottomRight,
+          widthFactor: 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: RhythmColors.accentSoft,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Text(
+              at,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 20 / 14,
+                fontWeight: FontWeight.w700,
+                color: RhythmColors.accentText,
+                fontFeatures: RhythmType.tabular,
+              ),
+            ),
           ),
         ),
       ),
@@ -1025,80 +1035,18 @@ class _EarlierHead extends StatelessWidget {
   );
 }
 
-/// "Head out" with when to go, or "Headed out" with when you did.
-class _LeaveRow extends StatelessWidget {
-  const _LeaveRow({required this.left, required this.at, required this.onTap});
-
-  final bool left;
-  final String at;
-
-  /// Null once left.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _railWidth,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: _Dot(filled: left),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              left ? 'Headed out' : 'Head out',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: left ? FontWeight.w400 : FontWeight.w800,
-                color: left ? RhythmColors.inkMuted : RhythmColors.ink,
-              ),
-            ),
-          ),
-          Text(
-            at,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: left ? FontWeight.w400 : FontWeight.w600,
-              color: RhythmColors.inkMuted,
-              fontFeatures: RhythmType.tabular,
-            ),
-          ),
-        ],
-      ),
-    );
-    if (left) return row;
-    return Press(
-      onTap: onTap,
-      label: 'Head out, by $at',
-      child: ExcludeSemantics(child: row),
-    );
-  }
-}
-
-class _ArrivalRow extends StatelessWidget {
-  const _ArrivalRow({
-    required this.title,
-    required this.at,
-    required this.onTap,
-  });
+/// The last thing on the list, "Head out" or "I'm ready", and by when.
+class _LastRow extends StatelessWidget {
+  const _LastRow({required this.title, required this.at, required this.onTap});
 
   final String title;
-
-  /// The start; null without one.
-  final String? at;
+  final String at;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Press(
     onTap: onTap,
-    label: at == null ? title : '$title, at $at',
+    label: '$title, by $at',
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -1124,7 +1072,7 @@ class _ArrivalRow extends StatelessWidget {
             ),
           ),
           Text(
-            at ?? '',
+            at,
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -1321,7 +1269,7 @@ class _Ring extends StatelessWidget {
   );
 }
 
-/// The flag at the end of the rail: the commitment.
+/// The flag at the end of the rail.
 class _Flag extends StatelessWidget {
   const _Flag({required this.size});
 

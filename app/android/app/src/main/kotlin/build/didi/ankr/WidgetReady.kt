@@ -20,7 +20,7 @@ data class ReadyLook(
     /** "3 min ahead", "2 min behind", "no rush". */
     val pace: String,
     val behind: Boolean,
-    /** "Pack my gym bag", "I'm at the gym". */
+    /** "Pack my gym bag", "Head out". */
     val now: String,
     /** Done over all tasks, 0 to 1. */
     val progress: Float,
@@ -56,7 +56,7 @@ data class ReadyLook(
             val current = run.current()
             val nowName = when (current) {
                 null -> ""
-                CommitmentRun.ARRIVAL -> CommitmentText.arrivalLabel(run)
+                CommitmentRun.ARRIVAL -> CommitmentText.READY
                 CommitmentRun.LEAVE -> "Head out"
                 else -> run.tasks.firstOrNull { it.id == current }?.name ?: ""
             }

@@ -229,21 +229,24 @@ class FakePhoneReady implements PhoneReady {
           status: s,
           items: items ?? t.items,
         );
-    String next() => leftAt != null
-        ? arrival
-        : tasks.where((t) => t.open).firstOrNull?.id ??
-              (r.leaveAt == null ? arrival : leave);
+    String? next() =>
+        tasks.where((t) => t.open).firstOrNull?.id ?? _lastOn(r.leaveAt, r.aim);
+    void left(int at) {
+      leftAt = at;
+      done = true;
+      current = null;
+    }
+
     switch (action) {
       case ReadyAction.done || ReadyAction.skip:
         if (current == arrival) {
+          if (action == ReadyAction.skip) return r;
           done = true;
-          if (action == ReadyAction.done) arrivedAt = r.startAt - 16 * 60000;
-          noGym = action == ReadyAction.skip;
+          arrivedAt = r.startAt - 16 * 60000;
           current = null;
         } else if (current == leave) {
           if (action == ReadyAction.skip) return r;
-          leftAt = r.leaveAt! - 2 * 60000;
-          current = arrival;
+          left(r.leaveAt! - 2 * 60000);
         } else {
           final i = tasks.indexWhere((t) => t.id == current);
           if (action == ReadyAction.done && tasks[i].items.any((x) => x.open)) {
@@ -254,6 +257,7 @@ class FakePhoneReady implements PhoneReady {
             action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
           );
           current = next();
+          if (current == null) left(r.startAt - 12 * 60000);
         }
       case ReadyAction.pick:
         final i = tasks.indexWhere((t) => t.id == taskId);
@@ -274,15 +278,17 @@ class FakePhoneReady implements PhoneReady {
       case ReadyAction.reopen:
         done = false;
         noGym = false;
+        if (leftAt != null && r.leaveAt == null) {
+          tasks.last = with_(tasks.last, ReadyStatus.open);
+        }
+        leftAt = null;
         current = next();
       case ReadyAction.leave:
         current = leave;
       case ReadyAction.headOut:
-        leftAt = r.leaveAt! - 2 * 60000;
-        current = arrival;
-      case ReadyAction.notLeft:
-        leftAt = null;
-        current = next();
+        left(r.leaveAt! - 2 * 60000);
+      case ReadyAction.retime:
+        return run = r.retimed(at!);
       case ReadyAction.move:
         return run = r.moved(taskId!, at!);
       case ReadyAction.itemDone || ReadyAction.itemSkip || ReadyAction.itemOpen:
@@ -317,6 +323,13 @@ class FakePhoneReady implements PhoneReady {
     );
   }
 }
+
+/// What comes after the tasks (CommitmentRun.current): nothing without a trip.
+String? _lastOn(int? leaveAt, ReadyAim? aim) => leaveAt != null
+    ? leave
+    : aim == ReadyAim.ready
+    ? arrival
+    : null;
 
 /// A gym checklist as the phone hands it over: [statuses] and small [items] per task, the
 /// current one the first open.
@@ -361,10 +374,10 @@ ReadyRun gymRun({
     current:
         current ??
         (leftAt != null
-            ? arrival
+            ? null
             : tasks.where((t) => t.open).firstOrNull?.id ??
-                  (leaveAt == null ? arrival : leave)),
-    done: false,
+                  _lastOn(leaveAt, aim)),
+    done: leftAt != null,
   );
 }
 

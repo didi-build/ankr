@@ -195,6 +195,32 @@ void main() {
     },
   );
 
+  test('ready with no trip, after the time was moved (ADR 0046)', () {
+    final run = gym(startedAt: '08:01');
+    DayRun moved({String? leftAt}) => DayRun(
+      id: run.id,
+      day: run.day,
+      updatedAt: 1,
+      body: {
+        ...run.body,
+        'leftAt': ?(leftAt == null ? null : at('2026-12-14T$leftAt')),
+        'plan': {
+          'name': 'Gym',
+          'startAt': at('2026-12-14T10:00'),
+          'tasks': <Object>[],
+        },
+      },
+    );
+    final open = build([moved()], '09:40');
+    expect(open.head?.headline, '20 min until gym');
+    final going = open.rows.last as CommitmentRow;
+    expect((going.time, going.line), ('10:00', '10:00 to 11:00 · commitment'));
+    final gone = build([moved(leftAt: '09:45')], '09:50');
+    expect(gone.head, isNull);
+    expect((gone.rows.last as CommitmentRow).line, 'Ready 9:45');
+    expect((gone.rows[1] as ReadyBlock).title, 'Ready for gym');
+  });
+
   test('not today: the gym leaves the day at once', () {
     final day = build([gym(startedAt: '08:01', skipped: true)], '08:10');
     expect(day.rows.single, isA<WakeRow>());
@@ -417,13 +443,15 @@ void main() {
       expect(build([rush()], '14:31').head?.headline, 'Time to be ready');
     });
 
-    test('with somewhere to be: until leaving, then on the way', () {
+    test('with somewhere to be: until leaving, and then it is over', () {
       expect(
         build([rush(aim: 'there')], '14:05').head?.headline,
         '10 min until you leave',
       );
-      final way = build([rush(aim: 'there', leftAt: '14:12')], '14:20').head;
-      expect((way?.headline, way?.sub), ('On your way', 'There by 2:30'));
+      expect(
+        build([rush(aim: 'there', leftAt: '14:12')], '14:20').head,
+        isNull,
+      );
     });
 
     /// The rows it leaves on the day.
@@ -443,6 +471,17 @@ void main() {
       expect(
         left(rush(aim: 'there', leftAt: '14:12', arrivedAt: '14:33')).last,
         '2:33 | Got there | Left 2:12 · For 2:30',
+      );
+    });
+
+    test('headed out: when, and what for', () {
+      expect(
+        left(rush(aim: 'there', leftAt: '14:12')).last,
+        '2:12 | Headed out | 3 min early · To be there by 2:30',
+      );
+      expect(
+        left(rush(aim: 'there', leftAt: '14:18')).last,
+        '2:18 | Headed out | To be there by 2:30',
       );
     });
 
@@ -474,21 +513,18 @@ void main() {
       expect(there.edits, isTrue);
     });
 
-    test('the headline counts down to leaving, then you are on your way', () {
+    test('the headline counts down to leaving, then it is food again', () {
       String? head(List<DayRun> runs, String now) =>
           build(runs, now, r: r).head?.headline;
       expect(head([movieRun()], '14:15'), '10 min until you leave');
       expect(head([movieRun()], '14:26'), 'Time to leave');
       final way = build([movieRun(leftAt: '14:24')], '14:40', r: r);
-      expect(
-        (way.head!.headline, way.head!.sub),
-        ('On your way', 'Movie at 3:00'),
-      );
+      expect(way.head, isNull, reason: 'heading out ended the list');
       final out = way.rows.whereType<HeadOutRow>().single;
       expect((out.time, out.left), ('2:24', true));
     });
 
-    test('arrived: it stays on the day, and the headline is food again', () {
+    test('arrived, on a day from before ADR 0046: it stays on the day', () {
       final day = build(
         [movieRun(leftAt: '14:24', arrivedAt: '14:53')],
         '15:10',

@@ -205,9 +205,13 @@ void main() {
   testWidgets('the last swipe is acknowledged, then the header is gone', (
     tester,
   ) async {
-    phone.run = gymRun(startAt: at('2026-12-14T08:30'), current: arrival);
+    phone.run = gymRun(
+      startAt: at('2026-12-14T08:30'),
+      leaveAt: at('2026-12-14T08:20'),
+      current: leave,
+    );
     await open(tester);
-    // No gym today is only on the full list.
+    // Nothing to skip on heading out.
     await tester.drag(header, const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(phone.steps, isEmpty);
@@ -215,10 +219,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('At the gym.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('On your way.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    expect(find.text('At the gym.'), findsNothing);
+    expect(find.text('On your way.'), findsNothing);
     expect(header, findsNothing);
   });
 

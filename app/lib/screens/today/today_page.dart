@@ -88,12 +88,12 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   Future<void> _editReady(AppServices services, ReadyBlock block) async {
-    final ReadyBlock(:run, :name, :arrivedAt) = block;
+    final ReadyBlock(:run, :name, :ended) = block;
     if (run == null) return;
     if (await showRunSheet(
       context,
       title: name,
-      when: arrivedAt == null ? 'Today' : 'Today · arrived $arrivedAt',
+      when: ended == null ? 'Today' : 'Today · ${inLine(ended)}',
       name: name,
     )) {
       await services.edits.deleteRun(run, name: name);
