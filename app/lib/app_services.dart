@@ -17,6 +17,7 @@ import 'alarms/alarm_planner.dart';
 import 'alarms/phone_alarms.dart';
 import 'alarms/phone_ready.dart';
 import 'alarms/phone_runs.dart';
+import 'alarms/running_list.dart';
 import 'alarms/routine_planner.dart';
 import 'alarms/speed_meter.dart';
 import 'links/app_links.dart';
@@ -130,6 +131,11 @@ class AppServices {
       sink: routineSink,
     );
     runInbox = PhoneRunInbox(phone: phoneRuns, outbox: outbox);
+    running = RunningList(
+      phone: phoneReady,
+      clock: clock,
+      onStep: () => runInbox.pull().ignore(),
+    );
   }
 
   SignInStep? _lastStep;
@@ -206,7 +212,10 @@ class AppServices {
   /// The get-ready checklists the phone keeps (ADR 0031; a fake in tests).
   final PhoneReady phoneReady;
 
-  /// The run whose get-ready checklist shows over the app, or null (a commitment alarm's Start).
+  /// The get-ready list running now, for the small header over every screen (ADR 0045).
+  late final RunningList running;
+
+  /// The run whose get-ready checklist shows in full over the app, or null.
   final readyRun = ValueNotifier<String?>(null);
 
   /// Counts the links that asked for a checklist: one already open is read again.
@@ -278,8 +287,13 @@ class AppServices {
       });
       // Start was pressed on the phone: take that step into the outbox now.
       runInbox.pull().ignore();
+    } else {
+      // Another page was asked for (Log food): an open checklist shrinks out of its way.
+      scheduleMicrotask(() => readyRun.value = null);
     }
   }
+
+  bool get signedIn => signIn.step == SignInStep.signedIn;
 
   /// The app came back to the screen: send what waits, and refresh what screens show.
   /// Frames drawn since the app opened (the Developer log's speed readout).

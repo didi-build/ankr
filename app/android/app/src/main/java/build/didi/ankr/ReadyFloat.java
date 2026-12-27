@@ -20,19 +20,21 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
  * The get-ready checklist floating over other apps (board screen 4, locked by Didi 2026-12-20;
- * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
+ * ADR 0031 decision 8). When the app goes to the background while a checklist runs, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
  * comes after. With a trip (ADR 0043) "Head out" comes after the tasks, and the minutes are until
  * leaving. The current task's small items sit under it: a tap ticks one (or brings it back), a
  * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
  * stays where it's left); a tap on the pill opens it again, a tap on
- * the card's head goes back to the checklist in the app. After "I'm at the gym" it says so for a
+ * the card's head goes back to the checklist in the app, and the round button to Log food (ADR
+ * 0045). After "I'm at the gym" it says so for a
  * moment and goes away. Once the commitment is over it goes by itself. There is no "not today"
  * here, not even on the arrival: that is only in the app's own list (ADR 0038).
  *
@@ -212,11 +214,22 @@ final class ReadyFloat {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         head.setOnClickListener(v -> openApp(c, run));
         head.setContentDescription(until + ". Open the checklist");
+        // Eating doesn't wait for the list (ADR 0045).
+        ImageView food = new ImageView(c);
+        food.setImageResource(R.drawable.ic_food);
+        food.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(AlarmViews.SEA);
+        food.setBackground(round);
+        food.setContentDescription("Log food");
+        food.setOnClickListener(v -> logFood(c));
         TextView shrink = AlarmViews.text(c, "—", 20, 700, AlarmViews.MUTED);
         shrink.setGravity(Gravity.CENTER);
         shrink.setContentDescription("Make smaller");
         shrink.setOnClickListener(v -> resize(c, true));
         int touch = AlarmViews.dp(c, 44);
+        head.addView(food, new LinearLayout.LayoutParams(touch, touch));
         head.addView(shrink, new LinearLayout.LayoutParams(touch, touch));
         card.addView(head);
 
@@ -574,6 +587,16 @@ final class ReadyFloat {
             } catch (RuntimeException e) {
                 CommitmentAlarms.log(c, "pill move failed: " + e);
             }
+        }
+    }
+
+    /** Log food in the app, where the list is the header over it. */
+    private static void logFood(Context c) {
+        try {
+            c.startActivity(AppLinks.open(c, AppLinks.page(c, "/add"))
+                    .putExtra(AppLinks.EXTRA_FROM_NUDGE, false));
+        } catch (RuntimeException e) {
+            CommitmentAlarms.log(c, "Log food not opened: " + e);
         }
     }
 

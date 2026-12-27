@@ -192,3 +192,12 @@ export function PencilIcon(p: IconProps) {
     </Svg>
   );
 }
+
+/** A fork and knife, for Log food while a get-ready list runs. */
+export function FoodIcon(p: IconProps) {
+  return (
+    <Svg strokeWidth={2.2} {...p}>
+      <path d="M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11" />
+    </Svg>
+  );
+}

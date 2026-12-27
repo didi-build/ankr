@@ -391,6 +391,14 @@ final class CommitmentAlarms {
         }
     }
 
+    /** The checklist running now as the app draws it, or null: none started, or it is over (ADR 0045). */
+    static String readyNow(Context context) {
+        closeIfOver(context);
+        CommitmentRun run = run(context);
+        return run == null || run.phase != CommitmentRun.Phase.STARTED ? null
+                : readyRun(context, run.id);
+    }
+
     /**
      * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
      * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm at

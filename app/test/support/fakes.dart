@@ -201,6 +201,9 @@ class FakePhoneReady implements PhoneReady {
   Future<ReadyRun?> load(String runId) async => run?.id == runId ? run : null;
 
   @override
+  Future<ReadyRun?> running() async => (run?.done ?? true) ? null : run;
+
+  @override
   Future<ReadyRun?> act(
     String runId,
     ReadyAction action, {

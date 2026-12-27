@@ -233,7 +233,7 @@ class _AddPageState extends State<AddPage> {
   ) async {
     Uint8List? raw;
     try {
-      raw = await pick();
+      raw = await _services.running.whilePicking(pick);
     } on Object {
       if (mounted) setState(() => _toast = openedBadly);
       return;

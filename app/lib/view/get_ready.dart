@@ -73,6 +73,27 @@ class GetReadyView {
       ? 'until it starts'
       : 'until ${inLine(run.name)}';
 
+  /// What says you made it: "I'm at the gym", "I'm there", "I'm ready".
+  String get arrivalTitle => run.aim == ReadyAim.ready
+      ? "I'm ready"
+      : run.oneTime || run.aim == ReadyAim.there
+      ? "I'm there"
+      : "I'm at the ${run.name.toLowerCase()}";
+
+  /// The current task, or null on "Head out", the arrival and once done.
+  ReadyTask? get currentTask =>
+      run.tasks.where((t) => t.id == run.current).firstOrNull;
+
+  /// What to do now, by name.
+  String get nowTitle =>
+      currentTask?.name ?? (run.current == leave ? 'Head out' : arrivalTitle);
+
+  /// The big number: minutes left (or past), or of steps left where there is no start.
+  int get bigMinutes => run.countdown ? minutesLeft.abs() : stepsLeft;
+
+  /// What the big number counts, on one line: "min until you leave", "min of steps left".
+  String get bigUnit => run.countdown ? 'min $unit' : 'min of steps left';
+
   /// "14 min ahead", "3 min behind", "No rush", "Right on time" to leave.
   String get paceLabel => !run.countdown
       ? 'No rush'
