@@ -17,6 +17,7 @@ import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/log_edits.dart';
 import 'package:ankr/data/outbox.dart';
 import 'package:ankr/main.dart';
+import 'package:ankr/shell/nav_bar.dart';
 import 'package:ankr/update/apk_downloads.dart';
 import 'package:ankr/update/phone_updates.dart';
 import 'package:ankr/ui/timeline.dart';
@@ -368,6 +369,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: refreshMinMs));
     await tester.pumpAndSettle();
     expect(dayAsks(), before + 1);
+  });
+
+  testWidgets('the last row scrolls clear of the nav, over the phone’s '
+      'button bar', (tester) async {
+    // A phone with a three-button bar, too short to show the whole day at once.
+    tester.view
+      ..padding = const FakeViewPadding(bottom: 48)
+      ..viewPadding = const FakeViewPadding(bottom: 48);
+    await open(tester);
+    tester.view.physicalSize = const Size(400, 480);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Timeline), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(Timeline)).bottom,
+      lessThan(tester.getRect(find.byType(RhythmNavBar)).top),
+    );
   });
 
   testWidgets('Log food opens Add; the sliders open My rhythm', (tester) async {
