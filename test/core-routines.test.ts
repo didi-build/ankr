@@ -116,6 +116,19 @@ describe("strict reading of what the phone sends", () => {
     }
   });
 
+  it("keeps skipped days, and refuses a wrong kind of them (ADR 0049)", () => {
+    const sent = {
+      ...DEFAULT_ROUTINES,
+      wake: { ...DEFAULT_ROUTINES.wake, offDays: ["2026-12-29"] },
+      commitments: [{ ...gym, offDays: ["2026-12-29"] }],
+    };
+    expect(parseRoutines(sent)).toEqual(sent);
+    for (const offDays of ["2026-12-29", [20261229], ["2026-13-01"]]) {
+      expect(parseRoutines({ ...sent, wake: { ...sent.wake, offDays } })).toBeNull();
+      expect(parseRoutines({ ...sent, commitments: [{ ...gym, offDays }] })).toBeNull();
+    }
+  });
+
   it("reads each kind of run body and refuses anything else", () => {
     const wake = {
       kind: "wake",

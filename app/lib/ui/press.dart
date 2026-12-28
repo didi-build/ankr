@@ -1,6 +1,7 @@
 // Rhythm's press feedback for anything tappable that isn't a button (`.r-press`): scales to 0.97
 // while held.
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../theme/rhythm.dart';
@@ -10,10 +11,14 @@ class Press extends StatefulWidget {
     super.key,
     required this.onTap,
     required this.child,
+    this.onHold,
     this.label,
   });
 
   final VoidCallback? onTap;
+
+  /// Press and hold, with a small buzz once it counts.
+  final VoidCallback? onHold;
   final Widget child;
 
   /// What a screen reader says for it.
@@ -38,6 +43,13 @@ class _PressState extends State<Press> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onLongPress: switch (widget.onHold) {
+          null => null,
+          final hold => () {
+            HapticFeedback.mediumImpact().ignore();
+            hold();
+          },
+        },
         onTapDown: (_) => _set(true),
         onTapUp: (_) => _set(false),
         onTapCancel: () => _set(false),

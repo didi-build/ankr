@@ -36,14 +36,16 @@ import '../../shell/app_shell.dart';
 import '../../shell/routes.dart';
 import '../../ui/account_sheet.dart';
 import '../../ui/drag_sheet.dart';
+import '../../ui/skip_sheet.dart';
 import '../../ui/toast.dart';
 import '../../update/app_updater.dart';
 import '../../view/format.dart' show inLine;
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
 import '../../view/routine_settings.dart';
+import '../../view/skip_next.dart';
 import '../../view/update.dart';
-import '../any_time.dart' show calendarDay;
+import '../any_time.dart' show dayAndMinute;
 import '../commitment_setup.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart';
@@ -360,6 +362,45 @@ class _SettingsPageState extends State<SettingsPage> {
     once == null ? _openStop(page) : _setUp(edit: once);
   }
 
+  /// What a stop's next one is, from the shown day on.
+  SkipNext? _nextOf(Routines r, StopPage stop) {
+    final now = dayAndMinute(AppScope.of(context));
+    return switch (stop) {
+      WakeStop() => nextWake(r, _day!, now),
+      CommitmentStop(:final id) => switch (_commitment(r, id)) {
+        final c? => nextCommitment(r, c, _day!, now),
+        null => null,
+      },
+      _ => null,
+    };
+  }
+
+  Commitment? _commitment(Routines r, String id) =>
+      r.commitments.where((c) => c.id == id).firstOrNull;
+
+  /// Asks to skip a stop's next one, or to bring it back (ADR 0049).
+  Future<void> _skip(Routines Function() current, StopPage stop) async {
+    final before = current();
+    final next = _nextOf(before, stop);
+    if (next == null) return;
+    final c = stop is CommitmentStop ? _commitment(before, stop.id) : null;
+    final words = skipWords(before, c, next);
+    final yes = await showSkipSheet(
+      context,
+      name: c?.name ?? 'Wake up',
+      words: words,
+    );
+    if (!yes || !mounted) return;
+    final today = dayAndMinute(AppScope.of(context)).day;
+    _takeAway(
+      current,
+      c == null
+          ? toggleWakeSkip(current(), next, today)
+          : toggleCommitmentSkip(current(), c.id, next, today),
+      words.said,
+    );
+  }
+
   /// The set-up page, for a new weekly commitment on [day] or to change [edit]. What it saves shows
   /// here at once, on its own day.
   void _setUp({String? day, Commitment? edit}) => openCommitmentSetup(
@@ -605,7 +646,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final shownAlerts = alerts ?? defaultAlerts;
     final who = account is Ready<AccountView> ? account.data : null;
     final name = who?.name ?? who?.email ?? '';
-    final today = calendarDay(services);
+    final now = dayAndMinute(services);
+    final today = now.day;
     // The strip starts today, also when the day turns while it is open.
     final day = _day = switch (_day) {
       final day? when day.compareTo(today) >= 0 => day,
@@ -627,6 +669,8 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: _wakeActions(current),
         sound: _sounds?[AlarmSoundKind.wake],
         onSound: pick(AlarmSoundKind.wake),
+        skip: _nextOf(routines, open),
+        onSkip: () => _skip(current, open).ignore(),
         onBack: _closeStop,
         notice: notice,
       ),
@@ -640,6 +684,8 @@ class _SettingsPageState extends State<SettingsPage> {
           actions: _routineActions(current),
           sound: _sounds?[AlarmSoundKind.commitment],
           onSound: pick(AlarmSoundKind.commitment),
+          skip: _nextOf(routines, open),
+          onSkip: () => _skip(current, open).ignore(),
           onStyle: (style) => _change(setCommitmentStyle(current(), id, style)),
           onVibrate: (on) => _change(setCommitmentVibrate(current(), id, on)),
           onRemove: () {
@@ -712,6 +758,7 @@ class _SettingsPageState extends State<SettingsPage> {
             routines ?? defaultRoutines,
             shownAlerts,
             day,
+            now: now,
             wakeSound: _sounds?[AlarmSoundKind.wake],
             commitmentSound: _sounds?[AlarmSoundKind.commitment],
             foodSound: _sounds?[AlarmSoundKind.food],
@@ -736,6 +783,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onRefresh: services.refresh,
         onDay: (day) => setState(() => _day = day),
         onStop: _openOnDay,
+        onHold: (stop) => _skip(current, stop).ignore(),
         onCopy: () => _change(copyWakeToAll(current(), weekday)),
         onAdd: () => _setUp(day: day),
         routines: routines,
