@@ -10,12 +10,12 @@ Didi set a one-time plan for the next day, needed to eat that morning, and the l
 
 ## Decision
 
-1. **The question is "When will you eat?"**, with three answers: before I go (a step at the start, 20 minutes, changed in fives), bring it with me (a 2 minute step at the end, "Pack something to eat"), or I'll decide then (no step).
+1. **The question is "When will you eat?"**, with three answers: before I go (a step at the start, 20 minutes, changed in fives), bring it with me (a step at the end, "Pack something to eat", 5 minutes, also changed in fives; Didi asked to set it on 2026-12-28, it was a fixed 2 before), or I'll decide then (no step).
 2. **It is asked only when a meal lands on the plan**: between when getting ready would start and the end. Today's next meal is the usual gap after the last log. On a day with no logs, meals go from 9:30, one gap apart, until 9 pm. Only breakfast, lunch and dinner count: a snack can wait, and asking about each would be noise.
 3. **It is asked where the time is personal to that day**: a "Just once" plan, "Get ready now", and the live list of either. A weekly commitment is not asked about, since the day already goes around it.
 4. **"Before I go" is chosen to begin with** when the meal lands before the start and there is time for it, because then the plan is what would keep you from eating. When the meal lands while you are there, nothing is chosen for you.
 5. **Eating is a normal step** with the fixed id `eat`, and packing one with `pack`. So the alarm, ahead or behind, and the falling-behind buzz count them with no rule of their own.
-6. **Swiping the eating step right opens Log food.** Once logged it says "Eating breakfast" and when, and a second swipe right finishes it. Swiping left means bringing it: it is never called a skip. Food logged from anywhere counts, and one logged longer ago than eating takes finishes the step.
+6. **Swiping the eating step right opens Log food.** Once logged it says "Eating breakfast" and when, and a second swipe right finishes it. Swiping left means bringing it, with the usual 5 minutes to pack, which Change can set: it is never called a skip. Food logged from anywhere counts, and one logged longer ago than eating takes finishes the step.
 7. **Food logged before the list starts comes in ticked**, with its time, if it was less than one gap before the alarm. The alarm stays where it was.
 8. **On the live list a line above Log food says the choice**, and Change opens the same three. The first two say how far ahead or behind they leave you. "I'll decide later" says nothing, so not eating never looks like the quickest pick. The line goes once you have eaten, packed or left.
 

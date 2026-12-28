@@ -891,6 +891,9 @@ void main() {
         await tap(tester, pressLabelled('Earlier'));
       }
       await expectScreen(tester, 'eat-setup');
+      await tap(tester, starting('Bring it with me'));
+      await tap(tester, pressLabelled('More: Time to pack'));
+      await expectScreen(tester, 'eat-setup-bring');
     });
 
     testWidgets('asked by Get ready now', (tester) async {
@@ -916,6 +919,12 @@ void main() {
       await expectScreen(tester, 'eat-list');
       await tap(tester, starting('Breakfast'));
       await expectScreen(tester, 'eat-change');
+      await tap(tester, starting('Bring it with me'));
+      await tap(tester, pressLabelled('More: Time to pack'));
+      await tap(tester, find.text('Set'));
+      await expectScreen(tester, 'eat-list-bring');
+      await tap(tester, starting('Breakfast'));
+      await tap(tester, starting('Before I go'));
       await tap(tester, find.text('Set'));
       await phone.ate(0);
       await tester.binding.handlePopRoute();

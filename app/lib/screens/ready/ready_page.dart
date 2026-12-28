@@ -137,8 +137,10 @@ class _ReadyPageState extends State<ReadyPage> {
       now: AppScope.of(context).clock.now(),
     );
     if (answer == null || !mounted) return;
-    final (:way, :minutes) = answer;
-    final step = way == EatWay.bring ? packStep : meal.step(minutes);
+    final (:way, :times) = answer;
+    final step = way == EatWay.bring
+        ? packStep(times.pack)
+        : meal.step(times.eat);
     await _step(
       (phone) =>
           phone.eat(widget.runId, way, name: step.name, minutes: step.minutes),

@@ -1,5 +1,5 @@
 // "When will you eat?" as it is asked everywhere (ADR 0047): the three answers, one filled, each with
-// what it does to the time, and the time to eat between − and + while eating first is picked.
+// what it does to the time, and the time to eat, or to pack it, between − and + under the one picked.
 
 import 'package:flutter/widgets.dart';
 
@@ -14,7 +14,7 @@ class EatChoices extends StatelessWidget {
   const EatChoices({
     super.key,
     required this.way,
-    required this.minutes,
+    required this.times,
     required this.lineOf,
     required this.onWay,
     required this.onMinutes,
@@ -24,14 +24,14 @@ class EatChoices extends StatelessWidget {
 
   final EatWay way;
 
-  /// The time to eat.
-  final int minutes;
+  /// How long eating and packing take.
+  final FoodTimes times;
 
   /// What an answer does to the time ("~20 min", "3 min behind"); empty for nothing to say.
   final String Function(EatWay way) lineOf;
   final ValueChanged<EatWay> onWay;
 
-  /// − or + five minutes.
+  /// − or + five minutes on the answer picked.
   final ValueChanged<int> onMinutes;
   final String later;
 
@@ -44,27 +44,34 @@ class EatChoices extends StatelessWidget {
     children: [
       for (final w in EatWay.values)
         Padding(padding: const EdgeInsets.only(bottom: 6), child: _answer(w)),
-      if (way == EatWay.before)
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Time to eat',
-                style: setupLabel.copyWith(color: RhythmColors.accentSoftText),
-              ),
-            ),
-            StepperControl(
-              label: 'Time to eat',
-              value: '$minutes min',
-              onLess: minutes <= eatMinutesRange.$1
-                  ? null
-                  : () => onMinutes(-5),
-              onMore: minutes >= eatMinutesRange.$2 ? null : () => onMinutes(5),
-            ),
-          ],
-        ),
+      ?switch (way) {
+        EatWay.before => _time('Time to eat'),
+        EatWay.bring => _time('Time to pack'),
+        EatWay.later => null,
+      },
     ],
   );
+
+  Widget _time(String label) {
+    final minutes = times.of(way);
+    final (least, most) = FoodTimes.range;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: setupLabel.copyWith(color: RhythmColors.accentSoftText),
+          ),
+        ),
+        StepperControl(
+          label: label,
+          value: '$minutes min',
+          onLess: minutes <= least ? null : () => onMinutes(-5),
+          onMore: minutes >= most ? null : () => onMinutes(5),
+        ),
+      ],
+    );
+  }
 
   Widget _answer(EatWay w) {
     final on = w == way;

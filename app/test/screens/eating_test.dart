@@ -137,6 +137,7 @@ void main() {
     expect(find.text('25 min'), findsOneWidget);
     await tap(tester, starting('Bring it with me'));
     expect(find.text('Time to eat'), findsNothing);
+    expect(find.text('Time to pack'), findsOneWidget);
     await tap(tester, starting('Before I go'));
     await tap(tester, find.text('Set for Tuesday'));
     final first = saved()!.tasks.first;
@@ -151,9 +152,11 @@ void main() {
     expect(find.text('When will you eat?'), findsOneWidget);
     expect(find.textContaining('min too long'), findsOneWidget);
     await tap(tester, starting('Bring it with me'));
+    await tap(tester, pressLabelled('More: Time to pack'));
     await tap(tester, find.text('Start'));
     final tasks = phone.begun.single['tasks']! as List;
-    expect((tasks.last as Map)['id'], 'pack');
+    final pack = tasks.last as Map;
+    expect((pack['id'], pack['minutes']), ('pack', 10));
   });
 
   testWidgets('on the live list Change says where each answer leaves you', (
@@ -167,7 +170,7 @@ void main() {
     expect(find.textContaining('Not decided yet'), findsOneWidget);
     await tap(tester, starting('Breakfast'));
     expect(find.text('right on time'), findsOneWidget);
-    expect(find.text('18 min ahead'), findsOneWidget);
+    expect(find.text('15 min ahead'), findsOneWidget);
     // No number on putting it off.
     expect(pressLabelled('I’ll decide later'), findsOneWidget);
     await tap(tester, starting('Before I go'));
@@ -175,6 +178,15 @@ void main() {
     expect(phone.steps, ['eat before Eat breakfast 20']);
     expect(find.text('Eat breakfast'), findsOneWidget);
     expect(find.textContaining('Before I go, ~20 min'), findsOneWidget);
+
+    // Bringing it instead, with longer to pack.
+    await tap(tester, starting('Breakfast'));
+    await tap(tester, starting('Bring it with me'));
+    await tap(tester, pressLabelled('More: Time to pack'));
+    expect(find.text('10 min ahead'), findsOneWidget);
+    await tap(tester, find.text('Set'));
+    expect(phone.steps.last, 'eat bring Pack something to eat 10');
+    expect(find.textContaining('Bringing it with me, ~10 min'), findsOneWidget);
   });
 
   testWidgets('swiped right, eating opens Log food; logged, it is finished', (

@@ -81,10 +81,15 @@ void main() {
         expect(steps(d), ['eat', 'teeth']);
         expect((d.readyAt, d.ringAt), (9 * 60 + 15, 8 * 60 + 55));
         expect(d.mealLine(d.meal!), 'Around 9:30, when you’d be on your way.');
-        expect(d.eatingBy(-5).ringAt, 9 * 60);
+        expect(d.foodBy(EatWay.before, -5).ringAt, 9 * 60);
         final bring = d.eating(EatWay.bring);
         expect(steps(bring), ['teeth', 'pack']);
-        expect(bring.ringAt, 9 * 60 + 13);
+        expect((bring.stepsAt, bring.ringAt), (9 * 60 + 10, 9 * 60 + 10));
+        // Longer to pack: all of it starts earlier. The time to eat stays.
+        final longer = bring.foodBy(EatWay.bring, 10);
+        expect((longer.stepsAt, longer.ringAt), (9 * 60, 9 * 60));
+        expect(longer.eating(EatWay.before).ringAt, d.ringAt);
+        expect(d.stepsAt, 9 * 60 + 15);
         final later = d.eating(EatWay.later);
         expect(steps(later), ['teeth']);
         expect(later.ringAt, 9 * 60 + 15);
@@ -106,7 +111,7 @@ void main() {
     });
 
     test('saved as steps, and read back as the same answer', () {
-      final d = at(10 * 60).eatingBy(10);
+      final d = at(10 * 60).foodBy(EatWay.before, 10);
       final saved = d.saveIn(r, now)!.commitments.single;
       expect(
         [for (final t in saved.tasks) (t.id, t.name, t.minutes)],
@@ -118,6 +123,16 @@ void main() {
       expect(steps(back), steps(d));
       // Moved to where no meal lands, the eating step goes.
       expect(steps(back.at(8 * 60, now)), ['teeth']);
+      final packed = d
+          .eating(EatWay.bring)
+          .foodBy(EatWay.bring, 10)
+          .saveIn(r, now)!
+          .commitments
+          .single;
+      expect((packed.tasks.last.id, packed.tasks.last.minutes), ('pack', 15));
+      final bring = SetupDraft.of(packed, meals: const DayMeals(day: today));
+      expect(bring.wayFor(bring.meal!), EatWay.bring);
+      expect(bring.times.pack, 15);
       final none = d.eating(EatWay.later).saveIn(r, now)!.commitments.single;
       final again = SetupDraft.of(none, meals: const DayMeals(day: today));
       expect(again.wayFor(again.meal!), EatWay.later);
@@ -165,6 +180,14 @@ void main() {
         );
       },
     );
+
+    test('the time to pack counts, from 5 minutes to an hour', () {
+      final p = plan(45).eating(EatWay.bring);
+      expect(p.stepMinutes(now, zone), 15);
+      expect(p.foodBy(EatWay.bring, 10).stepMinutes(now, zone), 25);
+      expect(p.foodBy(EatWay.bring, -5).times.pack, 5);
+      expect(p.foodBy(EatWay.bring, 90).times.pack, 60);
+    });
 
     test('an overdue meal stays due as the minutes pass on the page', () {
       final p = plan(
@@ -224,7 +247,10 @@ void main() {
       expect(asks(run()), 'Breakfast');
       expect(wayLine(run()), 'Not decided yet');
       expect(wayLine(run(tasks: [step('eat')])), 'Before I go, ~20 min');
-      expect(wayLine(run(tasks: [step('pack')])), 'Bringing it with me');
+      expect(
+        wayLine(run(tasks: [step('pack')])),
+        'Bringing it with me, ~20 min',
+      );
       expect(asks(run(oneTime: false)), isNull);
     });
 

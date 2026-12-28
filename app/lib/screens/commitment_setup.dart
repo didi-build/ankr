@@ -425,7 +425,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               ),
             ],
             _PlanRow(
-              time: clock(_draft.readyAt),
+              time: clock(_draft.stepsAt),
               dot: _PlanDot(filled: meal == null),
               child: _getReady(now, alarm: meal == null),
             ),
@@ -513,15 +513,12 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
         ),
         EatChoices(
           way: _draft.wayFor(meal),
-          minutes: _draft.minutesToEat,
+          times: _draft.times,
           later: 'I’ll decide then',
-          lineOf: (way) => switch (way) {
-            EatWay.before => '~${_draft.minutesToEat} min',
-            EatWay.bring => '~$packMinutes min',
-            EatWay.later => '',
-          },
+          lineOf: (way) =>
+              way == EatWay.later ? '' : '~${_draft.times.of(way)} min',
           onWay: (way) => _set(_draft.eating(way)),
-          onMinutes: (by) => _set(_draft.eatingBy(by)),
+          onMinutes: (by) => _set(_draft.foodBy(_draft.wayFor(meal), by)),
         ),
       ],
     ),

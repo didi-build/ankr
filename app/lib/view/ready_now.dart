@@ -32,7 +32,7 @@ class ReadyNow {
     this.leftOut = const {},
     required this.meals,
     this.eatWay,
-    this.eatMinutes,
+    this.times = const FoodTimes(),
   });
 
   final AnyTimeThing routine;
@@ -53,9 +53,11 @@ class ReadyNow {
   /// What was eaten today, for whether a meal is coming up (ADR 0047).
   final DayMeals meals;
 
-  /// The answer to "When will you eat?" and the minutes for it; null until picked.
+  /// The answer to "When will you eat?"; null until picked.
   final EatWay? eatWay;
-  final int? eatMinutes;
+
+  /// How long eating and packing take.
+  final FoodTimes times;
 
   bool get there => aim == ReadyAim.there;
 
@@ -69,7 +71,7 @@ class ReadyNow {
     int? tripMinutes,
     Set<String>? leftOut,
     EatWay? eatWay,
-    int? eatMinutes,
+    FoodTimes? times,
   }) => ReadyNow(
     routine: routine ?? this.routine,
     minutes: minutes ?? this.minutes,
@@ -79,7 +81,7 @@ class ReadyNow {
     ticks: ticks,
     meals: meals,
     eatWay: eatWay ?? this.eatWay,
-    eatMinutes: eatMinutes ?? this.eatMinutes,
+    times: times ?? this.times,
   );
 
   ReadyNow inMinutes(int minutes) =>
@@ -116,11 +118,8 @@ class ReadyNow {
         .due(from: from, to: from + minutes + _openAfterMs ~/ minuteMs);
   }
 
-  int get minutesToEat => eatMinutes ?? usualEatMinutes;
-
   /// Minutes to spare with [way]; negative when it is too long.
-  int spareWith(EatWay way) =>
-      minutes - _trip - _readyMinutes - minutesOf(way, minutesToEat);
+  int spareWith(EatWay way) => minutes - _trip - _readyMinutes - times.of(way);
 
   EatWay wayFor(Meal meal, int now, String zone) {
     final here = localParts(now, zone);
@@ -134,18 +133,13 @@ class ReadyNow {
 
   ReadyNow eating(EatWay way) => _with(eatWay: way);
 
-  ReadyNow eatingBy(int delta) => _with(
-    eatMinutes: (minutesToEat + delta).clamp(
-      eatMinutesRange.$1,
-      eatMinutesRange.$2,
-    ),
-  );
+  /// [way], picked, takes [delta] minutes longer.
+  ReadyNow foodBy(EatWay way, int delta) => _with(times: times.by(way, delta));
 
   /// The minutes of steps to do, with the food.
   int stepMinutes(int now, String zone) {
     final eat = meal(now, zone);
-    return _readyMinutes +
-        (eat == null ? 0 : minutesOf(wayFor(eat, now, zone), minutesToEat));
+    return _readyMinutes + (eat == null ? 0 : times.of(wayFor(eat, now, zone)));
   }
 
   int get _readyMinutes {
@@ -233,12 +227,7 @@ class ReadyNow {
         for (final t in tasksWithTicks(
           eat == null
               ? routine.tasks
-              : withFood(
-                  routine.tasks,
-                  eat,
-                  wayFor(eat, now, zone),
-                  minutesToEat,
-                ),
+              : withFood(routine.tasks, eat, wayFor(eat, now, zone), times),
           done,
         ))
           {
