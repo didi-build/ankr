@@ -2,6 +2,8 @@
 // app opens: on sign-in until a session token is stored, then on the frame. Today is ported; the
 // other pages are placeholders until their PRs land.
 
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,8 @@ import 'app_services.dart';
 import 'auth/sign_in.dart';
 import 'screens/add/add_page.dart';
 import 'screens/days/days_page.dart';
+import 'links/app_links.dart';
+import 'screens/ready/ready_over_app.dart';
 import 'screens/ready/ready_page.dart';
 import 'screens/settings/settings_page.dart';
 import 'screens/sign_in_screen.dart';
@@ -65,7 +69,23 @@ class _AnkrAppState extends State<AnkrApp> {
   /// The first screen is ready once sign-in has decided which one it is.
   late final _ready = ValueNotifier(false);
 
+  final _navigator = GlobalKey<NavigatorState>();
+
   SignInFlow get signIn => widget.services.signIn;
+
+  /// Setup pages and sheets go, so what was asked for isn't left underneath them.
+  void _toShell() => _navigator.currentState?.popUntil((r) => r.isFirst);
+
+  void _openList(String runId) {
+    _toShell();
+    widget.services.readyRun.value = runId;
+  }
+
+  /// The shell may take a link while it builds: pages close just after.
+  void _linkOpened(AppLink link) {
+    scheduleMicrotask(_toShell);
+    widget.services.linkOpened(link);
+  }
 
   @override
   void initState() {
@@ -94,6 +114,7 @@ class _AnkrAppState extends State<AnkrApp> {
         child: MaterialApp(
           title: 'Ankr',
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigator,
           theme: ThemeData(
             fontFamily: RhythmType.family,
             scaffoldBackgroundColor: RhythmColors.ground,
@@ -117,7 +138,14 @@ class _AnkrAppState extends State<AnkrApp> {
             ),
             child: Stack(
               children: [
-                ?child,
+                if (child != null)
+                  Positioned.fill(
+                    child: ReadyOverApp(
+                      services: widget.services,
+                      onOpen: _openList,
+                      child: child,
+                    ),
+                  ),
                 if (_splash)
                   Positioned.fill(
                     child: Splash(
@@ -138,7 +166,7 @@ class _AnkrAppState extends State<AnkrApp> {
                     services: widget.services,
                     child: AppShell(
                       links: widget.services.links,
-                      onLink: widget.services.linkOpened,
+                      onLink: _linkOpened,
                       pageBuilder: (context, page) => switch (page) {
                         AppPage.today => const TodayPage(),
                         AppPage.add => const AddPage(),
@@ -165,7 +193,7 @@ class _AnkrAppState extends State<AnkrApp> {
 }
 
 /// Over the app: what was just changed or deleted, with its Undo (ADR 0040), and the get-ready
-/// checklist while a commitment alarm's run is open (ADR 0031). Back closes the checklist.
+/// checklist in full (ADR 0031). Back shrinks it into the header (ReadyOverApp, ADR 0045).
 class _OverApp extends StatelessWidget {
   const _OverApp({required this.services, required this.child});
 

@@ -1,6 +1,6 @@
 // The widget while a get-ready checklist runs (ADR 0031 decision 11; board screen 8, locked by
-// Didi 2026-12-20): instead of the time since you ate, "GETTING READY · 22 min until gym ·
-// 3 min ahead · Now: Pack my gym bag" with a done bar, and a tap opens the checklist. It goes
+// Didi 2026-12-20; its water kept since ADR 0045): instead of the time since you ate, "22 min until
+// gym · 3 min ahead · Pack my gym bag" with a done bar, over the water that logs food. It goes
 // back to the rope once you're there (or not going). Read from the checklist the phone keeps
 // (CommitmentRun), so it is right with the app closed.
 
@@ -28,6 +28,8 @@ data class ReadyLook(
     val leaving: Boolean = false,
     /** Against a time (ADR 0044), what the minutes are: "left to get ready", "until you're due". */
     val aim: String? = null,
+    /** What to log now, when eating is the step: "breakfast" (ADR 0047). */
+    val log: String? = null,
 ) {
     /** "22", or "+4" once late. */
     val number: String get() = if (minutesLeft >= 0) "$minutesLeft" else "+${-minutesLeft}"
@@ -58,8 +60,9 @@ data class ReadyLook(
                 null -> ""
                 CommitmentRun.ARRIVAL -> CommitmentText.READY
                 CommitmentRun.LEAVE -> "Head out"
-                else -> run.tasks.firstOrNull { it.id == current }?.name ?: ""
+                else -> run.tasks.firstOrNull { it.id == current }?.title() ?: ""
             }
+            val toLog = run.tasks.firstOrNull { it.id == current && it.toLog() }
             val total = run.total()
             return ReadyLook(
                 runId = run.id,
@@ -76,6 +79,7 @@ data class ReadyLook(
                 pace = CommitmentText.pace(run, spare),
                 behind = run.countdown() && spare < 0,
                 now = nowName,
+                log = toLog?.name?.removePrefix("Eat ")?.removePrefix("a "),
                 progress = if (total == 0) 0f else run.doneCount().toFloat() / total,
             )
         }

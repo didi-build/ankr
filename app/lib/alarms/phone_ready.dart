@@ -21,6 +21,16 @@ class ReadyItem {
   bool get open => status == ReadyStatus.open;
 }
 
+/// The two steps about food (ADR 0047), with the same ids on every list; CommitmentRun.java knows them
+/// too. [eatStepId] is finished by a log and then a swipe, and swiped left it becomes [packStepId].
+const eatStepId = 'eat';
+const packStepId = 'pack';
+
+bool isFoodStep(String taskId) => taskId == eatStepId || taskId == packStepId;
+
+/// The answers to "When will you eat?": the eating step first, one to pack food last, or neither.
+enum EatWay { before, bring, later }
+
 /// One get-ready task on the checklist.
 @immutable
 class ReadyTask {
@@ -31,6 +41,7 @@ class ReadyTask {
     required this.status,
     this.items = const [],
     this.earlierAt,
+    this.loggedAt,
   });
 
   final String id;
@@ -47,7 +58,18 @@ class ReadyTask {
   /// it does it again: the earlier time stays on the day.
   final int? earlierAt;
 
+  /// On the eating step, when the food was logged (UTC ms): eating, until it is swiped done.
+  final int? loggedAt;
+
+  /// The eating step with nothing logged yet: swiped right it opens Log food, left it is brought.
+  bool get toLog => id == eatStepId && open && loggedAt == null;
+
   bool get open => status == ReadyStatus.open;
+
+  /// Its name now: "Eat breakfast" is "Eating breakfast" once logged.
+  String get title => open && loggedAt != null
+      ? name.replaceFirst(RegExp('^Eat '), 'Eating ')
+      : name;
 }
 
 enum ReadyStatus {
@@ -78,6 +100,7 @@ class ReadyRun {
     required this.tasks,
     required this.current,
     required this.done,
+    this.startedAt,
     this.arrivedAt,
     this.noGym = false,
     this.endAt,
@@ -105,6 +128,9 @@ class ReadyRun {
 
   /// Headed out, ready, no gym today, or [unanswered].
   final bool done;
+
+  /// When Start was pressed (UTC ms).
+  final int? startedAt;
 
   /// "I'm ready", or a routine on its own done.
   final int? arrivedAt;
@@ -143,6 +169,9 @@ class ReadyRun {
   /// Over with neither "Head out" nor "Not today": the commitment's time passed, and the phone
   /// closed the checklist (ADR 0038).
   bool get unanswered => done && !noGym && arrivedAt == null && leftAt == null;
+
+  /// The current step is eating, with nothing logged yet.
+  bool get toLog => tasks.any((t) => t.id == current && t.toLog);
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
 
@@ -185,6 +214,7 @@ class ReadyRun {
         tasks: tasks ?? this.tasks,
         current: current ?? this.current,
         done: done,
+        startedAt: startedAt,
         arrivedAt: arrivedAt,
         noGym: noGym,
         endAt: endAt == null ? null : endAt! + shift,
@@ -206,6 +236,7 @@ class ReadyRun {
     if (id is! String || name is! String || startAt is! int || tasks is! List) {
       return null;
     }
+    final started = value['startedAt'];
     final arrived = value['arrivedAt'];
     final endAt = value['endAt'];
     final leaveAt = value['leaveAt'];
@@ -216,6 +247,7 @@ class ReadyRun {
       startAt: startAt,
       current: value['current'] is String ? value['current'] as String : null,
       done: value['phase'] == 'DONE',
+      startedAt: started is int && started > 0 ? started : null,
       arrivedAt: arrived is int && arrived > 0 ? arrived : null,
       noGym: value['noGym'] == true,
       endAt: endAt is int && endAt > 0 ? endAt : null,
@@ -239,6 +271,10 @@ class ReadyRun {
               status: ReadyStatus._read(t['status']),
               earlierAt: switch (t['earlierAt']) {
                 final int at when at > 0 && t['status'] == 'done' => at,
+                _ => null,
+              },
+              loggedAt: switch (t['loggedAt']) {
+                final int at when at > 0 => at,
                 _ => null,
               },
             ),
@@ -314,6 +350,9 @@ abstract interface class PhoneReady {
   /// Run [runId]'s checklist, or null when the phone has no such run.
   Future<ReadyRun?> load(String runId);
 
+  /// The checklist that runs now, started and not over, or null (ADR 0045).
+  Future<ReadyRun?> running();
+
   /// Takes one step; answers the checklist after it, or null. [at] is the small item's place in
   /// [taskId], where [taskId] is dragged to, or the minutes [ReadyAction.retime] moves it by. For [ReadyAction.done] and [ReadyAction.skip],
   /// [taskId] is the item it was meant for: nothing happens if another is current by now.
@@ -323,6 +362,19 @@ abstract interface class PhoneReady {
     String? taskId,
     int? at,
   });
+
+  /// Run [runId]'s answer to "When will you eat?" changes to [way] (ADR 0047): [name] and [minutes] are
+  /// the step's. Answers the checklist after it, or null.
+  Future<ReadyRun?> eat(
+    String runId,
+    EatWay way, {
+    required String name,
+    required int minutes,
+  });
+
+  /// Food was logged, eaten [minutesAgo]: the eating step of the list in progress counts it. Answers that
+  /// checklist, or null when it has no such step to do.
+  Future<ReadyRun?> ate(int minutesAgo);
 
   /// Starts a list now, with no alarm: [alarm] is AnyTimeThing.alarm's. False when the phone can't.
   Future<bool> begin(Map<String, Object?> alarm);
@@ -344,6 +396,9 @@ class DevicePhoneReady implements PhoneReady {
   Future<ReadyRun?> load(String runId) => _call('readyRun', {'run': runId});
 
   @override
+  Future<ReadyRun?> running() => _call('readyNow', const {});
+
+  @override
   Future<ReadyRun?> act(
     String runId,
     ReadyAction action, {
@@ -355,6 +410,23 @@ class DevicePhoneReady implements PhoneReady {
     'task': taskId,
     'at': at,
   });
+
+  @override
+  Future<ReadyRun?> eat(
+    String runId,
+    EatWay way, {
+    required String name,
+    required int minutes,
+  }) => _call('readyEat', {
+    'run': runId,
+    'way': way.name,
+    'name': name,
+    'minutes': minutes,
+  });
+
+  @override
+  Future<ReadyRun?> ate(int minutesAgo) =>
+      _call('readyAte', {'minutesAgo': minutesAgo});
 
   @override
   Future<bool> begin(Map<String, Object?> alarm) async =>

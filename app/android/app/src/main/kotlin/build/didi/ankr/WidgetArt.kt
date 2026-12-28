@@ -7,8 +7,9 @@
 //   2×2  the gap and "since lunch", the day's rope (knots = logs, anchor at the right end = now),
 //        and the water with "TAP TO LOG"
 //
-// While a get-ready checklist runs (WidgetReady) it draws that instead: "GETTING READY", the
-// minutes until the commitment, ahead or behind, the current task and a done bar.
+// While a get-ready checklist runs (WidgetReady) it draws that instead, over the same water (ADR
+// 0045): the minutes until the commitment, and as there is room, ahead or behind, the current task and
+// a done bar. The 1×1's water is deeper then, to be tapped apart from the list.
 //
 // Sizes are picked from the widget's size in dp: two columns wide and two rows tall is the 2×2,
 // two columns only is the 2×1, anything else the 1×1 (taller ones stretch its water down).
@@ -46,6 +47,10 @@ object WidgetArt {
     /** Most pixels one picture may have: a widget's picture travels to the launcher in one parcel. */
     private const val MAX_PIXELS = 180_000f
 
+    /** How deep the 1×1's water is while getting ready, from the wave's top, of 76. */
+    private const val READY_TILE_WATER = 34f
+
+    private const val TAP_TO_LOG = "TAP TO LOG"
     private val fonts = HashMap<Int, Typeface>()
 
     /** Where the water is drawn: on the right (2×1) or along the bottom, and how deep, in dp. */
@@ -53,9 +58,10 @@ object WidgetArt {
 
     /**
      * The water of the widget at this size, so taps on it can open Log food while the white part
-     * opens the app. Matches drawTile, drawSide and drawRope (to the middle of the wave).
+     * opens the app, or the checklist while one runs ([ready]). Matches drawTile, drawSide and
+     * drawRope, and the ready ones (to the middle of the wave).
      */
-    fun waterArea(widthDp: Int, heightDp: Int): WaterArea {
+    fun waterArea(widthDp: Int, heightDp: Int, ready: Boolean): WaterArea {
         val w = widthDp.toFloat()
         val h = heightDp.toFloat()
         val wide = widthDp >= TWO_CELLS_DP
@@ -63,7 +69,11 @@ object WidgetArt {
         return when {
             wide && tall -> WaterArea(false, (52f * min(w / 172f, h / 176f)).toInt())
             wide -> WaterArea(true, (50f * min(w / 172f, h / 76f)).toInt())
-            else -> WaterArea(false, (18f * min(w, h) / 76f).toInt())
+            // Getting ready, from the wave's crest: it is a small target.
+            else -> WaterArea(
+                false,
+                ((if (ready) READY_TILE_WATER - 6f else 18f) * min(w, h) / 76f).toInt(),
+            )
         }
     }
 
@@ -113,74 +123,67 @@ object WidgetArt {
         return bitmap
     }
 
-    /** 2×2 getting ready: the kick, the big minutes with their line, pace, the task, the bar. */
+    /** 2×2 getting ready: the big minutes with their line, pace, the task, the bar, the water. */
     private fun readyLarge(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
         val s = min(w / 172f, h / 176f)
         val left = 16f * s
         val room = w - 2 * left
-        val kick = text(context, 700, ACCENT_TEXT).apply {
-            textSize = 11f * s
-            letterSpacing = 0.12f
-        }
-        canvas.drawText("GETTING READY", left, 26f * s, kick)
+        val waterTop = h - 52f * s
+        water(canvas, w, h, waterTop, s)
 
-        val big = text(context, 800, INK).apply { textSize = 48f * s }
+        val big = text(context, 800, INK).apply { textSize = 40f * s }
         val bigWidth = big.measureText(r.number)
         val unit = text(context, 700, INK)
-        unit.textSize = fit(unit, r.unit.split(' ', limit = 2), room - bigWidth - 8f * s, 14f * s)
-        val baseline = 34f * s + big.textSize * 0.8f
-        canvas.drawText(r.number, left, baseline, big)
         val unitLines = listOf(r.unit.substringBefore(' '), r.unit.substringAfter(' '))
-        canvas.drawText(unitLines[0], left + bigWidth + 8f * s, baseline - unit.textSize * 1.1f, unit)
+        unit.textSize = fit(unit, unitLines, room - bigWidth - 8f * s, 13f * s)
+        val baseline = 14f * s + big.textSize * 0.8f
+        canvas.drawText(r.number, left, baseline, big)
+        canvas.drawText(unitLines[0], left + bigWidth + 8f * s, baseline - unit.textSize * 1.15f, unit)
         canvas.drawText(unitLines[1], left + bigWidth + 8f * s, baseline, unit)
 
         val pace = text(context, 800, if (r.behind) RED else ACCENT_TEXT)
         pace.textSize = fit(pace, listOf(r.pace), room, 13f * s)
-        canvas.drawText(r.pace, left, baseline + 20f * s, pace)
+        canvas.drawText(r.pace, left, baseline + 22f * s, pace)
 
-        val barY = h - 20f * s
         if (r.now.isNotEmpty()) {
-            val label = text(context, 500, INK)
-            val name = text(context, 800, INK)
-            label.textSize = 13f * s
-            val prefix = "Now: "
-            val prefixWidth = label.measureText(prefix)
-            name.textSize = fit(name, listOf(r.now), room - prefixWidth, 13f * s)
-            canvas.drawText(prefix, left, barY - 14f * s, label)
-            canvas.drawText(r.now, left + prefixWidth, barY - 14f * s, name)
+            val name = text(context, 800, INK).apply { textSize = 15f * s }
+            canvas.drawText(ellipsized(name, r.now, room), left, baseline + 46f * s, name)
         }
-        bar(canvas, left, w - left, barY, 6f * s, r)
+        bar(canvas, left, w - left, waterTop - 11f * s, 5f * s, r)
+        onWater(context, canvas, r.log?.let { "LOG ${it.uppercase()}" } ?: TAP_TO_LOG, w, h, s)
     }
 
-    /** 2×1 getting ready: "22 min" and "until gym · 3 min ahead", the bar along the bottom. */
+    /** 2×1 getting ready: "22 min", "until gym", the bar; the water on the right with the anchor. */
     private fun readySide(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
         val s = min(w / 172f, h / 76f)
-        val left = 16f * s
-        val room = w - 2 * left
+        val left = 14f * s
+        val room = w - 62f * s - left - 8f * s
+        val top = (h - 48f * s) / 2f
         val big = text(context, 800, INK)
         val head = "${r.number} min"
-        big.textSize = fit(big, listOf(head), room, 24f * s)
+        big.textSize = fit(big, listOf(head), room, 22f * s)
         val sub = text(context, 600, if (r.behind) RED else ACCENT_TEXT)
-        val line = "${r.unit.removePrefix("min ")} · ${r.pace}"
+        val line = r.unit.removePrefix("min ")
         sub.textSize = fit(sub, listOf(line), room, 12f * s)
-        val top = 14f * s
-        canvas.drawText(head, left, top + big.textSize * 0.8f, big)
-        canvas.drawText(line, left, top + big.textSize + 4f * s + sub.textSize * 0.8f, sub)
-        bar(canvas, left, w - left, h - 14f * s, 5f * s, r)
+        canvas.drawText(head, left, top + 17.6f * s, big)
+        canvas.drawText(line, left, top + 35f * s, sub)
+        bar(canvas, left, left + room, top + 46f * s, 5f * s, r)
+        sideWater(canvas, w, h, s)
     }
 
-    /** 1×1 getting ready: the minutes on two lines and the bar. */
+    /** 1×1 getting ready: the minutes and what until; deeper water with a small anchor. */
     private fun readyTile(context: Context, canvas: Canvas, r: ReadyLook, w: Float, h: Float) {
         val s = min(w, h) / 76f
-        val pad = 12f * s
-        val lines = listOf("${r.number}m", r.place)
+        val pad = 11f * s
+        val number = "${r.number}m"
         val big = text(context, 800, INK)
-        big.textSize = fit(big, lines.take(1), w - 2 * pad, 24f * s)
+        big.textSize = fit(big, listOf(number), w - 2 * pad, 22f * s)
         val small = text(context, 700, if (r.behind) RED else ACCENT_TEXT)
-        small.textSize = fit(small, lines.drop(1), w - 2 * pad, 13f * s)
-        canvas.drawText(lines[0], pad, 10f * s + big.textSize * 0.8f, big)
-        canvas.drawText(lines[1], pad, 14f * s + big.textSize + small.textSize * 0.8f, small)
-        bar(canvas, pad, w - pad, h - 14f * s, 5f * s, r)
+        small.textSize = fit(small, listOf(r.place), w - 2 * pad, 11f * s)
+        canvas.drawText(number, pad, 27f * s, big)
+        canvas.drawText(ellipsized(small, r.place, w - 2 * pad), pad, 40f * s, small)
+        water(canvas, w, h, h - READY_TILE_WATER * s, s)
+        anchor(canvas, w - 19f * s, h - 13f * s, 18f * s, ON_ACCENT)
     }
 
     /** The done bar: a grey track, filled in sea (red when behind). */
@@ -229,7 +232,12 @@ object WidgetArt {
         canvas.drawText(look.big, left, top + big.textSize * 0.8f, big)
         canvas.drawText(look.sub, left, top + big.textSize + 4f * s + sub.textSize * 0.8f, sub)
 
-        val base = w - panel
+        sideWater(canvas, w, h, s)
+    }
+
+    /** 2×1: the water on the right side, with the anchor. */
+    private fun sideWater(canvas: Canvas, w: Float, h: Float, s: Float) {
+        val base = w - 62f * s
         val wave = Path().apply {
             moveTo(base + 12f * s, 0f)
             cubicTo(base + 3f * s, 0.171f * h, base + 3f * s, 0.329f * h, base + 12f * s, 0.5f * h)
@@ -276,12 +284,17 @@ object WidgetArt {
         canvas.drawCircle(ax, y, knob / 2f, knobPaint)
         anchor(canvas, ax, y, 16f * s, ON_ACCENT)
 
+        onWater(context, canvas, TAP_TO_LOG, w, h, s)
+    }
+
+    /** 2×2: [words] on the water, what a tap on it does. */
+    private fun onWater(context: Context, canvas: Canvas, words: String, w: Float, h: Float, s: Float) {
         val label = text(context, 700, ON_ACCENT).apply {
             textSize = 12f * s
             letterSpacing = 0.06f
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("TAP TO LOG", w - 14f * s, h - 14f * s, label)
+        canvas.drawText(words, w - 14f * s, h - 14f * s, label)
     }
 
     /** Sea glass water from [top] down, with the wave along its top edge. */
@@ -326,6 +339,13 @@ object WidgetArt {
             s -= 0.5f
         }
         return s
+    }
+
+    /** [line], cut with "…" where it doesn't fit in [width]. */
+    private fun ellipsized(paint: Paint, line: String, width: Float): String {
+        if (paint.measureText(line) <= width) return line
+        val room = width - paint.measureText("…")
+        return line.take(paint.breakText(line, true, room, null)).trimEnd() + "…"
     }
 
     private fun text(context: Context, weight: Int, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -8,6 +8,7 @@ import 'package:ankr/view/ready_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/any_time_runs.dart';
+import '../support/meals.dart';
 
 void main() {
   initTimeZones();
@@ -23,8 +24,12 @@ void main() {
     const SharedRoutine(id: 'prep', name: 'Getting ready', tasks: steps),
   );
 
-  ReadyNow plan(int minutes, {Map<String, int> ticks = const {}}) =>
-      ReadyNow(routine: routine, minutes: minutes, ticks: ticks);
+  ReadyNow plan(int minutes, {Map<String, int> ticks = const {}}) => ReadyNow(
+    routine: routine,
+    minutes: minutes,
+    ticks: ticks,
+    meals: noMeals,
+  );
 
   (String, String, bool) fit(ReadyNow p) {
     final f = p.fit(now, zone);
@@ -78,15 +83,15 @@ void main() {
   test('a step left out gives its time back, and can be put back', () {
     final less = plan(10).toggled('dress');
     expect(less.fit(now, zone).title, 'It fits, with 2 min to spare');
-    expect(less.toggled('dress').stepMinutes, 15);
+    expect(less.toggled('dress').stepMinutes(now, zone), 15);
     expect(less.doing(routine).leftOut, isEmpty);
   });
 
   test('steps done earlier today don’t count, unless all of them were', () {
     final some = plan(30, ticks: {'face': mondayAt('08:04')});
-    expect(some.stepMinutes, 12);
+    expect(some.stepMinutes(now, zone), 12);
     final all = plan(30, ticks: {for (final t in steps) t.id: now - 1});
-    expect(all.stepMinutes, 15);
+    expect(all.stepMinutes(now, zone), 15);
   });
 
   test('the time and the trip stay within their ranges', () {
@@ -99,7 +104,7 @@ void main() {
     final alarm = plan(30, ticks: {'face': mondayAt('08:04')})
         .to(ReadyAim.there)
         .toggled('bag')
-        .alarm(runId: 'r', day: '2026-12-14', now: now);
+        .alarm(runId: 'r', day: '2026-12-14', now: now, zone: zone);
     expect(
       (alarm['at'], alarm['startAt'], alarm['leaveAt'], alarm['endAt']),
       (now, mondayAt('14:30'), mondayAt('14:15'), mondayAt('15:30')),
@@ -121,7 +126,8 @@ void main() {
         ('bag', null, true),
       ],
     );
-    final ready = plan(30).alarm(runId: 'r', day: '2026-12-14', now: now);
+    final ready = plan(30)
+        .alarm(runId: 'r', day: '2026-12-14', now: now, zone: zone);
     expect(ready.containsKey('leaveAt'), isFalse);
   });
 }

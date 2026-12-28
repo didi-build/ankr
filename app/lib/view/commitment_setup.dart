@@ -8,8 +8,10 @@
 
 import 'dart:math';
 
+import '../alarms/phone_ready.dart';
 import '../core/local_time.dart';
 import '../core/routines.dart';
+import 'eating.dart';
 import 'format.dart';
 import 'rhythm.dart' show minuteClock;
 
@@ -43,12 +45,15 @@ class SetupDraft {
     required this.startMinutes,
     required this.tripMinutes,
     required this.bufferMinutes,
-    required this.tasks,
+    required this.steps,
     required this.uses,
     required this.skips,
     required this.wakeEarlier,
     required this.style,
     required this.vibrate,
+    required this.meals,
+    this.eatWay,
+    this.eatMinutes,
   });
 
   /// A new one on [day], with the routine "Getting ready" if there is one.
@@ -57,6 +62,7 @@ class SetupDraft {
     required String id,
     required String day,
     required DayAndMinute now,
+    required DayMeals meals,
     bool weekly = false,
   }) {
     final draft = SetupDraft._(
@@ -68,12 +74,13 @@ class SetupDraft {
       startMinutes: 15 * 60,
       tripMinutes: 30,
       bufferMinutes: 5,
-      tasks: const [],
+      steps: const [],
       uses: const [],
       skips: const {},
       wakeEarlier: false,
       style: AlertStyle.alarm,
       vibrate: true,
+      meals: meals,
     );
     final ready = draft.withReady(r, true, now) ?? draft;
     return ready._with(
@@ -82,22 +89,36 @@ class SetupDraft {
   }
 
   /// [c], set just once, to change it.
-  factory SetupDraft.of(Commitment c) => SetupDraft._(
-    id: c.id,
-    isNew: false,
-    name: c.name,
-    weekly: false,
-    day: c.date!,
-    startMinutes: c.startMinutes,
-    tripMinutes: c.tripMinutes,
-    bufferMinutes: c.bufferMinutes,
-    tasks: c.tasks,
-    uses: c.uses,
-    skips: {...c.skips},
-    wakeEarlier: c.wakeMinutes != null,
-    style: c.style,
-    vibrate: c.vibrate,
-  );
+  factory SetupDraft.of(Commitment c, {required DayMeals meals}) =>
+      SetupDraft._(
+        id: c.id,
+        isNew: false,
+        name: c.name,
+        weekly: false,
+        day: c.date!,
+        startMinutes: c.startMinutes,
+        tripMinutes: c.tripMinutes,
+        bufferMinutes: c.bufferMinutes,
+        steps: [
+          for (final t in c.tasks)
+            if (!isFoodStep(t.id)) t,
+        ],
+        uses: c.uses,
+        skips: {...c.skips},
+        wakeEarlier: c.wakeMinutes != null,
+        style: c.style,
+        vibrate: c.vibrate,
+        meals: meals,
+        eatWay: c.tasks.any((t) => t.id == eatStepId)
+            ? EatWay.before
+            : c.tasks.any((t) => t.id == packStepId)
+            ? EatWay.bring
+            : EatWay.later,
+        eatMinutes: c.tasks
+            .where((t) => t.id == eatStepId)
+            .firstOrNull
+            ?.minutes,
+      );
 
   final String id;
   final bool isNew;
@@ -111,7 +132,9 @@ class SetupDraft {
   final int startMinutes;
   final int tripMinutes;
   final int bufferMinutes;
-  final List<RoutineTask> tasks;
+
+  /// Getting ready, without the food.
+  final List<RoutineTask> steps;
   final List<RoutineUse> uses;
 
   /// The usual commitments that are off on [day] for this.
@@ -122,6 +145,13 @@ class SetupDraft {
   final AlertStyle style;
   final bool vibrate;
 
+  /// What was eaten today, for which meal lands on this.
+  final DayMeals meals;
+
+  /// The answer to "When will you eat?" and the minutes for it; null until picked.
+  final EatWay? eatWay;
+  final int? eatMinutes;
+
   SetupDraft _with({
     String? name,
     bool? weekly,
@@ -129,10 +159,12 @@ class SetupDraft {
     int? startMinutes,
     int? tripMinutes,
     int? bufferMinutes,
-    List<RoutineTask>? tasks,
+    List<RoutineTask>? steps,
     List<RoutineUse>? uses,
     Set<String>? skips,
     bool? wakeEarlier,
+    EatWay? eatWay,
+    int? eatMinutes,
   }) => SetupDraft._(
     id: id,
     isNew: isNew,
@@ -142,20 +174,61 @@ class SetupDraft {
     startMinutes: startMinutes ?? this.startMinutes,
     tripMinutes: tripMinutes ?? this.tripMinutes,
     bufferMinutes: bufferMinutes ?? this.bufferMinutes,
-    tasks: tasks ?? this.tasks,
+    steps: steps ?? this.steps,
     uses: uses ?? this.uses,
     skips: skips ?? this.skips,
     wakeEarlier: wakeEarlier ?? this.wakeEarlier,
     style: style,
     vibrate: vibrate,
+    meals: meals,
+    eatWay: eatWay ?? this.eatWay,
+    eatMinutes: eatMinutes ?? this.eatMinutes,
   );
 
   int get leaveAt => startMinutes - bufferMinutes - tripMinutes;
   int get ringAt => leaveAt - taskMinutes(tasks.map((t) => t.minutes));
 
+  /// When getting ready starts, whatever is eaten first.
+  int get readyAt => leaveAt - taskMinutes(steps.map((t) => t.minutes));
+
+  int get _endMinutes => min(startMinutes + 60, _dayEnd);
+
+  // --- Eating (ADR 0047) ----------------------------------------------------------------------------
+
+  /// The meal that lands on this, or null: nothing to ask, or every week, where the day already goes
+  /// around it.
+  Meal? get meal => weekly || steps.length >= maxTasks
+      ? null
+      : meals.on(day).due(from: readyAt, to: _endMinutes);
+
+  int get minutesToEat => eatMinutes ?? usualEatMinutes;
+
+  EatWay wayFor(Meal meal) =>
+      eatWay ??
+      firstWay(
+        meal,
+        start: startMinutes,
+        fits: readyAt - minutesToEat >= (day == meals.day ? meals.now ?? 0 : 0),
+      );
+
+  /// All of the list: [steps], with the food.
+  List<RoutineTask> get tasks => switch (meal) {
+    final meal? => withFood(steps, meal, wayFor(meal), minutesToEat),
+    null => steps,
+  };
+
+  SetupDraft eating(EatWay way) => _with(eatWay: way);
+
+  SetupDraft eatingBy(int delta) => _with(
+    eatMinutes: (minutesToEat + delta).clamp(
+      eatMinutesRange.$1,
+      eatMinutesRange.$2,
+    ),
+  );
+
   /// The steps of its own, after the routine's.
   List<RoutineTask> get ownSteps => [
-    for (final t in tasks)
+    for (final t in steps)
       if (t.link == null) t,
   ];
 
@@ -165,14 +238,14 @@ class SetupDraft {
   int earliest(DayAndMinute now) => max(
     _quarter,
     max(
-      _roundUp(startMinutes - ringAt),
+      _roundUp(startMinutes - readyAt),
       _isToday(now) ? _roundUp(now.minutes + tripMinutes + bufferMinutes) : 0,
     ),
   );
 
   /// This draft if its alarm rings that same day and there is time to get there, else null.
   SetupDraft? _fits(DayAndMinute now) =>
-      ringAt >= 0 && (!_isToday(now) || leaveAt >= now.minutes) ? this : null;
+      readyAt >= 0 && (!_isToday(now) || leaveAt >= now.minutes) ? this : null;
 
   bool _isToday(DayAndMinute now) => !weekly && day == now.day;
 
@@ -234,7 +307,7 @@ class SetupDraft {
   SetupDraft? withReady(Routines r, bool on, DayAndMinute now) {
     if (!on) {
       return _with(
-        tasks: ownSteps,
+        steps: ownSteps,
         uses: [
           for (final u in uses)
             if (u.routineId != starterId) u,
@@ -248,24 +321,27 @@ class SetupDraft {
         ...uses,
       ],
     );
-    final synced = syncShared(r.copyWith(commitments: [used._plain()]));
-    return used._with(tasks: synced.commitments.single.tasks)._fits(now);
+    final synced = syncShared(r.copyWith(commitments: [used._plain(steps)]));
+    return used._with(steps: synced.commitments.single.tasks)._fits(now);
   }
+
+  /// One is kept for the food.
+  bool get canAddStep => steps.length < maxTasks - 1;
 
   SetupDraft? addStep(String id, String name, DayAndMinute now) {
     final text = _sentence(name);
-    if (text.isEmpty || tasks.length >= maxTasks) return null;
+    if (text.isEmpty || !canAddStep) return null;
     return _with(
-      tasks: [
-        ...tasks,
+      steps: [
+        ...steps,
         RoutineTask(id: id, name: text, minutes: 5),
       ],
     )._fits(now);
   }
 
   SetupDraft? stepBy(String taskId, int delta, DayAndMinute now) => _with(
-    tasks: [
-      for (final t in tasks)
+    steps: [
+      for (final t in steps)
         t.id == taskId
             ? t.copyWith(
                 minutes: (t.minutes + delta).clamp(5, taskMinutesRange.$2),
@@ -275,8 +351,8 @@ class SetupDraft {
   )._fits(now);
 
   SetupDraft withoutStep(String taskId) => _with(
-    tasks: [
-      for (final t in tasks)
+    steps: [
+      for (final t in steps)
         if (t.id != taskId) t,
     ],
   );
@@ -288,30 +364,34 @@ class SetupDraft {
 
   // --- Saving -------------------------------------------------------------------------------------
 
-  Commitment _plain({List<String> skips = const [], int? wakeMinutes}) =>
-      Commitment(
-        id: id,
-        name: _sentence(name).isEmpty ? unnamed : _sentence(name),
-        startMinutes: startMinutes,
-        endMinutes: min(startMinutes + 60, _dayEnd),
-        days: weekly ? 1 << (isoWeekday(day) - 1) : 0,
-        bufferMinutes: bufferMinutes,
-        on: true,
-        tasks: tasks,
-        uses: uses,
-        style: style,
-        vibrate: vibrate,
-        tripMinutes: tripMinutes,
-        date: weekly ? null : day,
-        skips: skips,
-        wakeMinutes: wakeMinutes,
-      );
+  Commitment _plain(
+    List<RoutineTask> tasks, {
+    List<String> skips = const [],
+    int? wakeMinutes,
+  }) => Commitment(
+    id: id,
+    name: _sentence(name).isEmpty ? unnamed : _sentence(name),
+    startMinutes: startMinutes,
+    endMinutes: _endMinutes,
+    days: weekly ? 1 << (isoWeekday(day) - 1) : 0,
+    bufferMinutes: bufferMinutes,
+    on: true,
+    tasks: tasks,
+    uses: uses,
+    style: style,
+    vibrate: vibrate,
+    tripMinutes: tripMinutes,
+    date: weekly ? null : day,
+    skips: skips,
+    wakeMinutes: wakeMinutes,
+  );
 
   /// [r] with this in it, and without what was just once on a day gone by. Null at the limit.
   Routines? saveIn(Routines r, DayAndMinute now) {
     final kept = withoutPast(r, now.day);
     final also = AlsoThatDay(this, kept, now);
     final mine = _plain(
+      tasks,
       skips: [
         for (final g in also.commitments)
           if (skips.contains(g.commitment.id)) g.commitment.id,
@@ -467,6 +547,15 @@ extension SetupWords on SetupDraft {
         ? 'Tomorrow, $date'
         : date;
   }
+
+  /// "Around 9:30, when you’d be on your way."
+  String mealLine(Meal meal) =>
+      'Around ${minuteAsClock(meal.minutes).time}, when you’d be '
+      '${meal.minutes < leaveAt
+          ? 'getting ready'
+          : meal.minutes < startMinutes - bufferMinutes
+          ? 'on your way'
+          : 'there'}.';
 
   /// "Alarm rings Friday", and "2:05 pm".
   ({String when, String time}) ringLine(DayAndMinute now) =>

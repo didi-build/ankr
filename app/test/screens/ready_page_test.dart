@@ -471,6 +471,7 @@ void main() {
   });
 
   testWidgets('a run the phone no longer has opens nothing', (tester) async {
+    phone.run = null;
     await open(tester, link: 'ankr://app/ready?run=gone');
     expect(find.text('Brush my teeth'), findsNothing);
     expect(services.readyRun.value, isNull);

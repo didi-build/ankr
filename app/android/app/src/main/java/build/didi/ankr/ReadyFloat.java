@@ -20,20 +20,23 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
  * The get-ready checklist floating over other apps (board screen 4, locked by Didi 2026-12-20;
- * ADR 0031 decision 8). When the app goes to the background with the checklist open, a card stays
+ * ADR 0031 decision 8). When the app goes to the background while a checklist runs, a card stays
  * on top of whatever comes next (TikTok, music): minutes until the commitment, done count and
  * pace, the current item as a band to swipe (right = done, left = skip, as in the app), and what
- * comes after. With a trip (ADR 0043) "Head out" comes last, and the minutes are until leaving. The current task's small items sit under it: a tap ticks one (or brings it back), a
- * swipe left skips it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side, which drags anywhere on the screen (it
- * stays where it's left); a tap on the pill opens it again, a tap on
- * the card's head goes back to the checklist in the app. After "Head out" (or the last task, with
- * no trip) it says so for a moment and goes away. Once the commitment is over it goes by itself.
- * There is no "not today" here: that is only in the app's own list (ADR 0038).
+ * comes after. With a trip (ADR 0043) "Head out" comes last, and the minutes are until leaving. The
+ * current task's small items sit under it: a tap ticks one (or brings it back), a swipe left skips
+ * it, and the band springs back while one is open (ADR 0035). "—" shrinks it to a pill at the side,
+ * which drags anywhere on the screen (it stays where it's left); a tap on the pill opens it again, a
+ * tap on the card's head goes back to the checklist in the app, and the round button to Log food
+ * (ADR 0045). After "Head out" (or the last task, with no trip) it says so for a moment and goes
+ * away. Once the commitment is over it goes by itself. There is no "not today" here: that is only in
+ * the app's own list (ADR 0038).
  *
  * It reads and changes the same checklist the app does ({@link CommitmentAlarms#readyAct}), so
  * either can carry on where the other stopped. Drawn with Display over other apps, like the
@@ -211,11 +214,22 @@ final class ReadyFloat {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         head.setOnClickListener(v -> openApp(c, run));
         head.setContentDescription(until + ". Open the checklist");
+        // Eating doesn't wait for the list (ADR 0045).
+        ImageView food = new ImageView(c);
+        food.setImageResource(R.drawable.ic_food);
+        food.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(AlarmViews.SEA);
+        food.setBackground(round);
+        food.setContentDescription("Log food");
+        food.setOnClickListener(v -> logFood(c));
         TextView shrink = AlarmViews.text(c, "—", 20, 700, AlarmViews.MUTED);
         shrink.setGravity(Gravity.CENTER);
         shrink.setContentDescription("Make smaller");
         shrink.setOnClickListener(v -> resize(c, true));
         int touch = AlarmViews.dp(c, 44);
+        head.addView(food, new LinearLayout.LayoutParams(touch, touch));
         head.addView(shrink, new LinearLayout.LayoutParams(touch, touch));
         card.addView(head);
 
@@ -260,7 +274,7 @@ final class ReadyFloat {
         }
         for (CommitmentRun.Task t : run.tasks) {
             if (t.open() && !t.id.equals(current)) {
-                return "Then: " + t.name + "  ~" + t.minutes + " min";
+                return "Then: " + t.title() + "  ~" + t.minutes + " min";
             }
         }
         if (run.trip()) return "Then: Head out at " + WakeAlarms.clock(c, run.leaveAt());
@@ -274,17 +288,20 @@ final class ReadyFloat {
         CommitmentRun.Task task = taskOf(run, current);
         int itemsLeft = task == null ? 0 : task.itemsLeft();
         String name = ready ? CommitmentText.READY
-                : leaving ? "Head out" : task == null ? "" : task.name;
+                : leaving ? "Head out" : task == null ? "" : task.title();
+        // Eating is logged, or brought along (ADR 0047).
+        boolean toLog = task != null && task.toLog();
+        boolean eating = task != null && task.loggedAt > 0;
 
         SwipeBand band = new SwipeBand(c);
         band.addView(itemsLeft > 0
                         ? strip(c, itemsLeft + " LEFT", SKIP_GREY, AlarmViews.MUTED, Gravity.START)
-                        : strip(c, leaving ? "GO" : "DONE", AlarmViews.SEA, AlarmViews.ON,
+                        : strip(c, leaving ? "GO" : toLog ? "LOG" : "DONE", AlarmViews.SEA, AlarmViews.ON,
                                 Gravity.START),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
-        if (task != null) {
-            band.addView(strip(c, "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
+        if (task != null && !eating) {
+            band.addView(strip(c, toLog ? "BRING" : "SKIP", SKIP_GREY, AlarmViews.MUTED, Gravity.END),
                     new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
         }
@@ -298,7 +315,7 @@ final class ReadyFloat {
         words.setOrientation(LinearLayout.VERTICAL);
         boolean asking = itemsLeft > 0 && task.id.equals(askedFor);
         words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft)
-                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : "NOW"));
+                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : eating ? "LOGGED " + WakeAlarms.clock(c, task.loggedAt) : "NOW"));
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
@@ -316,13 +333,18 @@ final class ReadyFloat {
         band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
         if (ready) band.setLabels(CommitmentText.READY, null);
         if (leaving) band.setLabels("I'm heading out", null);
+        if (toLog) band.setLabels("Log it", "Bring it");
+        if (eating) band.setLabels("Done", null);
         band.blocked = itemsLeft > 0;
-        band.onDone = itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
+        band.onDone = toLog ? () -> {
+            logFood(c);
+            draw(c);
+        } : itemsLeft == 0 ? () -> step(c, run, "done") : () -> {
             askedFor = current;
             band.announceForAccessibility(ask(itemsLeft));
             draw(c);
         };
-        if (task != null) band.onSkip = () -> step(c, run, "skip");
+        if (task != null && !eating) band.onSkip = () -> step(c, run, "skip");
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;
@@ -570,6 +592,16 @@ final class ReadyFloat {
             } catch (RuntimeException e) {
                 CommitmentAlarms.log(c, "pill move failed: " + e);
             }
+        }
+    }
+
+    /** Log food in the app, where the list is the header over it. */
+    private static void logFood(Context c) {
+        try {
+            c.startActivity(AppLinks.open(c, AppLinks.page(c, "/add"))
+                    .putExtra(AppLinks.EXTRA_FROM_NUDGE, false));
+        } catch (RuntimeException e) {
+            CommitmentAlarms.log(c, "Log food not opened: " + e);
         }
     }
 

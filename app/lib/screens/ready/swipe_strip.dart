@@ -19,6 +19,16 @@ class SwipeStrip extends StatelessWidget {
       _mark = _Mark.check,
       flat = false;
 
+  /// The eating step: right to log it, left to bring it instead (ADR 0047).
+  const SwipeStrip.log({super.key})
+    : _word = 'LOG',
+      _mark = _Mark.check,
+      flat = false;
+
+  const SwipeStrip.bring({super.key, this.flat = false})
+    : _word = 'BRING',
+      _mark = _Mark.cross;
+
   const SwipeStrip.skip({super.key, this.flat = false})
     : _word = 'SKIP',
       _mark = _Mark.cross;

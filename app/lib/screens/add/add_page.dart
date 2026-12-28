@@ -234,7 +234,7 @@ class _AddPageState extends State<AddPage> {
   ) async {
     Uint8List? raw;
     try {
-      raw = await pick();
+      raw = await _services.running.whilePicking(pick);
     } on Object {
       if (mounted) setState(() => _toast = openedBadly);
       return;
@@ -338,6 +338,7 @@ class _AddPageState extends State<AddPage> {
           photos: photos,
         );
       }
+      _services.running.ate(startedAt).ignore();
       if (!mounted) return;
       _update(() {
         _saved = savedWords(

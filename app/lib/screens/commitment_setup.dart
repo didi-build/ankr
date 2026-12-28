@@ -17,9 +17,13 @@ import 'package:material_ui/material_ui.dart'
 import 'package:uuid/uuid.dart';
 
 import '../app_services.dart';
+import '../alarms/phone_ready.dart' show EatWay;
 import '../core/local_time.dart';
 import '../core/routines.dart';
 import '../theme/rhythm.dart';
+import '../theme/rhythm_icon.dart';
+import '../theme/rhythm_icons.g.dart';
+import '../ui/eat_choices.dart';
 import '../ui/press.dart';
 import '../ui/rhythm_button.dart';
 import '../ui/routine_timeline.dart' show CommitmentFlag;
@@ -28,9 +32,10 @@ import '../ui/settings_list.dart';
 import '../ui/setup_page.dart';
 import '../ui/two_tap_delete.dart';
 import '../view/commitment_setup.dart';
+import '../view/eating.dart';
 import '../view/format.dart';
 import '../view/routine_settings.dart' show removeCommitment, stepsLabel;
-import 'any_time.dart' show routinesNow;
+import 'any_time.dart' show mealsNow, routinesNow;
 
 /// Saves the routines; [before] is what Undo puts back, said as [text].
 typedef SaveRoutines = void Function(
@@ -62,13 +67,14 @@ Future<bool> openCommitmentSetup(
     return false;
   }
   final draft = edit != null
-      ? SetupDraft.of(edit)
+      ? SetupDraft.of(edit, meals: mealsNow(services))
       : SetupDraft.fresh(
           routines,
           id: const Uuid().v4(),
           // Before the day has turned, tomorrow is what the morning brings.
           day: day ?? addDays(now.day, now.minutes < 5 * 60 ? 0 : 1),
           now: now,
+          meals: mealsNow(services),
           weekly: weekly,
         );
   return pushSetupPage(
@@ -390,6 +396,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
     final now = _time;
     String clock(int minutes) => minuteAsClock(minutes).time;
     final name = _draft.name.trim();
+    final meal = _draft.meal;
     return Stack(
       children: [
         // The rail behind the dots, from the first to the flag.
@@ -403,10 +410,24 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (meal != null) ...[
+              _PlanRow(
+                time: clock(_draft.ringAt),
+                dot: const _PlanDot(filled: true),
+                child: const Text('Alarm', style: setupStrong),
+              ),
+              _PlanRow(
+                time: _draft.wayFor(meal) == EatWay.before
+                    ? clock(_draft.ringAt)
+                    : '',
+                dot: const _PlanDot(),
+                child: _eat(meal),
+              ),
+            ],
             _PlanRow(
-              time: clock(_draft.ringAt),
-              dot: const _PlanDot(filled: true),
-              child: _getReady(now),
+              time: clock(_draft.readyAt),
+              dot: _PlanDot(filled: meal == null),
+              child: _getReady(now, alarm: meal == null),
             ),
             _PlanRow(
               time: clock(_draft.leaveAt),
@@ -462,7 +483,52 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
     );
   }
 
-  Widget _getReady(DayAndMinute now) {
+  /// "When will you eat?", when a meal lands on it (ADR 0047).
+  Widget _eat(Meal meal) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+    decoration: BoxDecoration(
+      color: RhythmColors.accentSoft,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const RhythmIcon(
+              RhythmIcons.food,
+              size: 20,
+              color: RhythmColors.accentSoftText,
+            ),
+            const SizedBox(width: 10),
+            Text(meal.title, style: setupStrong),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 10),
+          child: Text(
+            _draft.mealLine(meal),
+            style: setupSmall.copyWith(color: RhythmColors.accentSoftText),
+          ),
+        ),
+        EatChoices(
+          way: _draft.wayFor(meal),
+          minutes: _draft.minutesToEat,
+          later: 'I’ll decide then',
+          lineOf: (way) => switch (way) {
+            EatWay.before => '~${_draft.minutesToEat} min',
+            EatWay.bring => '~$packMinutes min',
+            EatWay.later => '',
+          },
+          onWay: (way) => _set(_draft.eating(way)),
+          onMinutes: (by) => _set(_draft.eatingBy(by)),
+        ),
+      ],
+    ),
+  );
+
+  /// The steps; [alarm] when it rings as they start.
+  Widget _getReady(DayAndMinute now, {required bool alarm}) {
     final routine = _routines.shared
         .where((x) => x.id == starterId)
         .firstOrNull;
@@ -470,7 +536,9 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          _draft.tasks.isEmpty
+          !alarm
+              ? 'Start getting ready'
+              : _draft.tasks.isEmpty
               ? 'Alarm: time to go'
               : 'Alarm: start getting ready',
           style: setupStrong,
@@ -501,7 +569,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
         for (final t in _draft.ownSteps) _ownStep(t, now),
         if (_adding)
           _stepField()
-        else if (_draft.tasks.length < maxTasks)
+        else if (_draft.canAddStep)
           Press(
             onTap: () => setState(() => _adding = true),
             label: 'Add a step',

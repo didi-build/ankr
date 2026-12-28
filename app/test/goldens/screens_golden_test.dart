@@ -22,6 +22,7 @@ import 'package:ankr/core/local_time.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/models.dart';
 import 'package:ankr/main.dart';
+import 'package:ankr/screens/ready/ready_header.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ankr/ui/press.dart';
@@ -30,6 +31,7 @@ import 'package:ankr/update/phone_updates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 
+import '../screens/eating_test.dart' show appointment;
 import '../screens/add_page_test.dart' show FakeCamera;
 import '../screens/today_page_test.dart'
     show MovingClock, at, monday, mondayAnswer, pressLabelled, zone;
@@ -575,6 +577,21 @@ void main() {
     await expectScreen(tester, 'ready');
   });
 
+  testWidgets('Get ready list as a header over every screen', (tester) async {
+    await open(
+      tester,
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:50'), statuses: progress),
+      ),
+      newCamera: () => FakeCamera(const CameraLive()),
+    );
+    await expectScreen(tester, 'header-today');
+    await go(tester, 'Days');
+    await expectScreen(tester, 'header-days');
+    await go(tester, 'Add a log');
+    await expectScreen(tester, 'header-add');
+  });
+
   testWidgets('Get ready checklist, not today', (tester) async {
     await open(
       tester,
@@ -837,6 +854,74 @@ void main() {
       await go(tester, 'Days');
       await tap(tester, find.text('5/5'));
       await expectScreen(tester, 'days-gym-later');
+    });
+  });
+
+  group('When to eat (ADR 0047)', () {
+    Finder starting(String label) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith(label) ?? false),
+    );
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.pumpAndSettle();
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    setUp(
+      () => server.routes['/api/days/$monday'] = <String, Object?>{
+        ...mondayAnswer(),
+        'entries': <Object>[],
+      },
+    );
+
+    testWidgets('asked the night before', (tester) async {
+      await open(
+        tester,
+        now: '2026-12-14T21:00',
+        newCamera: () => FakeCamera(const CameraLive()),
+      );
+      tester.view.physicalSize = const Size(400, 1280);
+      await go(tester, 'Add a log');
+      await tap(tester, find.text('Gym and more'));
+      await tap(tester, starting('Be somewhere on time'));
+      await tester.enterText(find.byType(TextField).first, 'Appointment');
+      for (var i = 0; i < 20; i++) {
+        await tap(tester, pressLabelled('Earlier'));
+      }
+      await expectScreen(tester, 'eat-setup');
+    });
+
+    testWidgets('asked by Get ready now', (tester) async {
+      await open(
+        tester,
+        now: '2026-12-14T09:00',
+        newCamera: () => FakeCamera(const CameraLive()),
+      );
+      await go(tester, 'Add a log');
+      await tap(tester, find.text('Gym and more'));
+      await tap(tester, starting('Get ready now, 20 minutes'));
+      await expectScreen(tester, 'eat-now');
+    });
+
+    testWidgets('a step on the live list, changed there', (tester) async {
+      final phone = FakePhoneReady(appointment());
+      await open(
+        tester,
+        now: '2026-12-14T09:03',
+        link: 'ankr://app/ready?run=r1',
+        ready: phone,
+      );
+      await expectScreen(tester, 'eat-list');
+      await tap(tester, starting('Breakfast'));
+      await expectScreen(tester, 'eat-change');
+      await tap(tester, find.text('Set'));
+      await phone.ate(0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byType(ReadyHeader));
+      await expectScreen(tester, 'eat-eating');
     });
   });
 
