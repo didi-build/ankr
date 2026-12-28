@@ -15,7 +15,8 @@
 //   makes it separate (view/add.dart).
 // - The viewfinder has a switch on top, "Food | Gym and more" (ADR 0042): the other side starts, plans
 //   or logs a commitment or a routine at any time. It opens on Food every time.
-// - After Save, a "saved" moment, then Today by itself (a tap skips the wait).
+// - After Save, a "saved" moment, then Today by itself (a tap skips the wait). Log food or the Add
+//   button asked for from then on opens a new log, never this one's saved moment again.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -347,6 +348,7 @@ class _AddPageState extends State<AddPage> {
           timing: timing,
         );
       });
+      ShellScope.of(context).finished();
       _leave = Timer(const Duration(milliseconds: savedScreenMs), _toToday);
     } on Object {
       if (mounted) setState(() => _toast = savedBadly);
