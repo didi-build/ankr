@@ -573,7 +573,24 @@ function routineCases() {
     { commitments: [movie, { ...gym, tripMinutes: 0, skips: ["x"], wakeMinutes: 1 }] },
     { commitments: [{ ...movie, skips: "gym", wakeMinutes: "6", tripMinutes: 1.5 }] },
     { commitments: [{ ...movie, date: 20261216, skips: [7] }] },
+    // Skipped days (ADR 0049): on what comes weekly only.
+    {
+      wake: { on: true, offDays: ["2026-12-15", 7] },
+      commitments: [
+        { ...gym, offDays: ["2026-12-16"] },
+        { ...movie, offDays: ["2026-12-16"] },
+      ],
+    },
+    { wake: { offDays: "2026-12-15" }, commitments: [{ ...gym, offDays: [] }] },
   ];
+  // The next Tuesday wake alarm and the next Wednesday gym are skipped.
+  const skipping: Routines = {
+    ...setUp,
+    wake: { ...setUp.wake, offDays: ["2026-12-15"] },
+    commitments: setUp.commitments.map((c, i) =>
+      i === 0 ? { ...c, offDays: ["2026-12-16"] } : c,
+    ),
+  };
   const once = (change: Partial<Commitment>, more: Commitment[] = []): Routines => ({
     ...setUp,
     commitments: [...setUp.commitments, { ...movie, ...change }, ...more],
@@ -589,6 +606,20 @@ function routineCases() {
     })),
   });
   const broken: [string, Routines][] = [
+    [
+      "a gym skipped on no real day",
+      { ...setUp, commitments: [{ ...gym, offDays: ["2026-02-30"] }] },
+    ],
+    [
+      "a wake alarm with fifteen skipped days",
+      {
+        ...setUp,
+        wake: {
+          ...setUp.wake,
+          offDays: Array.from({ length: 15 }, () => "2026-12-15"),
+        },
+      },
+    ],
     ["just once on no real day", once({ date: "2026-02-30" })],
     ["just once with weekdays too", once({ days: 4 })],
     ["a trip over four hours", once({ tripMinutes: 241 })],
@@ -691,6 +722,7 @@ function routineCases() {
       ["defaults", DEFAULT_ROUTINES] as [string, Routines],
       ["set up", setUp] as [string, Routines],
       ["just once", once({})] as [string, Routines],
+      ["skipping the next ones", skipping] as [string, Routines],
       ["sharing a routine", share([using(mixed)])] as [string, Routines],
       ...broken,
     ].map(([label, routines]) => ({ label, routines, out: validRoutines(routines) })),
@@ -709,6 +741,18 @@ function routineCases() {
       [once({ on: false }), "2026-12-16"],
       [once({ date: "2026-12-20", skips: undefined }), "2026-12-20"],
       [once({}, [{ ...movie, id: "early", wakeMinutes: 300 }]), "2026-12-16"],
+      // Skipped on one date, and back the week after (ADR 0049).
+      ...["2026-12-15", "2026-12-16", "2026-12-22", "2026-12-23"].map(
+        (day): [Routines, DayKey] => [skipping, day],
+      ),
+      // Something just once still wakes on a skipped day.
+      [
+        {
+          ...once({ skips: undefined }),
+          wake: { ...setUp.wake, offDays: ["2026-12-16"] },
+        },
+        "2026-12-16",
+      ],
     ].map((row) => {
       const [routines, day] = row as [Routines, DayKey];
       return {

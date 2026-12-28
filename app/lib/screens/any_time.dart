@@ -15,6 +15,7 @@ import '../data/routines_on_phone.dart';
 import '../data/today_on_phone.dart';
 import '../ui/any_time_sheet.dart';
 import '../view/any_time.dart';
+import '../view/commitment_setup.dart' show DayAndMinute;
 import '../view/eating.dart';
 import '../view/format.dart';
 import '../view/routine_day.dart' show instantOf;
@@ -24,6 +25,12 @@ String calendarDay(AppServices services) {
   final here = localParts(services.clock.now(), services.zone.value);
   return toDayKey(here.year, here.month, here.day);
 }
+
+/// [calendarDay], and the minute of it now.
+DayAndMinute dayAndMinute(AppServices services) => (
+  day: calendarDay(services),
+  minutes: localMinuteOfDay(services.clock.now(), services.zone.value),
+);
 
 /// Today's runs known on this phone.
 List<DayRun> runsNow(AppServices services) => runsToday(

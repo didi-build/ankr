@@ -14,6 +14,7 @@ import '../../ui/two_tap_delete.dart';
 import '../../view/format.dart' show inLine;
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
+import '../../view/skip_next.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart' show NoticeLine, RhythmPage;
 
@@ -167,6 +168,8 @@ class WakePage extends StatelessWidget {
     this.actions,
     this.sound,
     this.onSound,
+    this.skip,
+    this.onSkip,
     this.onBack,
     this.notice,
   });
@@ -180,6 +183,10 @@ class WakePage extends StatelessWidget {
   /// The phone's sound name for the wake alarm (null off a phone: no row).
   final String? sound;
   final VoidCallback? onSound;
+
+  /// The next one, which [onSkip] skips or brings back (ADR 0049); null when there is none.
+  final SkipNext? skip;
+  final VoidCallback? onSkip;
   final VoidCallback? onBack;
   final String? notice;
 
@@ -250,6 +257,12 @@ class WakePage extends StatelessWidget {
               AlertStyle.quiet => 'Today still shows your wake time.',
             },
           ),
+        if (skip case final skip?)
+          PageButton(
+            text: skipAction(skip),
+            label: '${skipAction(skip)}, wake up',
+            onTap: onSkip,
+          ),
       ],
     );
   }
@@ -267,6 +280,8 @@ class CommitmentPage extends StatelessWidget {
     this.onSound,
     this.onStyle,
     this.onVibrate,
+    this.skip,
+    this.onSkip,
     this.onRemove,
     this.onBack,
     this.notice,
@@ -283,6 +298,10 @@ class CommitmentPage extends StatelessWidget {
   final VoidCallback? onSound;
   final ValueChanged<AlertStyle>? onStyle;
   final ValueChanged<bool>? onVibrate;
+
+  /// The next one, which [onSkip] skips or brings back (ADR 0049); null when there is none.
+  final SkipNext? skip;
+  final VoidCallback? onSkip;
   final VoidCallback? onRemove;
   final VoidCallback? onBack;
   final String? notice;
@@ -320,6 +339,12 @@ class CommitmentPage extends StatelessWidget {
               ? 'Today still shows it, with its get ready steps.'
               : 'One sound for every commitment.',
         ),
+        if (skip case final skip?)
+          PageButton(
+            text: skipAction(skip),
+            label: '${skipAction(skip)}, ${c.name}',
+            onTap: onSkip,
+          ),
         PageButton(
           text: 'Test alarm',
           label: 'Test the ${c.name} alarm',

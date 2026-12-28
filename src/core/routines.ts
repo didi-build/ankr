@@ -88,6 +88,8 @@ export interface Commitment {
   skips?: string[];
   /** With a `date`: when to wake up that day because of it, minutes after midnight. */
   wakeMinutes?: number;
+  /** On a weekly one: the days it is skipped, just those (ADR 0049). */
+  offDays?: DayKey[];
 }
 
 /**
@@ -110,6 +112,8 @@ export interface WakeAlarm {
   byDay: (number | null)[];
   style: AlertStyle;
   vibrate: boolean;
+  /** The days it is skipped, just those (ADR 0049). */
+  offDays?: DayKey[];
 }
 
 /** What Settings › My rhythm saves for the wake alarm and the commitments. */
@@ -214,6 +218,7 @@ export const LIMITS = {
   shared: 10,
   tasks: 20,
   taskItems: 8,
+  offDays: 14,
 };
 
 /** The snooze offered at ring `ring` (0 = the first ring); null once the ladder runs out. */
@@ -408,9 +413,12 @@ export function onceOn(r: Routines, day: DayKey): Commitment[] {
   return r.commitments.filter((c) => c.on && c.date === day);
 }
 
-/** Whether a weekly commitment is off on this one day, for something set just once. */
-export function skippedOn(r: Routines, id: string, day: DayKey): boolean {
-  return onceOn(r, day).some((c) => c.skips?.includes(id));
+/** Whether a weekly commitment is off on this one day: skipped, or for something set just once. */
+export function skippedOn(r: Routines, c: Commitment, day: DayKey): boolean {
+  return (
+    (c.offDays ?? []).includes(day) ||
+    onceOn(r, day).some((once) => once.skips?.includes(c.id))
+  );
 }
 
 /** The commitments that ring on a day, by ring time. */
@@ -421,7 +429,7 @@ export function commitmentsOn(r: Routines, day: DayKey): Commitment[] {
       (c) =>
         c.on &&
         (c.date === undefined
-          ? appliesOn(c.days, weekday) && !skippedOn(r, c.id, day)
+          ? appliesOn(c.days, weekday) && !skippedOn(r, c, day)
           : c.date === day),
     )
     .sort((a, b) => ringMinutes(a) - ringMinutes(b));
@@ -433,11 +441,16 @@ export function onceWakeMinutes(r: Routines, day: DayKey): number | null {
   return times.length === 0 ? null : Math.min(...times);
 }
 
-/** Whether the wake alarm is set for a day (it shows on Today even when quiet or paused). */
+/**
+ * Whether the wake alarm is set for a day (it shows on Today even when quiet or paused). A day it
+ * is skipped still wakes for something set just once that asked for it.
+ */
 export function wakesOn(r: Routines, day: DayKey): boolean {
   return (
     onceWakeMinutes(r, day) !== null ||
-    (r.wake.on && appliesOn(r.wake.days, isoWeekday(day)))
+    (r.wake.on &&
+      appliesOn(r.wake.days, isoWeekday(day)) &&
+      !(r.wake.offDays ?? []).includes(day))
   );
 }
 
@@ -461,7 +474,8 @@ export function rings(r: Routines, style: AlertStyle): boolean {
  * 1 to 60 characters, tasks of 1 to 120 minutes with up to 8 small items (named like a task), a
  * buffer of 0 to 60, a trip of 0 to 240, unique ids, shared routines that exist where they're used,
  * and an alarm that rings on the same day (not before midnight). One set just once has a real date
- * and no weekdays, and only such a one can change that day's gym or wake time.
+ * and no weekdays, and only such a one can change that day's gym or wake time. Only what comes
+ * weekly has skipped days, up to 14 real ones.
  */
 export function validRoutines(r: Routines): boolean {
   const minuteOfDay = (n: number) => Number.isInteger(n) && n >= 0 && n < 24 * 60;
@@ -471,7 +485,10 @@ export function validRoutines(r: Routines): boolean {
   const between = (n: number, [lo, hi]: readonly [number, number]) =>
     Number.isInteger(n) && n >= lo && n <= hi;
   const unique = (ids: string[]) => new Set(ids).size === ids.length;
+  const offDays = (days: DayKey[] = []) =>
+    days.length <= LIMITS.offDays && days.every(isDayKey);
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
+  if (!offDays(r.wake.offDays)) return false;
   if (r.wake.byDay.length !== 7) return false;
   if (!r.wake.byDay.every((m) => m === null || minuteOfDay(m))) return false;
   const styles = [r.wake.style, ...r.commitments.map((c) => c.style)];
@@ -513,9 +530,10 @@ export function validRoutines(r: Routines): boolean {
       between(c.bufferMinutes, LIMITS.bufferMinutes) &&
       between(c.tripMinutes ?? 0, LIMITS.tripMinutes) &&
       (c.date === undefined
-        ? c.skips === undefined && c.wakeMinutes === undefined
+        ? c.skips === undefined && c.wakeMinutes === undefined && offDays(c.offDays)
         : isDayKey(c.date) &&
           c.days === 0 &&
+          c.offDays === undefined &&
           (c.skips ?? []).length <= LIMITS.commitments &&
           (c.skips ?? []).every(id) &&
           minuteOfDay(c.wakeMinutes ?? 0)) &&
@@ -556,6 +574,7 @@ export function routinesFrom(value: unknown): Routines {
       byDay: byDayFrom(w.byDay),
       style: styleFrom(w.style),
       vibrate: bool(w.vibrate, true),
+      ...offDaysFrom(w.offDays),
     },
     paused: bool(v.paused, false),
     commitments: Array.isArray(v.commitments)
@@ -646,23 +665,34 @@ function commitmentFrom(value: unknown): Commitment | null {
     uses: listOf(value.uses, useFrom),
     style: styleFrom(value.style),
     vibrate: bool(value.vibrate, true),
-    ...onceFieldsFrom(value),
+    ...dayFieldsFrom(value),
   };
 }
 
-/** A commitment's trip and date (ADR 0043), only where set; none of them on one from before. */
-function onceFieldsFrom(
+/** The skipped days, only where there are any (ADR 0049). */
+function offDaysFrom(value: unknown): { offDays?: DayKey[] } {
+  const offDays = itemsFrom(value);
+  return offDays.length > 0 ? { offDays } : {};
+}
+
+/**
+ * A commitment's trip and date (ADR 0043) or skipped days (ADR 0049), only where set; none of them
+ * on one from before.
+ */
+function dayFieldsFrom(
   value: Record<string, unknown>,
-): Pick<Commitment, "tripMinutes" | "date" | "skips" | "wakeMinutes"> {
+): Pick<Commitment, "tripMinutes" | "date" | "skips" | "wakeMinutes" | "offDays"> {
   const { tripMinutes: trip, date, wakeMinutes: wake } = value;
   const skips = itemsFrom(value.skips);
   return {
     ...(isInt(trip) && trip !== 0 && { tripMinutes: trip }),
-    ...(typeof date === "string" && {
-      date,
-      ...(skips.length > 0 && { skips }),
-      ...(isInt(wake) && { wakeMinutes: wake }),
-    }),
+    ...(typeof date === "string"
+      ? {
+          date,
+          ...(skips.length > 0 && { skips }),
+          ...(isInt(wake) && { wakeMinutes: wake }),
+        }
+      : offDaysFrom(value.offDays)),
   };
 }
 
@@ -822,6 +852,8 @@ export function parseRoutines(value: unknown): Routines | null {
   if (!optional(w.vibrate, isBool) || !optional(value.paused, isBool)) return null;
   // Added by ADR 0036: an app from before it doesn't know.
   if (!optional(value.starterGiven, isBool)) return null;
+  // Added by ADR 0049.
+  if (!optional(w.offDays, isStringList)) return null;
   const commitments: Commitment[] = [];
   for (const c of value.commitments) {
     if (
@@ -842,7 +874,9 @@ export function parseRoutines(value: unknown): Routines | null {
       !optional(c.tripMinutes, isInt) ||
       !optional(c.date, (v) => typeof v === "string") ||
       !optional(c.skips, isStringList) ||
-      !optional(c.wakeMinutes, isInt)
+      !optional(c.wakeMinutes, isInt) ||
+      // Added by ADR 0049.
+      !optional(c.offDays, isStringList)
     ) {
       return null;
     }
@@ -862,7 +896,7 @@ export function parseRoutines(value: unknown): Routines | null {
       uses,
       style: (c.style as AlertStyle | undefined) ?? "alarm",
       vibrate: (c.vibrate as boolean | undefined) ?? true,
-      ...onceFieldsFrom(c),
+      ...dayFieldsFrom(c),
     });
   }
   const byDay = (w.byDay as unknown[] | undefined) ?? USUAL_EVERY_DAY;
@@ -877,6 +911,7 @@ export function parseRoutines(value: unknown): Routines | null {
       byDay: byDay as (number | null)[],
       style: (w.style as AlertStyle | undefined) ?? "alarm",
       vibrate: (w.vibrate as boolean | undefined) ?? true,
+      ...offDaysFrom(w.offDays),
     },
     commitments,
     shared,

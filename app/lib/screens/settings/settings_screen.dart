@@ -41,6 +41,7 @@ class SettingsScreen extends StatelessWidget {
     this.onRefresh,
     this.onDay,
     this.onStop,
+    this.onHold,
     this.onCopy,
     this.onAdd,
     this.onPause,
@@ -79,6 +80,9 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final ValueChanged<String>? onDay;
   final ValueChanged<StopPage>? onStop;
+
+  /// Press and hold on a stop whose next one can be skipped (ADR 0049).
+  final ValueChanged<StopPage>? onHold;
   final VoidCallback? onCopy;
   final VoidCallback? onAdd;
   final VoidCallback? onPause;
@@ -128,7 +132,8 @@ class SettingsScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'Dot = a usual commitment · ring = just once',
+              'Dot = a usual commitment · ring = just once\n'
+              'Hold wake up or a commitment to skip the next one',
               style: _small,
             ),
           ),
@@ -140,6 +145,7 @@ class SettingsScreen extends StatelessWidget {
             canCopy: canCopy,
             canAdd: canAdd,
             onStop: onStop,
+            onHold: onHold,
             onCopy: onCopy,
             onAdd: onAdd,
           ),
@@ -430,6 +436,7 @@ class _DayCard extends StatelessWidget {
     required this.canCopy,
     required this.canAdd,
     this.onStop,
+    this.onHold,
     this.onCopy,
     this.onAdd,
   });
@@ -440,6 +447,7 @@ class _DayCard extends StatelessWidget {
   final bool canCopy;
   final bool canAdd;
   final ValueChanged<StopPage>? onStop;
+  final ValueChanged<StopPage>? onHold;
   final VoidCallback? onCopy;
   final VoidCallback? onAdd;
 
@@ -496,6 +504,9 @@ class _DayCard extends StatelessWidget {
                     onTap: stop.opens == null || onStop == null
                         ? null
                         : () => onStop!(stop.opens!),
+                    onHold: stop.skip == null || onHold == null
+                        ? null
+                        : () => onHold!(stop.opens!),
                   ),
               ],
             ),
@@ -596,6 +607,7 @@ class _LaterCard extends StatelessWidget {
               opens: CommitmentStop(x.id),
               once: true,
               off: false,
+              skip: null,
             ),
             onTap: onStop == null ? null : () => onStop!(CommitmentStop(x.id)),
           ),
@@ -629,10 +641,11 @@ class _OnceTag extends StatelessWidget {
 const double _timeWidth = 70;
 
 class _StopRow extends StatelessWidget {
-  const _StopRow({required this.stop, this.onTap});
+  const _StopRow({required this.stop, this.onTap, this.onHold});
 
   final DayStopView stop;
   final VoidCallback? onTap;
+  final VoidCallback? onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -715,6 +728,7 @@ class _StopRow extends StatelessWidget {
           )
         : Press(
             onTap: onTap,
+            onHold: onHold,
             label: '${stop.time}, ${stop.name}, ${stop.detail}. Open',
             child: row,
           );

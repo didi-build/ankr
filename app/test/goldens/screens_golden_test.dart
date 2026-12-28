@@ -404,6 +404,25 @@ void main() {
     await expectScreen(tester, 'settings');
   });
 
+  testWidgets('My rhythm: skipping the next gym (ADR 0049)', (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(400, 1080);
+    await tester.tap(pressLabelled('My rhythm settings'));
+    await tester.pumpAndSettle();
+    Finder starting(String label) => find.byWidgetPredicate(
+      (w) => w is Press && (w.label?.startsWith(label) ?? false),
+    );
+    await tester.tap(starting('Wednesday'));
+    await tester.pumpAndSettle();
+    await tester.longPress(starting('8:30 am, Gym'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'skip-sheet');
+    await tester.tap(find.text('Skip Wed, Dec 16'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'skip-skipped');
+    await tester.pump(const Duration(seconds: 8));
+  });
+
   /// Opens one stop of Monday's timeline, by the start of its label.
   Future<void> openStop(WidgetTester tester, String start) async {
     await tester.tap(pressLabelled('My rhythm settings'));

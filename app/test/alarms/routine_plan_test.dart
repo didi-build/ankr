@@ -308,6 +308,31 @@ void main() {
       },
     );
 
+    test('a skipped gym and wake alarm do not ring that day (ADR 0049)', () {
+      final skipped = routines.copyWith(
+        wake: routines.wake.copyWith(offDays: const ['2026-12-16']),
+        commitments: [
+          for (final c in routines.commitments)
+            c.id == 'gym' ? c.copyWith(offDays: const ['2026-12-16']) : c,
+        ],
+      );
+      List<Object?> ringing(Routines r, String now) => [
+        for (final a in alarms(routinePlanFor(r, zone: zone, now: at(now))))
+          if (a['day'] == '2026-12-16' || a['day'] == '2026-12-23')
+            '${a['day']} ${a['id'] ?? a['kind']}',
+      ];
+      expect(
+        ringing(routines, '2026-12-14T12:00'),
+        containsAll(['2026-12-16 wake', '2026-12-16 gym']),
+      );
+      expect(ringing(skipped, '2026-12-14T12:00'), isEmpty);
+      expect(
+        ringing(skipped, '2026-12-20T12:00'),
+        containsAll(['2026-12-23 wake', '2026-12-23 gym']),
+        reason: 'back by itself the week after',
+      );
+    });
+
     test('steps done at the gym are done, and the alarm does not move', () {
       final a = on(
         '2026-12-14',

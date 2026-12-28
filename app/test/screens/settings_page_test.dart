@@ -1009,6 +1009,60 @@ void main() {
       expect(find.text('Notification'), findsOneWidget);
     });
 
+    testWidgets('holding the gym skips the next one, with Undo (ADR 0049)', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tester.tap(pressLabelled('Wednesday, no wake alarm, a commitment'));
+      await tester.pumpAndSettle();
+      await tester.longPress(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No alarm and no getting ready, that day only. It’s back by itself '
+          'on Wednesday, Dec 23.',
+        ),
+        findsOneWidget,
+      );
+      expect(saved(), isNull, reason: 'holding alone changes nothing');
+      await tester.tap(find.text('Skip Wed, Dec 16'));
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.offDays, ['2026-12-16']);
+      expect(stop('8:30 am, Gym, Skipped. Back Wed, Dec 23'), findsOneWidget);
+      expect(stop('8 am, Getting ready'), findsNothing);
+      expect(pressLabelled('Wednesday, no wake alarm'), findsOneWidget);
+
+      expect(find.text('Gym skipped on Dec 16'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.offDays, isEmpty);
+      expect(stop('8 am, Getting ready'), findsOneWidget);
+    });
+
+    testWidgets('today’s gym is over, so its page skips next week’s, and '
+        'brings it back', (tester) async {
+      await openGym(tester);
+      await show(tester, 'Skip Mon, Dec 21');
+      await tester.tap(find.text('Skip Mon, Dec 21'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip Mon, Dec 21').last);
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.offDays, ['2026-12-21']);
+      await tester.tap(find.text('Bring back Mon, Dec 21'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bring back Mon, Dec 21').last);
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.offDays, isEmpty);
+      await tester.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('a food stop has nothing to skip', (tester) async {
+      await openSettings(tester);
+      await tester.longPress(stop('9:30 am, First meal'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('that day only'), findsNothing);
+    });
+
     testWidgets('Pause all alerts saves on the phone at once', (tester) async {
       await openSettings(tester);
       await tester.scrollUntilVisible(toggle('Pause all alerts'), 200);

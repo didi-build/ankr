@@ -35,7 +35,7 @@ import '../view/commitment_setup.dart';
 import '../view/eating.dart';
 import '../view/format.dart';
 import '../view/routine_settings.dart' show removeCommitment, stepsLabel;
-import 'any_time.dart' show mealsNow, routinesNow;
+import 'any_time.dart' show dayAndMinute, mealsNow, routinesNow;
 
 /// Saves the routines; [before] is what Undo puts back, said as [text].
 typedef SaveRoutines = void Function(
@@ -60,7 +60,7 @@ Future<bool> openCommitmentSetup(
 }) async {
   final routines = routinesNow(services);
   if (routines == null) return false;
-  final now = _now(services);
+  final now = dayAndMinute(services);
   if (edit == null &&
       withoutPast(routines, now.day).commitments.length >= maxCommitments) {
     services.edits.tell(setupFull);
@@ -85,14 +85,6 @@ Future<bool> openCommitmentSetup(
       backLabel: backLabel,
       save: save ?? _saver(services),
     ),
-  );
-}
-
-DayAndMinute _now(AppServices services) {
-  final here = localParts(services.clock.now(), services.zone.value);
-  return (
-    day: toDayKey(here.year, here.month, here.day),
-    minutes: here.hour * 60 + here.minute,
   );
 }
 
@@ -134,7 +126,7 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
   /// The step whose minutes show.
   String? _openStep;
 
-  DayAndMinute get _time => _now(widget.services);
+  DayAndMinute get _time => dayAndMinute(widget.services);
   Routines get _routines => routinesNow(widget.services)!;
 
   @override
