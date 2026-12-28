@@ -49,8 +49,8 @@
     "@didi-build/nodrift": "0.1.0",
     "@eslint/js": "9.39.5",
     "@secretlint/secretlint-rule-preset-recommend": "10.2.2",
-    "@types/node": "22.20.7",
-    "@types/react": "19.3.2",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
     "eslint": "9.37.0",
@@ -58,10 +58,10 @@
     "husky": "9.1.7",
     "lint-staged": "16.4.0",
     "playwright-core": "1.65.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router-dom": "7.18.7",
+    "react-router-dom": "7.18.8",
     "secretlint": "10.2.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
@@ -72,6 +72,6 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.2.0",
-    "@simplewebauthn/server": "14.2.0"
+    "@simplewebauthn/server": "14.2.1"
   }
 }
