@@ -179,7 +179,7 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
     ),
     EatChoices(
       way: _plan.wayFor(meal, now, _zone),
-      minutes: _plan.minutesToEat,
+      times: _plan.times,
       quiet: RhythmColors.lineSoft,
       lineOf: (way) {
         final spare = _plan.spareWith(way);
@@ -190,7 +190,7 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
             : 'fits';
       },
       onWay: (way) => _set(_plan.eating(way)),
-      onMinutes: (by) => _set(_plan.eatingBy(by)),
+      onMinutes: (by) => _set(_plan.foodBy(_plan.wayFor(meal, now, _zone), by)),
     ),
   ]);
 

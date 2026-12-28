@@ -61,7 +61,7 @@ final class CommitmentRun {
     static final String EAT = "eat";
     static final String PACK = "pack";
     private static final String PACK_NAME = "Pack something to eat";
-    private static final int PACK_MINUTES = 2;
+    private static final int PACK_MINUTES = 5;
 
     static final class Task {
         final String id;

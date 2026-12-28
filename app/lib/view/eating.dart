@@ -15,12 +15,43 @@ import '../core/routines.dart';
 import '../core/types.dart' show TimedEntry;
 import 'today.dart' show capitalised;
 
-const packMinutes = 2;
 const _packName = 'Pack something to eat';
 
-/// The time to eat, in steps of five.
-const eatMinutesRange = (5, 60);
-const usualEatMinutes = 20;
+/// How long eating first takes, and packing food to bring, each changed in steps of five.
+class FoodTimes {
+  const FoodTimes({this.eat = 20, this.pack = 5});
+
+  /// The times of the food steps in [steps], and the usual ones without.
+  factory FoodTimes.of(Iterable<({String id, int minutes})> steps) {
+    int? of(String id) => steps.where((s) => s.id == id).firstOrNull?.minutes;
+    const usual = FoodTimes();
+    return FoodTimes(
+      eat: of(eatStepId) ?? usual.eat,
+      pack: of(packStepId) ?? usual.pack,
+    );
+  }
+
+  final int eat;
+  final int pack;
+
+  static const range = (5, 60);
+
+  /// The minutes [way] adds to the list.
+  int of(EatWay way) => switch (way) {
+    EatWay.before => eat,
+    EatWay.bring => pack,
+    EatWay.later => 0,
+  };
+
+  /// [way]'s time, [delta] longer.
+  FoodTimes by(EatWay way, int delta) {
+    final minutes = (of(way) + delta).clamp(range.$1, range.$2);
+    return FoodTimes(
+      eat: way == EatWay.before ? minutes : eat,
+      pack: way == EatWay.bring ? minutes : pack,
+    );
+  }
+}
 
 const _meals = {EntryName.breakfast, EntryName.lunch, EntryName.dinner};
 
@@ -50,30 +81,21 @@ class Meal {
   );
 }
 
-const packStep = RoutineTask(
-  id: packStepId,
-  name: _packName,
-  minutes: packMinutes,
-);
-
-/// The minutes [way] adds to the list.
-int minutesOf(EatWay way, int eatMinutes) => switch (way) {
-  EatWay.before => eatMinutes,
-  EatWay.bring => packMinutes,
-  EatWay.later => 0,
-};
+/// The step of packing food to bring.
+RoutineTask packStep(int minutes) =>
+    RoutineTask(id: packStepId, name: _packName, minutes: minutes);
 
 /// [steps] with [meal] eaten first, packed last, or neither.
 List<RoutineTask> withFood(
   List<RoutineTask> steps,
   Meal? meal,
   EatWay way,
-  int eatMinutes,
+  FoodTimes times,
 ) => meal == null
     ? steps
     : switch (way) {
-        EatWay.before => [meal.step(eatMinutes), ...steps],
-        EatWay.bring => [...steps, packStep],
+        EatWay.before => [meal.step(times.eat), ...steps],
+        EatWay.bring => [...steps, packStep(times.pack)],
         EatWay.later => steps,
       };
 
@@ -190,10 +212,14 @@ EatWay wayOf(ReadyRun run) {
       : EatWay.later;
 }
 
-/// "Before I go, ~20 min", "Bringing it with me", "Not decided yet"
+/// The minutes of the food steps still to do on [run].
+FoodTimes timesOf(ReadyRun run) => FoodTimes.of([
+  for (final t in run.openTasks) (id: t.id, minutes: t.minutes),
+]);
+
+/// "Before I go, ~20 min", "Bringing it with me, ~5 min", "Not decided yet"
 String wayLine(ReadyRun run) => switch (wayOf(run)) {
-  EatWay.before =>
-    'Before I go, ~${run.openTasks.firstWhere((t) => t.id == eatStepId).minutes} min',
-  EatWay.bring => 'Bringing it with me',
+  EatWay.before => 'Before I go, ~${timesOf(run).eat} min',
+  EatWay.bring => 'Bringing it with me, ~${timesOf(run).pack} min',
   EatWay.later => 'Not decided yet',
 };

@@ -11,7 +11,7 @@ import '../../ui/rhythm_button.dart';
 import '../../view/eating.dart';
 import '../../view/get_ready.dart';
 
-typedef EatAnswer = ({EatWay way, int minutes});
+typedef EatAnswer = ({EatWay way, FoodTimes times});
 
 /// The answer for [meal] on [run], or null when closed without one.
 Future<EatAnswer?> showEatSheet(
@@ -43,12 +43,7 @@ class _EatSheet extends StatefulWidget {
 
 class _EatSheetState extends State<_EatSheet> {
   late EatWay _way = wayOf(widget.run);
-  late int _minutes =
-      widget.run.openTasks
-          .where((t) => t.id == eatStepId)
-          .firstOrNull
-          ?.minutes ??
-      usualEatMinutes;
+  late FoodTimes _times = timesOf(widget.run);
 
   @override
   Widget build(BuildContext context) {
@@ -61,13 +56,13 @@ class _EatSheetState extends State<_EatSheet> {
         const SizedBox(height: 6),
         EatChoices(
           way: _way,
-          minutes: _minutes,
+          times: _times,
           quiet: RhythmColors.ground,
           lineOf: (way) => way == EatWay.later
               ? ''
-              : paceWords(view.paceWithFood(minutesOf(way, _minutes))),
+              : paceWords(view.paceWithFood(_times.of(way))),
           onWay: (way) => setState(() => _way = way),
-          onMinutes: (by) => setState(() => _minutes += by),
+          onMinutes: (by) => setState(() => _times = _times.by(_way, by)),
         ),
         const SizedBox(height: 12),
         RhythmButton(
@@ -75,7 +70,7 @@ class _EatSheetState extends State<_EatSheet> {
           variant: RhythmButtonVariant.accent,
           size: RhythmButtonSize.xl,
           full: true,
-          onPressed: () => close((way: _way, minutes: _minutes)),
+          onPressed: () => close((way: _way, times: _times)),
         ),
         const SizedBox(height: 8),
       ],

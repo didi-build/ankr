@@ -53,7 +53,7 @@ class SetupDraft {
     required this.vibrate,
     required this.meals,
     this.eatWay,
-    this.eatMinutes,
+    this.times = const FoodTimes(),
   });
 
   /// A new one on [day], with the routine "Getting ready" if there is one.
@@ -114,10 +114,9 @@ class SetupDraft {
             : c.tasks.any((t) => t.id == packStepId)
             ? EatWay.bring
             : EatWay.later,
-        eatMinutes: c.tasks
-            .where((t) => t.id == eatStepId)
-            .firstOrNull
-            ?.minutes,
+        times: FoodTimes.of([
+          for (final t in c.tasks) (id: t.id, minutes: t.minutes),
+        ]),
       );
 
   final String id;
@@ -148,9 +147,11 @@ class SetupDraft {
   /// What was eaten today, for which meal lands on this.
   final DayMeals meals;
 
-  /// The answer to "When will you eat?" and the minutes for it; null until picked.
+  /// The answer to "When will you eat?"; null until picked.
   final EatWay? eatWay;
-  final int? eatMinutes;
+
+  /// How long eating and packing take.
+  final FoodTimes times;
 
   SetupDraft _with({
     String? name,
@@ -164,7 +165,7 @@ class SetupDraft {
     Set<String>? skips,
     bool? wakeEarlier,
     EatWay? eatWay,
-    int? eatMinutes,
+    FoodTimes? times,
   }) => SetupDraft._(
     id: id,
     isNew: isNew,
@@ -182,13 +183,13 @@ class SetupDraft {
     vibrate: vibrate,
     meals: meals,
     eatWay: eatWay ?? this.eatWay,
-    eatMinutes: eatMinutes ?? this.eatMinutes,
+    times: times ?? this.times,
   );
 
   int get leaveAt => startMinutes - bufferMinutes - tripMinutes;
   int get ringAt => leaveAt - taskMinutes(tasks.map((t) => t.minutes));
 
-  /// When getting ready starts, whatever is eaten first.
+  /// When getting ready would start without any food.
   int get readyAt => leaveAt - taskMinutes(steps.map((t) => t.minutes));
 
   int get _endMinutes => min(startMinutes + 60, _dayEnd);
@@ -201,30 +202,29 @@ class SetupDraft {
       ? null
       : meals.on(day).due(from: readyAt, to: _endMinutes);
 
-  int get minutesToEat => eatMinutes ?? usualEatMinutes;
-
   EatWay wayFor(Meal meal) =>
       eatWay ??
       firstWay(
         meal,
         start: startMinutes,
-        fits: readyAt - minutesToEat >= (day == meals.day ? meals.now ?? 0 : 0),
+        fits: readyAt - times.eat >= (day == meals.day ? meals.now ?? 0 : 0),
       );
 
   /// All of the list: [steps], with the food.
   List<RoutineTask> get tasks => switch (meal) {
-    final meal? => withFood(steps, meal, wayFor(meal), minutesToEat),
+    final meal? => withFood(steps, meal, wayFor(meal), times),
     null => steps,
   };
 
+  /// When the steps start: after eating first, or early enough to pack at the end.
+  int get stepsAt =>
+      ringAt + (tasks.any((t) => t.id == eatStepId) ? times.eat : 0);
+
   SetupDraft eating(EatWay way) => _with(eatWay: way);
 
-  SetupDraft eatingBy(int delta) => _with(
-    eatMinutes: (minutesToEat + delta).clamp(
-      eatMinutesRange.$1,
-      eatMinutesRange.$2,
-    ),
-  );
+  /// [way], picked, takes [delta] minutes longer.
+  SetupDraft foodBy(EatWay way, int delta) =>
+      _with(times: times.by(way, delta));
 
   /// The steps of its own, after the routine's.
   List<RoutineTask> get ownSteps => [
