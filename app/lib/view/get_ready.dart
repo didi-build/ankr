@@ -95,6 +95,9 @@ class GetReadyView {
     minutes,
   ]);
 
+  /// Ahead or behind with one more step of [minutes] (ADR 0048).
+  int paceWithStep(int minutes) => pace - minutes;
+
   /// "14 min ahead", "3 min behind", "No rush", "Right on time" to leave.
   String get paceLabel => !run.countdown
       ? 'No rush'

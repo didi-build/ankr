@@ -155,6 +155,21 @@ void main() {
     ]);
   });
 
+  test('a routine on its own counts a step added along the way', () {
+    final run = byHand(
+      of: 'routine',
+      commitmentId: starterId,
+      name: 'Getting ready',
+      tasks: defaultRoutines.shared.single.tasks,
+      timed: false,
+      startedAt: '17:00',
+      arrivedAt: '17:12',
+      done: {'teeth': '17:03', 'clothes': '17:08', 'added-1': '17:12'},
+    );
+    final day = buildRoutineHistory([run], routines, zone)['2026-12-14']!;
+    expect(day.commitments.single.count, '3/3');
+  });
+
   test('changing the gym leaves past days and their lateness alone', () {
     final moved = routines.copyWith(
       commitments: [

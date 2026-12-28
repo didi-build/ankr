@@ -251,6 +251,27 @@ class FakePhoneReady implements PhoneReady {
     ]);
   }
 
+  @override
+  Future<ReadyRun?> add(
+    String runId, {
+    required String name,
+    required int minutes,
+  }) async {
+    final r = run!;
+    steps.add('add $name $minutes');
+    final step = ReadyTask(
+      id: 'added-${steps.length}',
+      name: name,
+      minutes: minutes,
+      status: ReadyStatus.open,
+    );
+    final out = r.tasks.indexWhere((t) => t.id == 'out' && t.open);
+    return run = _withTasks(
+      r,
+      [...r.tasks]..insert(out < 0 ? r.tasks.length : out, step),
+    );
+  }
+
   static ReadyRun _withTasks(ReadyRun r, List<ReadyTask> tasks) => ReadyRun(
     id: r.id,
     name: r.name,

@@ -111,6 +111,17 @@ class AlarmsChannel(
                 }
                 result.success(CommitmentAlarms.readyEat(context, run, way, name, minutes))
             }
+            // A step added while the list runs (ADR 0048).
+            "readyAdd" -> {
+                val run = call.argument<String>("run")
+                val name = call.argument<String>("name")
+                val minutes = call.argument<Int>("minutes")
+                if (run == null || name == null || minutes == null) {
+                    result.error("bad_args", "run, name and minutes are needed", null)
+                    return
+                }
+                result.success(CommitmentAlarms.readyAdd(context, run, name, minutes))
+            }
             "readyAte" -> result.success(
                 CommitmentAlarms.readyAte(context, call.argument<Int>("minutesAgo") ?: 0)
             )

@@ -47,6 +47,8 @@ import java.util.List;
  * logged ({@link #ate}) it is "Eating breakfast" until it is swiped done, and swiped left before that it is
  * brought along ({@link #PACK}) rather than skipped.
  *
+ * A step can be added while the list runs ({@link #add}, ADR 0048), for this run only.
+ *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
  */
@@ -62,6 +64,8 @@ final class CommitmentRun {
     static final String PACK = "pack";
     private static final String PACK_NAME = "Pack something to eat";
     private static final int PACK_MINUTES = 5;
+    /** The most steps the server takes of one run (LIMITS.tasks in src/core/routines.ts). */
+    private static final int MAX_TASKS = 20;
 
     static final class Task {
         final String id;
@@ -631,13 +635,31 @@ final class CommitmentRun {
             currentId = eat.id;
             arrivalFirst = false;
         } else if ("bring".equals(way)) {
-            // Before the step out of the door, where a list ends on one.
-            int at = tasks.size();
-            while (at > 0 && tasks.get(at - 1).open() && tasks.get(at - 1).goesOut()) at--;
-            tasks.add(at, new Task(PACK, name, minutes));
+            tasks.add(lastPlace(), new Task(PACK, name, minutes));
         }
         markStarted(now);
         endIfAllDone(now);
+    }
+
+    /** The end of the list, or before the step out of the door, where it ends on one. */
+    private int lastPlace() {
+        int at = tasks.size();
+        while (at > 0 && tasks.get(at - 1).open() && tasks.get(at - 1).goesOut()) at--;
+        return at;
+    }
+
+    /**
+     * A step thought of along the way, with an {@code id} of its own (ADR 0048): last, in this checklist
+     * only. Current only when nothing before it is open. One place is kept for food, so what is done
+     * always fits what the server takes.
+     */
+    void add(String id, String name, int minutes, long now) {
+        if (phase == Phase.DONE) return;
+        int own = 0;
+        for (Task t : tasks) if (!t.food()) own++;
+        if (own >= MAX_TASKS - 1) return;
+        tasks.add(lastPlace(), new Task(id, name, minutes));
+        markStarted(now);
     }
 
     /**

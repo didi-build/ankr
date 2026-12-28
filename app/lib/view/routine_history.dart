@@ -108,8 +108,10 @@ double _hour(String day, int at, String zone) =>
 CommitmentDay? _alone(String day, DayRun run, List<DayRun> runs, String zone) {
   final plan = keptPlan(run);
   if (plan == null) return null;
+  // Steps added along the way count too (ADR 0048).
+  final lines = readyLines(plan.tasks, run.body, zone);
   final done = inDoneOrder([
-    for (final l in readyLines(plan.tasks, run.body, zone))
+    for (final l in lines)
       if (l.done) l,
   ]);
   final at = done.lastOrNull?.at;
@@ -120,7 +122,7 @@ CommitmentDay? _alone(String day, DayRun run, List<DayRun> runs, String zone) {
     name: plan.name,
     hour: _hour(day, at, zone),
     time: clockTime(at, zone),
-    count: '${done.length}/${plan.tasks.length}',
+    count: '${done.length}/${lines.length}',
     caption: '${plan.name} · ${stepCount(done.length)}',
     tasks: done,
     arrival: null,
