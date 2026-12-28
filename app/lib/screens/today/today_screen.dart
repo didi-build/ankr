@@ -283,7 +283,13 @@ class TodayScreenState extends State<TodayScreen> {
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
-                padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
+                // Room to scroll the last row clear of the nav floating over the list.
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  6,
+                  24,
+                  24 + navBarHeight + MediaQuery.paddingOf(context).bottom,
+                ),
                 child: loading
                     ? const _TimelinePlaceholder()
                     : Column(
@@ -332,7 +338,6 @@ class TodayScreenState extends State<TodayScreen> {
               ),
             ),
           ),
-          const SizedBox(height: navBarHeight),
         ],
       ),
     );
