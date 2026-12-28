@@ -520,6 +520,18 @@ final class CommitmentAlarms {
     }
 
     /**
+     * A step called {@code name} is added to run {@code runId}, for this run only (ADR 0048). Returns the
+     * checklist after it, or null if it isn't the current one.
+     */
+    static String readyAdd(Context context, String runId, String name, int minutes) {
+        CommitmentRun run = run(context);
+        if (run == null || !run.id.equals(runId)) return null;
+        run.add("added-" + UUID.randomUUID(), name, minutes, System.currentTimeMillis());
+        changed(context, run);
+        return readyRun(context, runId);
+    }
+
+    /**
      * Food was logged, eaten {@code minutesAgo}: the current run's eating step counts it, also while its
      * alarm still rings. Returns the checklist if it changed and is started, else null.
      */

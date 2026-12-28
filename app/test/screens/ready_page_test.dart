@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
-import 'today_page_test.dart' show MovingClock, at, zone;
+import 'today_page_test.dart' show MovingClock, at, pressLabelled, zone;
 
 void main() {
   initTimeZones();
@@ -468,6 +468,71 @@ void main() {
     expect(phone.steps, ['retime 15']);
     expect(find.text('at 8:45'), findsOneWidget);
     expect(find.text('45'), findsOneWidget);
+  });
+
+  testWidgets('Add a step: named, timed, and what it costs said first', (
+    tester,
+  ) async {
+    await open(tester);
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.bySemanticsLabel('Add a step'));
+    expect(find.text('With this, right on time'), findsOneWidget);
+    await tap(find.text('Add'));
+    expect(phone.steps, isEmpty, reason: 'it has no name yet');
+
+    await tester.enterText(find.byType(EditableText), ' Take the trash out ');
+    await tap(pressLabelled('More: Takes about'));
+    expect(find.text('With this, 5 min behind'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tap(pressLabelled('Less: Takes about'));
+    }
+    expect(find.text('3 min'), findsOneWidget, reason: '10, 5, 4, 3');
+    await tap(find.text('Add'));
+
+    expect(phone.steps, ['add Take the trash out 3']);
+    expect(find.text('Take the trash out'), findsOneWidget);
+    expect(find.text('2 min ahead'), findsOneWidget);
+    expect(phone.run!.current, 'teeth', reason: 'what was now still is');
+  });
+
+  testWidgets('Add a step closed without adding changes nothing', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel('Add a step'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Trash');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(phone.steps, isEmpty);
+    expect(find.text('Head out to the gym'), findsOneWidget);
+  });
+
+  testWidgets('a full list offers no more steps', (tester) async {
+    final run = phone.run!;
+    phone.run = ReadyRun(
+      id: run.id,
+      name: run.name,
+      startAt: run.startAt,
+      tasks: [
+        for (var i = 0; i < 19; i++)
+          ReadyTask(
+            id: 't$i',
+            name: 'Step $i',
+            minutes: 1,
+            status: ReadyStatus.open,
+          ),
+      ],
+      current: 't0',
+      done: false,
+    );
+    await open(tester);
+    expect(find.text('Step 18'), findsOneWidget);
+    expect(find.text('Add a step'), findsNothing);
   });
 
   testWidgets('a run the phone no longer has opens nothing', (tester) async {

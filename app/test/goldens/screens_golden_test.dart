@@ -656,6 +656,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('Get ready checklist, a step added along the way', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:50'), statuses: progress),
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('Add a step'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-add');
+    await tester.enterText(find.byType(EditableText), 'Take the trash out');
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-add-named');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-added');
+  });
+
   testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
     await open(
       tester,

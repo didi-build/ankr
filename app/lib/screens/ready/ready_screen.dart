@@ -21,6 +21,7 @@
 // - Eating is a step like the others, except that swiped right it opens Log food, and left it is brought
 //   along; once logged, a second swipe right finishes it. A line above "Log food" changes when to eat
 //   (ADR 0047).
+// - "+ Add a step" ends the rail's tasks: a step thought of along the way, for this list only (ADR 0048).
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
 //   day it doesn't happen: out of the way, and never one tap (Didi, 2026-12-23; ADR 0038).
@@ -88,6 +89,7 @@ class ReadyScreen extends StatelessWidget {
     required this.onUndo,
     required this.onItem,
     required this.onMove,
+    required this.onAdd,
     required this.onMore,
     required this.onReopen,
     required this.onLogFood,
@@ -120,6 +122,9 @@ class ReadyScreen extends StatelessWidget {
 
   /// Task [taskId] is dragged to place [to], counted without it.
   final void Function(String taskId, int to) onMove;
+
+  /// "+ Add a step"; not shown on a list that is full.
+  final VoidCallback onAdd;
 
   /// The dots at the top: opens [NotTodaySheet].
   final VoidCallback onMore;
@@ -287,6 +292,7 @@ class ReadyScreen extends StatelessWidget {
                 child: row(run.tasks[i]),
               ),
             ),
+            if (run.canAdd) _padded(_AddStep(onTap: onAdd)),
             ?last,
           ],
         ),
@@ -1118,6 +1124,51 @@ class _EarlierHead extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: RhythmColors.inkMuted),
           ),
         ],
+      ),
+    ),
+  );
+}
+
+/// "+ Add a step", its plus in the rail's place for a dot.
+class _AddStep extends StatelessWidget {
+  const _AddStep({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: 'Add a step',
+    child: const ExcludeSemantics(
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            SizedBox(
+              width: _railWidth,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                // Over the rail, as the dots are.
+                child: ColoredBox(
+                  color: RhythmColors.surface,
+                  child: RhythmIcon(
+                    RhythmIcons.plus,
+                    size: 20,
+                    color: RhythmColors.accentText,
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              'Add a step',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: RhythmColors.accentText,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

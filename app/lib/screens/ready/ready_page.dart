@@ -22,6 +22,7 @@ import '../../ui/drag_sheet.dart';
 import '../../ui/minute_tick.dart';
 import '../../view/eating.dart';
 import '../any_time.dart' show mealsNow;
+import 'add_step_sheet.dart';
 import 'eat_sheet.dart';
 import 'ready_screen.dart';
 import 'retime_sheet.dart';
@@ -147,6 +148,22 @@ class _ReadyPageState extends State<ReadyPage> {
     );
   }
 
+  /// "+ Add a step": one thought of along the way (ADR 0048).
+  Future<void> _add() async {
+    final run = _run;
+    if (run == null || !run.canAdd) return;
+    final step = await showAddStepSheet(
+      context,
+      run: run,
+      now: AppScope.of(context).clock.now(),
+    );
+    if (step == null || !mounted) return;
+    await _step(
+      (phone) =>
+          phone.add(widget.runId, name: step.name, minutes: step.minutes),
+    );
+  }
+
   Future<void> _act(ReadyAction action, {String? taskId, int? at}) =>
       _step((phone) => phone.act(widget.runId, action, taskId: taskId, at: at));
 
@@ -245,6 +262,7 @@ class _ReadyPageState extends State<ReadyPage> {
         onUndo: (id) => _act(ReadyAction.undo, taskId: id),
         onItem: _markItem,
         onMove: _move,
+        onAdd: _add,
         onMore: () => setState(() => _asking = true),
         onReopen: () => _act(ReadyAction.reopen),
         onLogFood: logFood,

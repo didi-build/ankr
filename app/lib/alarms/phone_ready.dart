@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../core/routines.dart' show ReadyAim;
+import '../core/routines.dart' show ReadyAim, maxTasks;
 
 /// A small thing that goes with a task ("Grab a protein bar"): ticked or skipped on its own.
 @immutable
@@ -172,6 +172,10 @@ class ReadyRun {
 
   /// The current step is eating, with nothing logged yet.
   bool get toLog => tasks.any((t) => t.id == current && t.toLog);
+
+  /// Whether another step fits (ADR 0048), as CommitmentRun.add counts it: one place is kept for food.
+  bool get canAdd =>
+      !done && tasks.where((t) => !isFoodStep(t.id)).length < maxTasks - 1;
 
   int get doneCount => tasks.where((t) => t.status == ReadyStatus.done).length;
 
@@ -372,6 +376,14 @@ abstract interface class PhoneReady {
     required int minutes,
   });
 
+  /// A step called [name] joins run [runId], last and for this run only (ADR 0048). Answers the checklist
+  /// after it, or null.
+  Future<ReadyRun?> add(
+    String runId, {
+    required String name,
+    required int minutes,
+  });
+
   /// Food was logged, eaten [minutesAgo]: the eating step of the list in progress counts it. Answers that
   /// checklist, or null when it has no such step to do.
   Future<ReadyRun?> ate(int minutesAgo);
@@ -423,6 +435,13 @@ class DevicePhoneReady implements PhoneReady {
     'name': name,
     'minutes': minutes,
   });
+
+  @override
+  Future<ReadyRun?> add(
+    String runId, {
+    required String name,
+    required int minutes,
+  }) => _call('readyAdd', {'run': runId, 'name': name, 'minutes': minutes});
 
   @override
   Future<ReadyRun?> ate(int minutesAgo) =>
