@@ -404,7 +404,9 @@ void main() {
     await expectScreen(tester, 'settings');
   });
 
-  testWidgets('My rhythm: skipping the next gym (ADR 0049)', (tester) async {
+  testWidgets('My rhythm: changing just the next gym (ADR 0049, 0050)', (
+    tester,
+  ) async {
     await open(tester);
     tester.view.physicalSize = const Size(400, 1080);
     await tester.tap(pressLabelled('My rhythm settings'));
@@ -416,10 +418,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(starting('8:30 am, Gym'));
     await tester.pumpAndSettle();
-    await expectScreen(tester, 'skip-sheet');
-    await tester.tap(find.text('Skip Wed, Dec 16'));
+    await expectScreen(tester, 'next-sheet');
+    await tester.tap(find.text('Skip it'));
     await tester.pumpAndSettle();
-    await expectScreen(tester, 'skip-skipped');
+    await expectScreen(tester, 'next-skipped');
+    await tester.longPress(starting('8:30 am, Gym'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change the time'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 18; i++) {
+      await tester.tap(pressLabelled('Later'));
+      await tester.pump();
+    }
+    await expectScreen(tester, 'next-time');
+    await tester.tap(find.text('Set for Wed, Dec 16'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'next-moved');
     await tester.pump(const Duration(seconds: 8));
   });
 

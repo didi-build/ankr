@@ -14,7 +14,7 @@ import 'commitment_setup.dart' show DayAndMinute;
 import 'format.dart' show minuteAsClock, monthDay, weekdayName;
 import 'rhythm.dart' show hours, minuteClock;
 import 'routine_settings.dart' show daysLabel;
-import 'skip_next.dart';
+import 'next_one.dart';
 
 /// Monday first.
 const weekdayNames = [
@@ -95,8 +95,8 @@ class FoodStop extends StopPage {
 /// One stop on the day's timeline. [strong] stops (wake, commitments) get a filled dot. [opens]
 /// is null for a stop with no page of its own (going to bed). [routine] marks a stop that is a
 /// routine from the Routines card (ADR 0036). [once] marks what is only on this one day, and [off]
-/// what usually is but not on this one (ADR 0043). [skip] is the next one of it, which can be skipped
-/// or brought back (ADR 0049); null for a stop that can't be.
+/// what usually is but not on this one (ADR 0043). [next] is the next one of it, which can be
+/// skipped or given another time (ADR 0049, 0050); null for a stop that can't be.
 typedef DayStopView = ({
   String time,
   String name,
@@ -106,7 +106,7 @@ typedef DayStopView = ({
   StopPage? opens,
   bool once,
   bool off,
-  SkipNext? skip,
+  NextOne? next,
 });
 
 DayStopView _stop({
@@ -118,7 +118,7 @@ DayStopView _stop({
   StopPage? opens,
   bool once = false,
   bool off = false,
-  SkipNext? skip,
+  NextOne? next,
 }) => (
   time: time,
   name: name,
@@ -128,7 +128,7 @@ DayStopView _stop({
   opens: opens,
   once: once,
   off: off,
-  skip: skip,
+  next: next,
 );
 
 /// "Alarm", "Notification", "Quiet"
@@ -171,10 +171,10 @@ List<DayStopView> dayStops(
   final weekday = isoWeekday(day);
   final wakes = wakesOn(r, day);
   final wakeAt = wakeMinutesFor(r, day);
-  final changed = onceWakeMinutes(r, day) != null;
+  final asked = onceWakeMinutes(r, day) != null;
   final clock = now ?? (day: day, minutes: -1);
-  final wakeSkip = nextWake(r, day, clock);
-  final wakeOff = wakeSkip != null && !wakes;
+  final wakeNext = nextWake(r, day, clock);
+  final wakeOff = wakeNext != null && !wakes;
   final usual = r.wake.on && appliesOn(r.wake.days, weekday)
       ? 'Usually ${minuteAsClock(wakeMinutesOn(r.wake, weekday)).time}'
       : 'Usually none';
@@ -183,33 +183,34 @@ List<DayStopView> dayStops(
     _stop(
       time: wakes || wakeOff ? minuteClock(wakeAt, short: true) : '—',
       name: 'Wake up',
-      detail: changed
+      detail: asked
           ? 'Just this ${weekdayName(day)}. $usual'
-          : skipLine(wakeSkip, day) ??
+          : nextOneLine(wakeNext, day) ??
                 (wakes
                     ? _howLine(r.wake.style, wakeSound, paused: r.paused)
                     : 'No wake alarm this day'),
       strong: wakes,
-      once: changed,
+      once: asked || _movedOn(wakeNext, day),
       off: wakeOff,
       opens: const WakeStop(),
-      skip: wakeSkip,
+      next: wakeNext,
     ),
   ));
-  for (final c in r.commitments) {
+  for (final usually in r.commitments) {
+    final c = onDay(usually, day);
     final once = c.date != null;
     if (!c.on || (once ? c.date != day : !appliesOn(c.days, weekday))) continue;
-    final skip = nextCommitment(r, c, day, clock);
+    final next = nextCommitment(r, usually, day, clock);
     if (!once && skippedOn(r, c, day)) {
       stops.add((
         c.startMinutes,
         _stop(
           time: minuteClock(c.startMinutes, short: true),
           name: c.name,
-          detail: skipLine(skip, day) ?? 'Not this ${weekdayName(day)}',
+          detail: nextOneLine(next, day) ?? 'Not this ${weekdayName(day)}',
           off: true,
           opens: CommitmentStop(c.id),
-          skip: skip,
+          next: next,
         ),
       ));
       continue;
@@ -228,7 +229,7 @@ List<DayStopView> dayStops(
               : ready.detail,
           routine: ready.routine,
           opens: CommitmentStop(c.id),
-          skip: skip,
+          next: next,
         ),
       ));
     }
@@ -240,7 +241,7 @@ List<DayStopView> dayStops(
           name: 'Head out',
           detail: '${c.tripMinutes} min trip',
           opens: CommitmentStop(c.id),
-          skip: skip,
+          next: next,
         ),
       ));
     }
@@ -251,12 +252,12 @@ List<DayStopView> dayStops(
         name: c.name,
         detail: once
             ? 'Goes away by itself after'
-            : skipLine(skip, day) ??
+            : nextOneLine(next, day) ??
                   'Until ${minuteClock(c.endMinutes, short: true)} · $how',
         strong: true,
-        once: once,
+        once: once || _movedOn(next, day),
         opens: CommitmentStop(c.id),
-        skip: skip,
+        next: next,
       ),
     ));
   }
@@ -314,6 +315,10 @@ List<DayStopView> dayStops(
     });
   return [for (final e in indexed) e.value.$2];
 }
+
+/// Whether it is at another time on [day] itself, not only on the next one.
+bool _movedOn(NextOne? next, String day) =>
+    next != null && next.moved && next.day == day;
 
 /// The get-ready stop before [c], named after the routine it starts from, so it reads as the same
 /// thing as in the Routines card: "Getting ready", "2 steps, and 3 just for Gym". With none it is

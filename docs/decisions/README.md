@@ -57,3 +57,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0047](./0047-choose-when-to-eat.md)                                                       | A plan asks when you will eat, and eating is a step on the list (proposed)                       |
 | [0048](./0048-add-a-step-live.md)                                                          | A step can be added while a list runs, for that time only (proposed)                             |
 | [0049](./0049-skip-the-next-one.md)                                                        | The next wake alarm or commitment can be skipped, and the week after it is back (proposed)       |
+| [0050](./0050-move-the-next-one.md)                                                        | The next wake alarm or commitment can be at another time, just once (proposed)                   |

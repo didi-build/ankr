@@ -313,6 +313,10 @@ void main() {
       'wakes': wakesOn(r, day),
       'wakeMinutes': wakeMinutesFor(r, day),
       'commitments': [for (final x in commitmentsOn(r, day)) x.id],
+      'spans': [
+        for (final x in commitmentsOn(r, day))
+          [ringMinutes(x), x.startMinutes, x.endMinutes],
+      ],
       'appliesOnGym': appliesOn(r.commitments.first.days, isoWeekday(day)),
     };
   });

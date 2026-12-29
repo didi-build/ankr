@@ -1017,15 +1017,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(stop('8:30 am, Gym'));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'No alarm and no getting ready, that day only. It’s back by itself '
-          'on Wednesday, Dec 23.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('As usual again on Wednesday, Dec 23.'), findsOneWidget);
       expect(saved(), isNull, reason: 'holding alone changes nothing');
-      await tester.tap(find.text('Skip Wed, Dec 16'));
+      await tester.tap(find.text('Skip it'));
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.offDays, ['2026-12-16']);
       expect(stop('8:30 am, Gym, Skipped. Back Wed, Dec 23'), findsOneWidget);
@@ -1042,25 +1036,54 @@ void main() {
     testWidgets('today’s gym is over, so its page skips next week’s, and '
         'brings it back', (tester) async {
       await openGym(tester);
-      await show(tester, 'Skip Mon, Dec 21');
-      await tester.tap(find.text('Skip Mon, Dec 21'));
+      await show(tester, 'Skip or change Mon, Dec 21');
+      await tester.tap(find.text('Skip or change Mon, Dec 21'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Skip Mon, Dec 21').last);
+      await tester.tap(find.text('Skip it'));
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.offDays, ['2026-12-21']);
-      await tester.tap(find.text('Bring back Mon, Dec 21'));
+      await tester.tap(find.text('Change Mon, Dec 21'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bring back Mon, Dec 21').last);
+      await tester.tap(find.text('Bring it back'));
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.offDays, isEmpty);
       await tester.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('holding the gym moves the next one, with Undo (ADR 0050)', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tester.tap(pressLabelled('Wednesday, no wake alarm, a commitment'));
+      await tester.pumpAndSettle();
+      await tester.longPress(stop('8:30 am, Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the time'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(pressLabelled('Later'));
+        await tester.pump();
+      }
+      expect(find.text('Alarm rings at 8:30'), findsOneWidget);
+      expect(saved(), isNull, reason: 'picking alone changes nothing');
+      await tester.tap(find.text('Set for Wed, Dec 16'));
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.dayTimes, {'2026-12-16': 540});
+      expect(stop('9 am, Gym, Usually 8:30'), findsOneWidget);
+      expect(stop('8:30 am, Getting ready'), findsOneWidget);
+
+      expect(find.text('Gym at 9:00 on Dec 16'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(saved()!.commitments.single.dayTimes, isEmpty);
+      expect(stop('8:30 am, Gym'), findsOneWidget);
     });
 
     testWidgets('a food stop has nothing to skip', (tester) async {
       await openSettings(tester);
       await tester.longPress(stop('9:30 am, First meal'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('that day only'), findsNothing);
+      expect(find.text('Skip it'), findsNothing);
     });
 
     testWidgets('Pause all alerts saves on the phone at once', (tester) async {

@@ -81,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
   final ValueChanged<String>? onDay;
   final ValueChanged<StopPage>? onStop;
 
-  /// Press and hold on a stop whose next one can be skipped (ADR 0049).
+  /// Press and hold on a stop whose next one can be changed (ADR 0049, 0050).
   final ValueChanged<StopPage>? onHold;
   final VoidCallback? onCopy;
   final VoidCallback? onAdd;
@@ -133,7 +133,7 @@ class SettingsScreen extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
               'Dot = a usual commitment · ring = just once\n'
-              'Hold wake up or a commitment to skip the next one',
+              'Hold wake up or a commitment to skip or move it once',
               style: _small,
             ),
           ),
@@ -504,7 +504,7 @@ class _DayCard extends StatelessWidget {
                     onTap: stop.opens == null || onStop == null
                         ? null
                         : () => onStop!(stop.opens!),
-                    onHold: stop.skip == null || onHold == null
+                    onHold: stop.next == null || onHold == null
                         ? null
                         : () => onHold!(stop.opens!),
                   ),
@@ -607,7 +607,7 @@ class _LaterCard extends StatelessWidget {
               opens: CommitmentStop(x.id),
               once: true,
               off: false,
-              skip: null,
+              next: null,
             ),
             onTap: onStop == null ? null : () => onStop!(CommitmentStop(x.id)),
           ),

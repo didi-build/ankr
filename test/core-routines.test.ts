@@ -129,6 +129,23 @@ describe("strict reading of what the phone sends", () => {
     }
   });
 
+  it("keeps days at another time, and refuses a wrong kind of them (ADR 0050)", () => {
+    const dayTimes = { "2026-12-29": 600 };
+    const sent = {
+      ...DEFAULT_ROUTINES,
+      wake: { ...DEFAULT_ROUTINES.wake, dayTimes },
+      commitments: [{ ...gym, dayTimes }],
+    };
+    expect(parseRoutines(sent)).toEqual(sent);
+    for (const wrong of [[600], { "2026-12-29": "10" }, { "2026-13-01": 600 }]) {
+      const wake = { ...sent.wake, dayTimes: wrong };
+      expect(parseRoutines({ ...sent, wake })).toBeNull();
+      expect(
+        parseRoutines({ ...sent, commitments: [{ ...gym, dayTimes: wrong }] }),
+      ).toBeNull();
+    }
+  });
+
   it("reads each kind of run body and refuses anything else", () => {
     const wake = {
       kind: "wake",

@@ -582,6 +582,15 @@ function routineCases() {
       ],
     },
     { wake: { offDays: "2026-12-15" }, commitments: [{ ...gym, offDays: [] }] },
+    // Another time on single days (ADR 0050).
+    {
+      wake: { on: true, dayTimes: { "2026-12-15": 540, "2026-12-16": 7.5 } },
+      commitments: [
+        { ...gym, dayTimes: { "2026-12-16": 600, "2026-12-18": "9" } },
+        { ...movie, dayTimes: { "2026-12-16": 600 } },
+      ],
+    },
+    { wake: { dayTimes: [540] }, commitments: [{ ...gym, dayTimes: {} }] },
   ];
   // The next Tuesday wake alarm and the next Wednesday gym are skipped.
   const skipping: Routines = {
@@ -605,7 +614,26 @@ function routineCases() {
       items: [],
     })),
   });
+  // The next Tuesday wake alarm is at 9:00, and the next Wednesday gym at 10:00.
+  const moving: Routines = {
+    ...setUp,
+    wake: { ...setUp.wake, dayTimes: { "2026-12-15": 540 } },
+    commitments: setUp.commitments.map((c, i) =>
+      i === 0 ? { ...c, dayTimes: { "2026-12-16": 600 } } : c,
+    ),
+  };
+  const gymAt = (dayTimes: Record<string, number>): Routines => ({
+    ...setUp,
+    commitments: [{ ...gym, dayTimes }],
+  });
   const broken: [string, Routines][] = [
+    ["a gym moved on no real day", gymAt({ "2026-02-30": 600 })],
+    ["a gym moved so it rings before midnight", gymAt({ "2026-12-16": 20 })],
+    ["a gym moved to the last minute", gymAt({ "2026-12-16": 24 * 60 - 1 })],
+    [
+      "a wake alarm moved past midnight",
+      { ...setUp, wake: { ...setUp.wake, dayTimes: { "2026-12-16": 24 * 60 } } },
+    ],
     [
       "a gym skipped on no real day",
       { ...setUp, commitments: [{ ...gym, offDays: ["2026-02-30"] }] },
@@ -723,6 +751,11 @@ function routineCases() {
       ["set up", setUp] as [string, Routines],
       ["just once", once({})] as [string, Routines],
       ["skipping the next ones", skipping] as [string, Routines],
+      ["the next ones at another time", moving] as [string, Routines],
+      ["a late gym that ends by midnight", gymAt({ "2026-12-16": 1420 })] as [
+        string,
+        Routines,
+      ],
       ["sharing a routine", share([using(mixed)])] as [string, Routines],
       ...broken,
     ].map(([label, routines]) => ({ label, routines, out: validRoutines(routines) })),
@@ -745,6 +778,10 @@ function routineCases() {
       ...["2026-12-15", "2026-12-16", "2026-12-22", "2026-12-23"].map(
         (day): [Routines, DayKey] => [skipping, day],
       ),
+      // At another time on one date, and as usual the week after (ADR 0050).
+      ...["2026-12-15", "2026-12-16", "2026-12-22", "2026-12-23"].map(
+        (day): [Routines, DayKey] => [moving, day],
+      ),
       // Something just once still wakes on a skipped day.
       [
         {
@@ -763,6 +800,11 @@ function routineCases() {
           wakes: wakesOn(routines, day),
           wakeMinutes: wakeMinutesFor(routines, day),
           commitments: commitmentsOn(routines, day).map((c) => c.id),
+          spans: commitmentsOn(routines, day).map((c) => [
+            ringMinutes(c),
+            c.startMinutes,
+            c.endMinutes,
+          ]),
           appliesOnGym: appliesOn(routines.commitments[0]!.days, isoWeekday(day)),
         },
       };

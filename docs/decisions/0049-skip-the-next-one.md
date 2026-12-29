@@ -2,7 +2,7 @@
 
 - **Status:** proposed
 - **Date:** 2026-12-28
-- **Related:** [0031](./0031-wake-alarm-and-time-commitments.md) (alarms), [0032](./0032-my-rhythm-day-timeline.md) (My rhythm as a day), [0038](./0038-not-today-and-lists-that-end.md) (Not today), [0041](./0041-my-rhythm-deletes-the-same-way.md) (the Undo bar), [0043](./0043-just-once.md) (what is just once can take a gym off its day)
+- **Related:** [0050](./0050-move-the-next-one.md) (the sheet also changes the time), [0031](./0031-wake-alarm-and-time-commitments.md) (alarms), [0032](./0032-my-rhythm-day-timeline.md) (My rhythm as a day), [0038](./0038-not-today-and-lists-that-end.md) (Not today), [0041](./0041-my-rhythm-deletes-the-same-way.md) (the Undo bar), [0043](./0043-just-once.md) (what is just once can take a gym off its day)
 
 ## Context
 
