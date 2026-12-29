@@ -18,6 +18,9 @@ class TimeSteps {
       last = 23 * 60 + 55,
       step = 15;
 
+  /// Any time of a day from [first] on, in steps of five minutes (ADR 0050).
+  const TimeSteps.onDay({required this.first}) : last = 23 * 60 + 55, step = 5;
+
   final int first;
   final int last;
   final int step;

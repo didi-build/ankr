@@ -155,6 +155,7 @@ class Commitment {
     this.skips = const [],
     this.wakeMinutes,
     this.offDays = const [],
+    this.dayTimes = const {},
   });
 
   final String id;
@@ -195,6 +196,10 @@ class Commitment {
   /// On a weekly one: the days it is skipped, just those (ADR 0049).
   final List<String> offDays;
 
+  /// On a weekly one: the days it starts at another time, just those, each a minute of the day
+  /// (ADR 0050).
+  final Map<String, int> dayTimes;
+
   Commitment copyWith({
     String? name,
     int? startMinutes,
@@ -209,6 +214,7 @@ class Commitment {
     int? tripMinutes,
     List<String>? skips,
     List<String>? offDays,
+    Map<String, int>? dayTimes,
   }) => Commitment(
     id: id,
     name: name ?? this.name,
@@ -226,6 +232,7 @@ class Commitment {
     skips: skips ?? this.skips,
     wakeMinutes: wakeMinutes,
     offDays: offDays ?? this.offDays,
+    dayTimes: dayTimes ?? this.dayTimes,
   );
 
   Map<String, Object?> toJson() => {
@@ -245,6 +252,7 @@ class Commitment {
     if (skips.isNotEmpty) 'skips': skips,
     'wakeMinutes': ?wakeMinutes,
     if (offDays.isNotEmpty) 'offDays': offDays,
+    if (dayTimes.isNotEmpty) 'dayTimes': dayTimes,
   };
 }
 
@@ -260,6 +268,7 @@ class WakeAlarm {
     this.style = AlertStyle.alarm,
     this.vibrate = true,
     this.offDays = const [],
+    this.dayTimes = const {},
   });
 
   final bool on;
@@ -277,6 +286,9 @@ class WakeAlarm {
   /// The days it is skipped, just those (ADR 0049).
   final List<String> offDays;
 
+  /// The days it rings at another time, just those, each a minute of the day (ADR 0050).
+  final Map<String, int> dayTimes;
+
   WakeAlarm copyWith({
     bool? on,
     int? minutes,
@@ -285,6 +297,7 @@ class WakeAlarm {
     AlertStyle? style,
     bool? vibrate,
     List<String>? offDays,
+    Map<String, int>? dayTimes,
   }) => WakeAlarm(
     on: on ?? this.on,
     minutes: minutes ?? this.minutes,
@@ -293,6 +306,7 @@ class WakeAlarm {
     style: style ?? this.style,
     vibrate: vibrate ?? this.vibrate,
     offDays: offDays ?? this.offDays,
+    dayTimes: dayTimes ?? this.dayTimes,
   );
 
   Map<String, Object?> toJson() => {
@@ -303,6 +317,7 @@ class WakeAlarm {
     'style': style.name,
     'vibrate': vibrate,
     if (offDays.isNotEmpty) 'offDays': offDays,
+    if (dayTimes.isNotEmpty) 'dayTimes': dayTimes,
   };
 }
 
@@ -616,7 +631,15 @@ Routines withoutPast(Routines r, String today) => r.copyWith(
   ],
 );
 
-/// The commitments that ring on a day, by ring time.
+/// A commitment as it is on one day: at that day's own time, as long as usual (ADR 0050).
+Commitment onDay(Commitment c, String day) {
+  final start = c.dayTimes[day];
+  if (start == null) return c;
+  final end = min(start + c.endMinutes - c.startMinutes, 24 * 60 - 1);
+  return c.copyWith(startMinutes: start, endMinutes: end);
+}
+
+/// The commitments that ring on a day, as they are that day, by ring time.
 List<Commitment> commitmentsOn(Routines r, String day) {
   final weekday = isoWeekday(day);
   final list = r.commitments
@@ -627,6 +650,7 @@ List<Commitment> commitmentsOn(Routines r, String day) {
                 ? appliesOn(c.days, weekday) && !skippedOn(r, c, day)
                 : c.date == day),
       )
+      .map((c) => onDay(c, day))
       .toList();
   // A stable sort, as JavaScript's is.
   final indexed = list.asMap().entries.toList()
@@ -651,9 +675,12 @@ bool wakesOn(Routines r, String day) =>
         appliesOn(r.wake.days, isoWeekday(day)) &&
         !r.wake.offDays.contains(day));
 
-/// The wake time on a day: the one given to just that day, else its weekday's.
+/// The wake time on a day: the one something set just once asks for, else the one given to just
+/// that day, else its weekday's.
 int wakeMinutesFor(Routines r, String day) =>
-    onceWakeMinutes(r, day) ?? wakeMinutesOn(r.wake, isoWeekday(day));
+    onceWakeMinutes(r, day) ??
+    r.wake.dayTimes[day] ??
+    wakeMinutesOn(r.wake, isoWeekday(day));
 
 /// The wake time on an ISO weekday (1 = Monday): that day's own time, else the usual one.
 int wakeMinutesOn(WakeAlarm wake, int isoWeekdayNumber) =>
@@ -670,7 +697,8 @@ final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 /// buffer of 0 to 60, a trip of 0 to 240, unique ids, shared routines that exist where they're
 /// used, and an alarm that rings on the same day. One set just once has a real date and no
 /// weekdays, and only such a one can change that day's gym or wake time. Only what comes weekly
-/// has skipped days, up to [maxOffDays] real ones.
+/// has skipped days or days at another time, up to [maxOffDays] real ones of each, and it still
+/// rings on that same day.
 bool validRoutines(Routines r) {
   bool minuteOfDay(int n) => n >= 0 && n < 24 * 60;
   bool mask(int n) => n >= 0 && n <= everyDay;
@@ -679,7 +707,10 @@ bool validRoutines(Routines r) {
   bool offDays(List<String> days) =>
       days.length <= maxOffDays && days.every(_isDayKey);
   if (!minuteOfDay(r.wake.minutes) || !mask(r.wake.days)) return false;
-  if (!offDays(r.wake.offDays)) return false;
+  bool dayTimes(Map<String, int> times) =>
+      times.length <= maxOffDays &&
+      times.entries.every((e) => _isDayKey(e.key) && minuteOfDay(e.value));
+  if (!offDays(r.wake.offDays) || !dayTimes(r.wake.dayTimes)) return false;
   if (r.wake.byDay.length != 7) return false;
   if (!r.wake.byDay.every((m) => m == null || minuteOfDay(m))) return false;
   if (r.commitments.length > maxCommitments) return false;
@@ -720,10 +751,21 @@ bool validRoutines(Routines r) {
         between(c.bufferMinutes, bufferMinutesRange) &&
         between(c.tripMinutes, tripMinutesRange) &&
         (c.date == null
-            ? c.skips.isEmpty && c.wakeMinutes == null && offDays(c.offDays)
+            ? c.skips.isEmpty &&
+                  c.wakeMinutes == null &&
+                  offDays(c.offDays) &&
+                  dayTimes(c.dayTimes) &&
+                  c.dayTimes.keys
+                      .map((day) => onDay(c, day))
+                      .every(
+                        (c) =>
+                            c.startMinutes < c.endMinutes &&
+                            ringMinutes(c) >= 0,
+                      )
             : _isDayKey(c.date!) &&
                   c.days == 0 &&
                   c.offDays.isEmpty &&
+                  c.dayTimes.isEmpty &&
                   c.skips.length <= maxCommitments &&
                   c.skips.every(_id.hasMatch) &&
                   minuteOfDay(c.wakeMinutes ?? 0)) &&
@@ -779,6 +821,7 @@ Routines routinesFrom(Object? value) {
       style: _styleFrom(w['style']),
       vibrate: w['vibrate'] is bool ? w['vibrate'] as bool : true,
       offDays: _stringsFrom(w['offDays']),
+      dayTimes: _dayTimesFrom(w['dayTimes']),
     ),
     paused: v['paused'] is bool ? v['paused'] as bool : false,
     commitments: commitments is List
@@ -865,8 +908,17 @@ Commitment? _commitmentFrom(Object? value) {
     skips: date == null ? const [] : _stringsFrom(value['skips']),
     wakeMinutes: date == null ? null : _int(value['wakeMinutes']),
     offDays: date == null ? _stringsFrom(value['offDays']) : const [],
+    dayTimes: date == null ? _dayTimesFrom(value['dayTimes']) : const {},
   );
 }
+
+/// The whole minutes given to single dates; anything else is none.
+Map<String, int> _dayTimesFrom(Object? value) => {
+  if (value is Map)
+    for (final MapEntry(:key, :value) in value.entries)
+      if ((key, _int(value)) case (final String day, final int minutes))
+        day: minutes,
+};
 
 /// The strings of a list (a task's small items, ids); anything else is none.
 List<String> _stringsFrom(Object? value) => value is List

@@ -14,7 +14,7 @@ import '../../ui/two_tap_delete.dart';
 import '../../view/format.dart' show inLine;
 import '../../view/rhythm.dart';
 import '../../view/rhythm_day.dart';
-import '../../view/skip_next.dart';
+import '../../view/next_one.dart';
 import 'routine_sections.dart';
 import 'settings_screen.dart' show NoticeLine, RhythmPage;
 
@@ -168,8 +168,8 @@ class WakePage extends StatelessWidget {
     this.actions,
     this.sound,
     this.onSound,
-    this.skip,
-    this.onSkip,
+    this.next,
+    this.onNext,
     this.onBack,
     this.notice,
   });
@@ -184,9 +184,9 @@ class WakePage extends StatelessWidget {
   final String? sound;
   final VoidCallback? onSound;
 
-  /// The next one, which [onSkip] skips or brings back (ADR 0049); null when there is none.
-  final SkipNext? skip;
-  final VoidCallback? onSkip;
+  /// The next one, which [onNext] skips or gives another time (ADR 0049, 0050); null when there is none.
+  final NextOne? next;
+  final VoidCallback? onNext;
   final VoidCallback? onBack;
   final String? notice;
 
@@ -257,11 +257,11 @@ class WakePage extends StatelessWidget {
               AlertStyle.quiet => 'Today still shows your wake time.',
             },
           ),
-        if (skip case final skip?)
+        if (next case final next?)
           PageButton(
-            text: skipAction(skip),
-            label: '${skipAction(skip)}, wake up',
-            onTap: onSkip,
+            text: nextOneAction(next),
+            label: '${nextOneAction(next)}, wake up',
+            onTap: onNext,
           ),
       ],
     );
@@ -280,8 +280,8 @@ class CommitmentPage extends StatelessWidget {
     this.onSound,
     this.onStyle,
     this.onVibrate,
-    this.skip,
-    this.onSkip,
+    this.next,
+    this.onNext,
     this.onRemove,
     this.onBack,
     this.notice,
@@ -299,9 +299,9 @@ class CommitmentPage extends StatelessWidget {
   final ValueChanged<AlertStyle>? onStyle;
   final ValueChanged<bool>? onVibrate;
 
-  /// The next one, which [onSkip] skips or brings back (ADR 0049); null when there is none.
-  final SkipNext? skip;
-  final VoidCallback? onSkip;
+  /// The next one, which [onNext] skips or gives another time (ADR 0049, 0050); null when there is none.
+  final NextOne? next;
+  final VoidCallback? onNext;
   final VoidCallback? onRemove;
   final VoidCallback? onBack;
   final String? notice;
@@ -339,11 +339,11 @@ class CommitmentPage extends StatelessWidget {
               ? 'Today still shows it, with its get ready steps.'
               : 'One sound for every commitment.',
         ),
-        if (skip case final skip?)
+        if (next case final next?)
           PageButton(
-            text: skipAction(skip),
-            label: '${skipAction(skip)}, ${c.name}',
-            onTap: onSkip,
+            text: nextOneAction(next),
+            label: '${nextOneAction(next)}, ${c.name}',
+            onTap: onNext,
           ),
         PageButton(
           text: 'Test alarm',

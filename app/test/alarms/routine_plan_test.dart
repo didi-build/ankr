@@ -333,6 +333,27 @@ void main() {
       );
     });
 
+    test('a gym and wake alarm at another time ring then (ADR 0050)', () {
+      final moved = routines.copyWith(
+        wake: routines.wake.copyWith(dayTimes: const {'2026-12-16': 400}),
+        commitments: [
+          for (final c in routines.commitments)
+            c.id == 'gym' ? c.copyWith(dayTimes: const {'2026-12-16': 600}) : c,
+        ],
+      );
+      final on = {
+        for (final a in alarms(
+          routinePlanFor(moved, zone: zone, now: at('2026-12-14T12:00')),
+        ))
+          if (a['day'] == '2026-12-16') a['id'] ?? a['kind']: a,
+      };
+      expect(on['wake']!['at'], at('2026-12-16T06:40'));
+      final gym = on['gym']!;
+      expect(gym['startAt'], at('2026-12-16T10:00'));
+      expect(gym['endAt'], at('2026-12-16T11:00'));
+      expect(gym['at'], at('2026-12-16T09:30'));
+    });
+
     test('steps done at the gym are done, and the alarm does not move', () {
       final a = on(
         '2026-12-14',

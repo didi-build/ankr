@@ -188,7 +188,7 @@ d1_tables:
         purpose: keep each user's routines separate
       prefs:
         whose: user
-        data: wake alarm time, days and skipped dates; time commitments (name such as Gym, start and end time, days or the one date it is on, trip time, buffer, skipped dates) and their get-ready tasks (name, rough minutes, small reminder items such as "Grab a protein bar"); shared routines (name such as Getting ready, and their steps) that commitments use
+        data: wake alarm time, days, and dates skipped or at another time; time commitments (name such as Gym, start and end time, days or the one date it is on, trip time, buffer, dates skipped or at another time) and their get-ready tasks (name, rough minutes, small reminder items such as "Grab a protein bar"); shared routines (name such as Getting ready, and their steps) that commitments use
         purpose: ring the wake alarm and each commitment's alarm on the phone, and show the get-ready checklist
       updated_at:
         whose: user
