@@ -120,6 +120,7 @@ void main() {
     await open(tester);
     await openMore(tester);
     await tap(tester, starting('Be somewhere on time'));
+    await tap(tester, starting('Tue'));
     // At 3 pm no meal lands on it.
     expect(find.text('Before I go'), findsNothing);
     for (var i = 0; i < 20; i++) {
@@ -139,7 +140,7 @@ void main() {
     expect(find.text('Time to eat'), findsNothing);
     expect(find.text('Time to pack'), findsOneWidget);
     await tap(tester, starting('Before I go'));
-    await tap(tester, find.text('Set for Tuesday'));
+    await tap(tester, find.text('Set for tomorrow'));
     final first = saved()!.tasks.first;
     expect((first.id, first.name, first.minutes), ('eat', 'Eat breakfast', 25));
     await tester.pump(const Duration(seconds: 8));
