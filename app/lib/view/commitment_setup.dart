@@ -14,6 +14,7 @@ import '../core/routines.dart';
 import 'eating.dart';
 import 'format.dart';
 import 'rhythm.dart' show minuteClock;
+import 'routine_day.dart' show nextOnceFromHour;
 
 /// Saved when nothing was typed.
 const unnamed = 'Somewhere to be';
@@ -29,6 +30,14 @@ const _wakeBefore = 15;
 
 /// Without a wake alarm that day, one is offered before something that rings by then.
 const _morningEnds = 10 * 60;
+
+/// From this hour a new one is for tomorrow, as Today shows tomorrow's from then on; before it, for
+/// today (ADR 0051).
+const _tomorrowFrom = nextOnceFromHour * 60;
+
+/// The day a new one opens on.
+String firstDay(DayAndMinute now) =>
+    addDays(now.day, now.minutes < _tomorrowFrom ? 0 : 1);
 
 /// The day and minute it is, by the clock.
 typedef DayAndMinute = ({String day, int minutes});
@@ -56,7 +65,8 @@ class SetupDraft {
     this.times = const FoodTimes(),
   });
 
-  /// A new one on [day], with the routine "Getting ready" if there is one.
+  /// A new one on [day], with the routine "Getting ready" if there is one. Today it starts late
+  /// enough to do every step first.
   factory SetupDraft.fresh(
     Routines r, {
     required String id,
@@ -83,9 +93,10 @@ class SetupDraft {
       meals: meals,
     );
     final ready = draft.withReady(r, true, now) ?? draft;
-    return ready._with(
-      startMinutes: max(ready.startMinutes, ready.earliest(now)),
-    );
+    final unhurried = ready._isToday(now)
+        ? _roundUp(now.minutes + ready.startMinutes - ready.readyAt)
+        : 0;
+    return ready.at(max(ready.startMinutes, unhurried), now);
   }
 
   /// [c], set just once, to change it.
@@ -529,9 +540,11 @@ class AlsoThatDay {
 
 // --- Words ------------------------------------------------------------------------------------------
 
-/// "today", "Friday" within the week, "Dec 31" after.
+/// "today", "tomorrow", "Friday" within the week, "Dec 31" after.
 String _dayWord(String day, String today) => day == today
     ? 'today'
+    : day == addDays(today, 1)
+    ? 'tomorrow'
     : day.compareTo(addDays(today, 7)) < 0
     ? weekdayName(day)
     : monthDay(day);
@@ -557,9 +570,14 @@ extension SetupWords on SetupDraft {
           ? 'on your way'
           : 'there'}.';
 
+  bool _ringsNow(DayAndMinute now) => _isToday(now) && ringAt <= now.minutes;
+
+  /// The alarm's time in the plan: "2:05", or "now" when that is past already.
+  String ringClock(DayAndMinute now) =>
+      _ringsNow(now) ? 'now' : minuteAsClock(ringAt).time;
+
   /// "Alarm rings Friday", and "2:05 pm".
-  ({String when, String time}) ringLine(DayAndMinute now) =>
-      _isToday(now) && ringAt <= now.minutes
+  ({String when, String time}) ringLine(DayAndMinute now) => _ringsNow(now)
       ? (when: 'That’s soon, so it rings', time: 'right away')
       : (
           when: weekly

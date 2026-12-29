@@ -6,6 +6,7 @@
 
 import 'package:ankr/add/camera.dart';
 import 'package:ankr/alarms/phone_ready.dart';
+import 'package:ankr/alarms/routine_plan.dart';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
@@ -101,6 +102,36 @@ void main() {
   List<Commitment> saved() =>
       services.outbox.local.whereType<RoutinesItem>().last.routines.commitments;
 
+  testWidgets('from the + button in the afternoon it is for today', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Add a log',
+      ),
+    );
+    await tap(tester, find.text('Gym and more'));
+    await tap(tester, starting('Be somewhere on time'));
+    expect(find.text('Today, Monday Dec 14'), findsOneWidget);
+    expect(find.text('Alarm rings today'), findsOneWidget);
+    await tap(tester, find.text('Set for today'));
+    expect(saved().last.date, monday);
+    // What the phone is handed: an alarm still to ring, before a start still to come.
+    final alarms =
+        routinePlanFor(
+              services.outbox.latestRoutines!,
+              zone: zone,
+              now: mondayAt('14:22'),
+            )['alarms']!
+            as List;
+    final mine = alarms.firstWhere((a) => (a as Map)['oneTime'] == true) as Map;
+    expect(mine['day'], monday);
+    expect(mine['at'], greaterThanOrEqualTo(mondayAt('14:22')));
+    await tester.pump(const Duration(seconds: 8));
+  });
+
   testWidgets('from the + button: tomorrow at 3, just once, and Undo', (
     tester,
   ) async {
@@ -113,7 +144,9 @@ void main() {
     );
     await tap(tester, find.text('Gym and more'));
     await tap(tester, starting('Be somewhere on time'));
+    await tap(tester, starting('Tue'));
     expect(find.text('Tomorrow, Tuesday Dec 15'), findsOneWidget);
+    await tap(tester, pressLabelled('Earlier'));
     expect(find.text('ALSO ON TUESDAY'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'movie');
     await tester.pumpAndSettle();
@@ -122,11 +155,11 @@ void main() {
       find.text('Off this Tuesday only. Its alarm won’t ring.'),
       findsOneWidget,
     );
-    await tap(tester, find.text('Set for Tuesday'));
+    await tap(tester, find.text('Set for tomorrow'));
     final c = saved().last;
     expect((c.name, c.date, c.startMinutes), ('Movie', '2026-12-15', 15 * 60));
     expect(c.skips, ['gym']);
-    expect(find.text('Set for Tuesday at 3:00'), findsOneWidget);
+    expect(find.text('Set for tomorrow at 3:00'), findsOneWidget);
     await tap(tester, find.text('Undo'));
     expect(saved().map((c) => c.id), ['gym']);
     await tester.pump(const Duration(seconds: 8));

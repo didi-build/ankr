@@ -198,11 +198,16 @@ final class CommitmentAlarms {
 
     // --- Which alarms rang ---------------------------------------------------------------------
 
-    /** One set again for another time today is another alarm; a plan's rings once a day. */
+    /**
+     * One set again for another time today is another alarm, by hand or just once (ADR 0051); a
+     * weekly one rings once a day.
+     */
     private static String ringKey(JSONObject alarm) {
         String run = alarm.optString("runId");
-        return alarm.optString("day") + "|"
-                + (run.isEmpty() ? alarm.optString("id") : run + "|" + alarm.optLong("startAt"));
+        String id = run.isEmpty() ? alarm.optString("id") : run;
+        boolean ownTime = !run.isEmpty() || alarm.optBoolean("oneTime");
+        return alarm.optString("day") + "|" + id
+                + (ownTime ? "|" + alarm.optLong("startAt") : "");
     }
 
     /**
@@ -216,6 +221,8 @@ final class CommitmentAlarms {
                 || !run.commitmentId().equals(alarm.optString("id"))) {
             return false;
         }
+        // Just once: only its own ring at this time counts, not one before it was moved.
+        if (alarm.optBoolean("oneTime") && !run.byHand()) return false;
         return !run.byHand() || run.phase == CommitmentRun.Phase.STARTED || run.went();
     }
 

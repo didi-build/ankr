@@ -40,6 +40,25 @@ void main() {
     expect(d.withReady(r, false, now)!.ringAt, d.leaveAt);
   });
 
+  test('a new one opens on today, and from 5 pm on tomorrow', () {
+    expect(firstDay(now), now.day);
+    expect(firstDay((day: now.day, minutes: 60)), now.day);
+    expect(firstDay((day: now.day, minutes: 17 * 60 - 1)), now.day);
+    expect(firstDay((day: now.day, minutes: 17 * 60)), tomorrow);
+  });
+
+  test('today: starts with time for every step, or says it rings now', () {
+    final d = fresh(day: now.day);
+    expect(d.ringAt, greaterThanOrEqualTo(now.minutes));
+    expect(d.startMinutes, 15 * 60 + 15);
+    expect(d.ringLine(now).when, 'Alarm rings today');
+    final soon = d.at(15 * 60, now);
+    expect(soon.ringAt, lessThan(now.minutes));
+    expect(soon.ringLine(now).time, 'right away');
+    expect(soon.ringClock(now), 'now');
+    expect(fresh().at(15 * 60, now).ringClock(now), '2:17');
+  });
+
   test('today: never a start there is no time to get to', () {
     final d = fresh(day: now.day);
     expect(d.leaveAt, greaterThanOrEqualTo(now.minutes));
@@ -119,8 +138,10 @@ void main() {
   test('says when in words', () {
     final d = fresh();
     expect(d.dayLine(now.day), 'Tomorrow, Tuesday Dec 15');
-    expect(d.action(now.day), 'Set for Tuesday');
-    expect(d.saved(now.day), 'Set for Tuesday at 3:00');
+    expect(d.action(now.day), 'Set for tomorrow');
+    expect(d.saved(now.day), 'Set for tomorrow at 3:00');
+    expect(d.ringLine(now).when, 'Alarm rings tomorrow');
+    expect(d.on('2026-12-16', now)!.action(now.day), 'Set for Wednesday');
     expect(d.on('2026-12-31', now)!.action(now.day), 'Set for Dec 31');
     expect(fresh(weekly: true).dayLine(now.day), 'Every Tuesday');
   });

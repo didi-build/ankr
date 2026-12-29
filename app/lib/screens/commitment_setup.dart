@@ -24,6 +24,7 @@ import '../theme/rhythm.dart';
 import '../theme/rhythm_icon.dart';
 import '../theme/rhythm_icons.g.dart';
 import '../ui/eat_choices.dart';
+import '../ui/minute_tick.dart';
 import '../ui/press.dart';
 import '../ui/rhythm_button.dart';
 import '../ui/routine_timeline.dart' show CommitmentFlag;
@@ -71,8 +72,7 @@ Future<bool> openCommitmentSetup(
       : SetupDraft.fresh(
           routines,
           id: const Uuid().v4(),
-          // Before the day has turned, tomorrow is what the morning brings.
-          day: day ?? addDays(now.day, now.minutes < 5 * 60 ? 0 : 1),
+          day: day ?? firstDay(now),
           now: now,
           meals: mealsNow(services),
           weekly: weekly,
@@ -202,7 +202,12 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MinuteTick(
+    clock: widget.services.clock,
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
     final also = AlsoThatDay(_draft, _routines, _time);
     return Material(
@@ -404,20 +409,22 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
           children: [
             if (meal != null) ...[
               _PlanRow(
-                time: clock(_draft.ringAt),
+                time: _draft.ringClock(now),
                 dot: const _PlanDot(filled: true),
                 child: const Text('Alarm', style: setupStrong),
               ),
               _PlanRow(
                 time: _draft.wayFor(meal) == EatWay.before
-                    ? clock(_draft.ringAt)
+                    ? _draft.ringClock(now)
                     : '',
                 dot: const _PlanDot(),
                 child: _eat(meal),
               ),
             ],
             _PlanRow(
-              time: clock(_draft.stepsAt),
+              time: meal == null
+                  ? _draft.ringClock(now)
+                  : clock(_draft.stepsAt),
               dot: _PlanDot(filled: meal == null),
               child: _getReady(now, alarm: meal == null),
             ),
