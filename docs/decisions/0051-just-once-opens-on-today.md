@@ -6,7 +6,7 @@
 
 ## Context
 
-At 3:51 pm Didi set up something for that same afternoon, was told the alarm would ring at 4:05, and it didn't (2026-12-29). A second try at 4:09 still said 4:05 and didn't ring either. The page opened on tomorrow at any hour after 5 am, and only the weekday gave it away ("Alarm rings Wednesday", "Set for Wednesday"). For something today, a passed ring time reads "right away", so a page still saying 4:05 at 4:09 was most likely on tomorrow. Didi has yet to confirm that.
+At 3:51 pm Didi set up something for that same afternoon, was told the alarm would ring at 4:05, and it didn't (2026-12-29). A second try at 4:09 still said 4:05 and didn't ring either. The page opened on tomorrow at any hour after 5 am, and only the weekday gave it away ("Alarm rings Wednesday", "Set for Wednesday"). Didi found both set for the next day.
 
 Checking the phone's alarm code turned up a second way to stay silent: something set just once that had rung already did not ring again after it was changed to a later time that day.
 
