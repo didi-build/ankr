@@ -710,6 +710,22 @@ void main() {
     await expectScreen(tester, 'ready-added');
   });
 
+  testWidgets('Get ready checklist, opened with "Not starting yet"', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(
+        gymRun(startAt: at('2026-12-14T14:50'), waiting: true),
+      ),
+    );
+    await expectScreen(tester, 'ready-waiting');
+    await tester.tap(find.bySemanticsLabel('Shrink the list'));
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'ready-waiting-header');
+  });
+
   testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
     await open(
       tester,

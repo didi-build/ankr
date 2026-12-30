@@ -49,6 +49,10 @@ import java.util.List;
  *
  * A step can be added while the list runs ({@link #add}, ADR 0048), for this run only.
  *
+ * "Not starting yet" opens the checklist with no step's time counting ({@link #open}, ADR 0052). It
+ * waits for Start on the list ({@link #begin}). A step swiped done without it was done, but nobody
+ * knows how long it took.
+ *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
  */
@@ -172,6 +176,8 @@ final class CommitmentRun {
     String nudgedFor;
     long arrivedAt;
     boolean noGym;
+    /** The checklist is open, but its first step hasn't begun ("Not starting yet", ADR 0052). */
+    private boolean waiting;
 
     CommitmentRun(String id, String day, JSONObject alarm) {
         this.id = id;
@@ -406,9 +412,10 @@ final class CommitmentRun {
         }
     }
 
-    /** The open task after the current one, or null. */
+    /** The task to start next: the open one after the current one, or null. While waiting, the current. */
     private Task nextTask() {
         Task current = asTask(current());
+        if (waiting()) return current;
         if (current == null) return null;
         for (Task t : tasks) if (t.open() && t != current) return t;
         return null;
@@ -418,15 +425,17 @@ final class CommitmentRun {
      * When to say that the next task should be starting: the last moment that still leaves time for it
      * and all after it, or, when that is past already, once the current one has had its minutes. 0
      * when there is nothing to say: no time to make, nothing after the current task, said already, or
-     * so close to leaving that "Leave in 5 min" says it.
+     * so close to leaving that "Leave in 5 min" says it. While waiting to start it is the last moment
+     * that leaves time for every step.
      */
     long behindAt() {
         if (phase != Phase.STARTED || !countdown()) return 0;
         Task current = asTask(current());
         if (current == null || nextTask() == null || current.id.equals(nudgedFor)) return 0;
-        long after = CommitmentText.sum(taskMinutes()) - current.minutes;
-        long at = Math.max(target() - after * 60_000L,
-                current.startedAt + current.minutes * 60_000L);
+        int all = CommitmentText.sum(taskMinutes());
+        long at = waiting() ? target() - all * 60_000L
+                : Math.max(target() - (all - current.minutes) * 60_000L,
+                        current.startedAt + current.minutes * 60_000L);
         long call = lastCall();
         long until = call > 0 ? call - CommitmentAlarms.LEAVE_SOON_MINUTES * 60_000L : target();
         return at < until ? at : 0;
@@ -442,7 +451,7 @@ final class CommitmentRun {
         int left = CommitmentText.minutesUntil(target(), now);
         List<Task> after = new ArrayList<>();
         for (Task t : tasks) {
-            if (!t.open() || t == current) continue;
+            if (!t.open() || t == current && t != next) continue;
             if (t.goesOut()) left -= t.minutes;
             else after.add(t);
         }
@@ -545,6 +554,28 @@ final class CommitmentRun {
         return total;
     }
 
+    /** "Not starting yet": the checklist opens, and its first task waits for {@link #begin}. */
+    void open(long now) {
+        waiting = !onlyName();
+        start(now);
+    }
+
+    /** Start on a waiting checklist: the current task's time counts from now. */
+    void begin(long now) {
+        if (phase != Phase.STARTED || !waiting) return;
+        waiting = false;
+        startedAt = now;
+        // Said for not having started.
+        nudgedFor = null;
+        markStarted(now);
+    }
+
+    /** The current task hasn't begun. Eating begins with a log, so it never waits for Start. */
+    boolean waiting() {
+        Task current = asTask(current());
+        return waiting && current != null && !EAT.equals(current.id);
+    }
+
     /** Start: the checklist begins with its first task. */
     void start(long now) {
         startedAt = now;
@@ -578,7 +609,11 @@ final class CommitmentRun {
         }
         Task t = task(current);
         if (t.toLog()) return;
-        if (t.itemsLeft() == 0) end(t, "done", now);
+        if (t.itemsLeft() == 0) {
+            // Started without saying so: its own time stays unknown, the next one's counts.
+            waiting = false;
+            end(t, "done", now);
+        }
         endIfAllDone(now);
     }
 
@@ -681,6 +716,7 @@ final class CommitmentRun {
             endIfAllDone(now);
             return true;
         }
+        begin(now);
         t.startedAt = t.loggedAt;
         currentId = t.id;
         arrivalFirst = false;
@@ -822,6 +858,7 @@ final class CommitmentRun {
     }
 
     private void markStarted(long now) {
+        if (waiting) return;
         Task t = asTask(current());
         if (t != null && t.startedAt == 0) t.startedAt = now;
     }
@@ -891,6 +928,7 @@ final class CommitmentRun {
                 .put("startedAt", startedAt)
                 .put("arrivedAt", arrivedAt)
                 .put("noGym", noGym)
+                .put("waiting", waiting())
                 .put("countdown", countdown())
                 .put("alone", alone())
                 .put("leaveAt", leaveAt())
@@ -951,6 +989,7 @@ final class CommitmentRun {
                     .put("leftAt", leftAt)
                     .put("arrivedAt", arrivedAt)
                     .put("noGym", noGym)
+                    .put("waiting", waiting)
                     .put("nudgedFor", nudgedFor == null ? JSONObject.NULL : nudgedFor)
                     .put("tasks", list)
                     .toString();
@@ -976,6 +1015,7 @@ final class CommitmentRun {
             run.leftAt = o.optLong("leftAt");
             run.arrivedAt = o.optLong("arrivedAt");
             run.noGym = o.optBoolean("noGym");
+            run.waiting = o.optBoolean("waiting");
             run.nudgedFor = o.isNull("nudgedFor") ? null : o.optString("nudgedFor", null);
             // On the way when the app was updated to end there (ADR 0046).
             if (run.leftAt > 0) run.phase = Phase.DONE;
