@@ -279,6 +279,96 @@ void main() {
     },
   );
 
+  group('trends: real times from every list', () {
+    // A list of something else: each step's words, when it became current, and when it was ticked.
+    DayRun other(
+      String commitmentId,
+      List<(String, String, String, String)> steps, {
+      Map<String, Object?>? once,
+    }) => DayRun(
+      id: 'run-$commitmentId',
+      day: '2026-12-13',
+      updatedAt: 1,
+      body: {
+        'kind': 'commitment',
+        'commitmentId': commitmentId,
+        'rangAt': 0,
+        'startedAt': at('2026-12-13T14:00'),
+        'leftAt': at('2026-12-13T14:30'),
+        'skipped': false,
+        'tasks': [
+          for (final (id, name, from, to) in steps)
+            {
+              'taskId': id,
+              'name': name,
+              'plannedMinutes': 3,
+              'status': 'done',
+              'startedAt': at('2026-12-13T$from'),
+              'at': at('2026-12-13T$to'),
+            },
+        ],
+        'once': ?once,
+      },
+    );
+    CommitmentTrend trendOf(List<DayRun> runs) =>
+        buildCommitmentTrend(runs, routines, '2026-12-14', zone)!;
+    int? realOf(CommitmentTrend trend, String id) =>
+        trend.tasks.firstWhere((t) => t.id == id).real;
+
+    test('just once and "Get ready now" count, without touching on time', () {
+      final trend = trendOf([
+        gym(
+          'r1',
+          '2026-12-14',
+          arrived: '08:28',
+          tasks: [('teeth', 'done', '08:01', '08:03')],
+        ),
+        other('movie', [
+          ('teeth', 'Brush my teeth', '14:00', '14:04'),
+          ('own-1', 'fill my water bottle ', '14:04', '14:06'),
+        ]),
+        other(
+          starterId,
+          [('teeth', 'Brush my teeth', '14:00', '14:06')],
+          once: {
+            'of': 'routine',
+            'timed': true,
+            'endAt': at('2026-12-13T15:00'),
+            'aim': 'ready',
+          },
+        ),
+      ]);
+      expect(realOf(trend, 'teeth'), 4);
+      expect(realOf(trend, 'water'), 2);
+      expect(trend.onTime, [true]);
+    });
+
+    test('the same step in other words is another step', () {
+      final trend = trendOf([
+        gym('r1', '2026-12-14', arrived: '08:28'),
+        other('movie', [('clothes', 'Put on clothes', '14:00', '14:09')]),
+      ]);
+      expect(realOf(trend, 'clothes'), isNull);
+    });
+
+    test('a step ticked right after the one before it has no time', () {
+      final trend = trendOf([
+        gym(
+          'r1',
+          '2026-12-14',
+          arrived: '08:28',
+          tasks: [
+            ('teeth', 'done', '08:01', '08:08'),
+            ('clothes', 'done', '08:08', '08:08'),
+          ],
+        ),
+      ]);
+      expect(realOf(trend, 'clothes'), isNull);
+      // 7, then the plan's 5 + 2 + 5 + 10.
+      expect(trend.realTotal, '~29 min');
+    });
+  });
+
   test('trends: nothing without runs or routines', () {
     expect(
       buildCommitmentTrend(const [], routines, '2026-12-14', zone),
