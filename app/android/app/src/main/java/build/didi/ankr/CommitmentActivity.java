@@ -38,9 +38,11 @@ import android.widget.TextView;
  * screen through the full-screen intent, or over other apps. "TIME TO GET READY", the minutes
  * until the commitment, big, and what's spare (or short, in red); the get-ready tasks with their
  * ~times in risk colours; "Swipe to start" (opens the checklist), and "In 5 min" while it still
- * leaves time for every task.
+ * leaves time for every task. "Not starting yet" opens the checklist too, with no time counting
+ * (ADR 0052).
  *
- * Opened with {@link CommitmentAlarms#EXTRA_START} (the notification's Start), it starts at once.
+ * Opened with {@link CommitmentAlarms#EXTRA_START} (the notification's Start), it starts at once;
+ * the same for {@link CommitmentAlarms#EXTRA_NOT_YET}.
  */
 public class CommitmentActivity extends Activity {
     private static final long TICK_MS = 15_000;
@@ -105,10 +107,14 @@ public class CommitmentActivity extends Activity {
     }
 
     private boolean startsNow(Intent intent) {
-        if (intent == null || !intent.getBooleanExtra(CommitmentAlarms.EXTRA_START, false)) {
+        if (intent == null) return false;
+        if (intent.getBooleanExtra(CommitmentAlarms.EXTRA_NOT_YET, false)) {
+            CommitmentAlarms.notYet(this, false);
+        } else if (intent.getBooleanExtra(CommitmentAlarms.EXTRA_START, false)) {
+            CommitmentAlarms.start(this);
+        } else {
             return false;
         }
-        CommitmentAlarms.start(this);
         finish();
         return true;
     }
@@ -183,19 +189,16 @@ public class CommitmentActivity extends Activity {
         swipe = new SwipeToStart(this, this::startChecklist);
         bottom.addView(swipe, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(68)));
+        LinearLayout others = new LinearLayout(this);
         if (run.phase == CommitmentRun.Phase.RINGING
                 && run.canSnooze(now)) {
-            Button later = AlarmViews.button(this, "In 5 min", 15, AlarmViews.ON,
-                    Color.argb(191, 255, 255, 255), 999, AlarmViews.EDGE);
-            later.setOnClickListener(v -> {
-                CommitmentAlarms.snooze(this);
-                finish();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            lp.topMargin = dp(12);
-            bottom.addView(later, lp);
+            addOther(others, "In 5 min", () -> CommitmentAlarms.snooze(this));
         }
+        if (!run.onlyName()) {
+            addOther(others, CommitmentAlarms.NOT_YET, () -> CommitmentAlarms.notYet(this, false))
+                    .setContentDescription(CommitmentAlarms.NOT_YET + ", show my list");
+        }
+        if (others.getChildCount() > 0) bottom.addView(others, withTop(dp(12)));
         FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
@@ -204,6 +207,20 @@ public class CommitmentActivity extends Activity {
         bottomLp.bottomMargin = insetBottom + dp(30);
         screen.addView(bottom, bottomLp);
         return screen;
+    }
+
+    /** A quieter choice under Start, sharing its row evenly. */
+    private Button addOther(LinearLayout row, String label, Runnable action) {
+        Button button = AlarmViews.button(this, label, 15, AlarmViews.ON,
+                Color.argb(191, 255, 255, 255), 999, AlarmViews.EDGE);
+        button.setOnClickListener(v -> {
+            action.run();
+            finish();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(10);
+        row.addView(button, lp);
+        return button;
     }
 
     /** "**5 min** to spare · gym at 8:30"; short is red. */

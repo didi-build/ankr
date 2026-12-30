@@ -59,3 +59,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0049](./0049-skip-the-next-one.md)                                                        | The next wake alarm or commitment can be skipped, and the week after it is back (proposed)       |
 | [0050](./0050-move-the-next-one.md)                                                        | The next wake alarm or commitment can be at another time, just once (proposed)                   |
 | [0051](./0051-just-once-opens-on-today.md)                                                 | "Be somewhere on time" opens on today, and rings again when it is moved (proposed)               |
+| [0052](./0052-not-starting-yet.md)                                                         | "Not starting yet" opens the list without timing its first step (proposed)                       |

@@ -23,7 +23,7 @@ import android.widget.TextView;
  * A commitment alarm while the phone is in use (board screen 3, locked by Didi 2026-12-20): a
  * card that drops in at the top, over the app, instead of taking the screen. "ANKR · TIME TO GET
  * READY", the minutes until the commitment and what's spare, the first task, and [In 5 min]
- * [Start]. The app below stays usable; the alarm rings until one is chosen (or it times out).
+ * [Start], then [Not starting yet] (the checklist, with no time counting; ADR 0052). The app below stays usable; the alarm rings until one is chosen (or it times out).
  * Drawn the way the nudge banner is ({@link BannerOverlay}: Display over other apps).
  */
 final class CommitmentBanner {
@@ -203,6 +203,16 @@ final class CommitmentBanner {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         buttonsLp.topMargin = AlarmViews.dp(c, 10);
         card.addView(buttons, buttonsLp);
+        if (!run.onlyName()) {
+            Button notYet = AlarmViews.button(c, CommitmentAlarms.NOT_YET, 15, AlarmViews.ON,
+                    AlarmViews.GROUND, 14, 0);
+            notYet.setContentDescription(CommitmentAlarms.NOT_YET + ", show my list");
+            notYet.setOnClickListener(v -> CommitmentAlarms.notYet(c, true));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, AlarmViews.dp(c, 48));
+            lp.topMargin = AlarmViews.dp(c, 8);
+            card.addView(notYet, lp);
+        }
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);

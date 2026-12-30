@@ -287,6 +287,7 @@ class FakePhoneReady implements PhoneReady {
     leaveAt: r.leaveAt,
     oneTime: r.oneTime,
     aim: r.aim,
+    waiting: r.waiting,
   );
 
   @override
@@ -307,6 +308,7 @@ class FakePhoneReady implements PhoneReady {
     int? arrivedAt = r.arrivedAt;
     var noGym = r.noGym;
     var leftAt = r.leftAt;
+    var waiting = r.waiting;
     ReadyTask with_(ReadyTask t, ReadyStatus s, [List<ReadyItem>? items]) =>
         ReadyTask(
           id: t.id,
@@ -324,6 +326,8 @@ class FakePhoneReady implements PhoneReady {
     }
 
     switch (action) {
+      case ReadyAction.start:
+        waiting = false;
       case ReadyAction.done || ReadyAction.skip:
         if (current == arrival) {
           if (action == ReadyAction.skip) return r;
@@ -342,6 +346,7 @@ class FakePhoneReady implements PhoneReady {
             tasks[i],
             action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
           );
+          if (action == ReadyAction.done) waiting = false;
           current = next();
           if (current == null) left(r.startAt - 12 * 60000);
         }
@@ -407,6 +412,7 @@ class FakePhoneReady implements PhoneReady {
       leftAt: leftAt,
       oneTime: r.oneTime,
       aim: r.aim,
+      waiting: waiting,
     );
   }
 }
@@ -430,6 +436,7 @@ ReadyRun gymRun({
   int? leftAt,
   bool oneTime = false,
   ReadyAim? aim,
+  bool waiting = false,
 }) {
   const plan = [
     ('teeth', 'Brush my teeth', 3),
@@ -457,6 +464,7 @@ ReadyRun gymRun({
     leftAt: leftAt,
     oneTime: oneTime,
     aim: aim,
+    waiting: waiting,
     tasks: tasks,
     current:
         current ??
