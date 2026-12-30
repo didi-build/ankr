@@ -8,7 +8,8 @@
 // started with as a note. Trends counts its steps' real times, but not whether it was on time: it had
 // no usual time to keep.
 // Trends: on time N of M this week, and how long getting ready really takes against the plan,
-// with the one ~time most worth changing.
+// with the one ~time most worth changing. A step's real times come from every list it was on, just
+// once and "Get ready now" too (ADR 0043).
 //
 // Pure: the day's runs in (the phone's and the server's, newest copy of each), and the routines
 // for names, start times and the plan.
@@ -283,13 +284,44 @@ typedef CommitmentTrend = ({
   TaskTrend? suggest,
 });
 
-/// Real minutes a done task took: from becoming current to done.
+/// Real minutes a done task took: from becoming current to done. Null when nobody knows: never timed,
+/// or ticked within seconds of the one before it, which is catching up on the list, not doing it.
 int? _minutes(Map<String, Object?> event) {
   final startedAt = event['startedAt'];
   final at = event['at'];
   if (event['status'] != 'done' || startedAt is! int || at is! int) return null;
   if (at < startedAt) return null;
-  return ((at - startedAt) / 60000).round();
+  final minutes = ((at - startedAt) / 60000).round();
+  return minutes == 0 ? null : minutes;
+}
+
+String _words(String name) => name.trim().toLowerCase();
+
+/// The real minutes of each of [c]'s tasks, by task id, from every list in [runs]. On [c]'s own a
+/// task is known by its id, so renaming it keeps its times. On any other list, and for a step added
+/// along the way, it is the same step when it has the same words: getting dressed for the movie
+/// isn't putting on gym clothes.
+Map<String, List<int>> _realMinutes(Commitment c, List<DayRun> runs) {
+  final ids = {for (final t in c.tasks) t.id};
+  final byWords = {for (final t in c.tasks) _words(t.name): t.id};
+  final real = <String, List<int>>{};
+  for (final r in runs) {
+    if (r.kind != 'commitment' || r.deleted) continue;
+    final own = r.body['commitmentId'] == c.id;
+    for (final MapEntry(key: taskId, value: event) in taskEvents(
+      r.body,
+    ).entries) {
+      final name = event['name'];
+      final id = own && ids.contains(taskId)
+          ? taskId
+          : name is String
+          ? byWords[_words(name)]
+          : null;
+      final minutes = _minutes(event);
+      if (id != null && minutes != null) (real[id] ??= []).add(minutes);
+    }
+  }
+  return real;
 }
 
 /// The first commitment with runs in [runs] (the last four weeks), against [routines].
@@ -329,13 +361,7 @@ CommitmentTrend? buildCommitmentTrend(
           }(),
     ];
 
-    final real = <String, List<int>>{};
-    for (final r in mine) {
-      for (final MapEntry(:key, :value) in taskEvents(r.body).entries) {
-        final m = _minutes(value);
-        if (m != null) (real[key] ??= []).add(m);
-      }
-    }
+    final real = _realMinutes(c, runs);
     final tasks = [
       for (final t in c.tasks)
         (

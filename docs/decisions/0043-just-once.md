@@ -19,7 +19,7 @@ Didi had to be somewhere at a set time the next day, once, and might or might no
 7. **The usual alarm before it says when to be home by**, on days that have both.
 8. **Only the very same steps carry over**: the same step with the same words, ticked earlier that day, even after the gym. Teeth stay brushed, getting dressed for the gym is not getting dressed for a movie. The alarm never moves because of ticks.
 9. **Today shows tomorrow's from 5 pm.** My rhythm's strip marks a day with one with a ring, and lists dates past the week under Later on.
-10. **Trends leaves these out**: they have no usual time to compare with.
+10. **Trends leaves these out of "on time"**: they have no usual time to compare with. Their steps count toward how long each really takes (Didi, 2026-12-30; at first they were left out altogether, and so was getting ready on its own). A step on any list counts for the commitment's step with the same words, as in 8. One ticked within seconds of the one before it has no known time, so it shows only its plan instead of "0 min".
 
 ## Reasons
 
