@@ -7,7 +7,8 @@ import '../alarms/phone_alarms.dart'
     show AlertChannel, PhonePermission, PhonePerms, permissionsFor;
 import '../core/alerts.dart';
 import '../core/day_rules.dart' show goingToBedFromMinutes;
-import '../core/nudges.dart' show morningNudgeMinutes;
+import '../core/nudges.dart'
+    show firstMealMinutes, morningNudgeAfterWakeMinutes, morningNudgeMinutes;
 import '../core/routines.dart';
 import '../core/local_time.dart' show addDays;
 import 'commitment_setup.dart' show DayAndMinute;
@@ -262,17 +263,21 @@ List<DayStopView> dayStops(
     ));
   }
   final food = foodStyle(a);
+  final firstMeal = firstMealMinutes(r, day);
+  final gap = _hoursWords(a.nudgeAfterMinutes);
   stops.add((
-    morningNudgeMinutes,
+    firstMeal,
     _stop(
-      time: minuteClock(morningNudgeMinutes, short: true),
+      time: minuteClock(firstMeal, short: true),
       name: 'First meal',
-      detail: 'Then about every ${_hoursWords(a.nudgeAfterMinutes)}',
+      detail: firstMeal == morningNudgeMinutes
+          ? 'Then about every $gap'
+          : '$morningNudgeAfterWakeMinutes min after waking up, then about every $gap',
       opens: const FoodStop(),
     ),
   ));
   stops.add((
-    morningNudgeMinutes + 1,
+    firstMeal + 1,
     _stop(
       time: 'every ${hours(a.nudgeAfterMinutes).replaceAll(' ', '')}',
       name: 'Food nudges',

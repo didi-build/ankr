@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { HOUR_MS, MINUTE_MS, zonedTimeToUtc } from "../src/core/local-time.ts";
 import { daySchedule, planNudges, type NudgeInput } from "../src/core/nudges.ts";
+import { DEFAULT_ROUTINES, type WakeAlarm } from "../src/core/routines.ts";
 import { DEFAULT_DAY_CUTOFF_MINUTES } from "../src/core/types.ts";
 
 const tz = "America/Toronto";
@@ -44,6 +45,61 @@ describe("planNudges: the morning", () => {
 
   it("stays quiet after the morning nudge until something is logged", () => {
     expect(plan({ now: at(14) }).nextAt).toBeNull();
+  });
+});
+
+describe("planNudges: a day that starts late (ADR 0053)", () => {
+  const waking = (wake: Partial<WakeAlarm>) => ({
+    routines: {
+      ...DEFAULT_ROUTINES,
+      wake: { ...DEFAULT_ROUTINES.wake, on: true, ...wake },
+    },
+  });
+  const TEN = 10 * 60;
+
+  it("waits until 30 minutes after waking up", () => {
+    expect(plan(waking({ minutes: TEN })).nextAt).toBe(at(10, 30));
+    expect(plan({ ...waking({ minutes: TEN }), now: at(9, 31) }).current).toBeNull();
+  });
+
+  it("stays at 9:30 when that is later, or with no wake alarm that day", () => {
+    expect(plan(waking({ minutes: 7 * 60 + 45 })).nextAt).toBe(at(9, 30));
+    expect(plan(waking({ minutes: TEN, on: false })).nextAt).toBe(at(9, 30));
+    expect(plan(waking({ minutes: TEN, offDays: [day] })).nextAt).toBe(at(9, 30));
+  });
+
+  it("follows that day's own wake time", () => {
+    const moved = waking({ dayTimes: { [day]: 11 * 60 } });
+    expect(plan(moved).nextAt).toBe(at(11, 30));
+    // 2026-12-15 is a Tuesday.
+    const tuesday = waking({ byDay: [null, TEN, null, null, null, null, null] });
+    expect(plan(tuesday).nextAt).toBe(at(10, 30));
+  });
+
+  it("names the meal it is by then", () => {
+    const { current } = plan({ ...waking({ minutes: 12 * 60 }), now: at(12, 30) });
+    expect(current).toMatchObject({
+      title: "Time for lunch",
+      body: "Eat something to start your day on track.",
+    });
+  });
+
+  it("moves tomorrow's morning nudge by tomorrow's wake time", () => {
+    const { tomorrowMorning } = daySchedule(
+      {
+        day,
+        entries: [entry("d", 18, 50)],
+        closed: null,
+        tz,
+        cutoffMinutes: DEFAULT_DAY_CUTOFF_MINUTES,
+        now: at(19),
+        ...waking({ dayTimes: { "2026-12-16": TEN } }),
+      },
+      "2026-12-16",
+    );
+    expect(tomorrowMorning.at).toBe(
+      zonedTimeToUtc({ year: 2026, month: 12, day: 16, hour: 10, minute: 30 }, tz),
+    );
   });
 });
 

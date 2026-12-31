@@ -13,7 +13,7 @@
 
 import '../core/entry_rules.dart' show nextWindowOpensAfterMs;
 import '../core/local_time.dart';
-import '../core/nudges.dart' show morningNudgeMinutes;
+import '../core/nudges.dart' show firstMealMinutes;
 import '../core/routines.dart';
 import '../data/models.dart' show DayRun;
 import '../view/any_time.dart';
@@ -105,7 +105,7 @@ Map<String, Object?> routinePlanFor(
             for (final x in commitments)
               if (x.startAt > at) {'name': x.c.name, 'at': x.startAt},
           ],
-          'breakfastAt': instant(day, morningNudgeMinutes),
+          'breakfastAt': instant(day, firstMealMinutes(routines, day)),
         });
       }
     }

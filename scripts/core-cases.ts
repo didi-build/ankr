@@ -955,12 +955,56 @@ function nudgeCases() {
       });
     }),
   );
+  // Days that start late (ADR 0053): the usual wake time, one at another time, one skipped, one woken
+  // for something just once, and so late the nudge would pass midnight.
+  const wake = { ...DEFAULT_ROUTINES.wake, on: true, minutes: 10 * 60 };
+  const lateStarts: Routines["wake"][] = [
+    wake,
+    { ...wake, on: false },
+    { ...wake, minutes: 9 * 60 },
+    { ...wake, minutes: 9 * 60 + 1 },
+    { ...wake, minutes: 12 * 60 },
+    { ...wake, minutes: 23 * 60 + 50 },
+    { ...wake, byDay: [null, 11 * 60, null, null, null, null, null] },
+    { ...wake, dayTimes: { "2026-12-14": 7 * 60 } },
+    { ...wake, offDays: ["2026-12-14"] },
+  ];
+  const lateDays = [
+    ...lateStarts.map((w): Routines => ({ ...DEFAULT_ROUTINES, wake: w })),
+    {
+      ...DEFAULT_ROUTINES,
+      wake,
+      commitments: [
+        {
+          ...DEFAULT_ROUTINES.commitments[0]!,
+          days: 0,
+          date: "2026-12-14",
+          wakeMinutes: 6 * 60,
+        },
+      ],
+    },
+  ].map((routines) => ({
+    nowIndex: 0,
+    input: {
+      day: "2026-12-14",
+      entries: [],
+      closed: null,
+      tz: "America/Toronto",
+      cutoffMinutes: 300,
+      now: zonedTimeToUtc(
+        { year: 2026, month: 12, day: 14, hour: 7, minute: 0 },
+        "America/Toronto",
+      ),
+      routines,
+    } satisfies NudgeInput,
+  }));
+  const all = [...asked, ...lateDays];
   // The nudge lists are long, so each names its input by its place in planNudges (`case`), and
   // only open days at three of the times are listed.
   const LISTED_NOWS = [0, 3, 4];
   return {
-    planNudges: asked.map(({ input }) => ({ input, out: planNudges(input) })),
-    nudgeMessage: asked.flatMap(({ input, nowIndex }, index) =>
+    planNudges: all.map(({ input }) => ({ input, out: planNudges(input) })),
+    nudgeMessage: all.flatMap(({ input, nowIndex }, index) =>
       input.closed === null && LISTED_NOWS.includes(nowIndex)
         ? [false, true].map((wholeDay) => ({
             case: index,

@@ -105,6 +105,7 @@ NudgeInput _nudgeInput(Json j) {
             softReminderMs: t['softReminderMs'] as int,
             stopAtMinutes: t['stopAtMinutes'] as int,
           ),
+    routines: j['routines'] == null ? null : routinesFrom(j['routines']),
   );
 }
 

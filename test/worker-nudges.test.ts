@@ -271,6 +271,15 @@ describe("the nudge list", () => {
     });
   });
 
+  it("waits for the wake alarm in My rhythm (ADR 0053)", async () => {
+    const { alice, repo, register, list } = await setup(at("2026-12-14T08:00"));
+    await register(alice.id);
+    const wake = { ...DEFAULT_ROUTINES.wake, on: true, minutes: 10 * 60 };
+    await repo.putRoutines(alice.id, { ...DEFAULT_ROUTINES, wake }, 0);
+    const body = (await (await list()).json()) as { nudges: { at: number }[] };
+    expect(body.nudges[0]!.at).toBe(at("2026-12-14T10:30"));
+  });
+
   it("needs a time zone from somewhere", async () => {
     const { alice, register, list } = await setup();
     await register(alice.id);

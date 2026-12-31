@@ -4,7 +4,8 @@
 // [nudgeMessage]'s list, so the two never disagree.
 //
 // The rules Didi settled on the nudges canvas (2026-12-15):
-// - Morning: one nudge at 9:30 if nothing is logged yet. The only nudge set by the clock.
+// - Morning: one nudge at 9:30 if nothing is logged yet, or 30 minutes after waking up on a day
+//   that starts later (ADR 0053). The only nudge set by the clock.
 // - After a log: a nudge when the next window opens (+3 h), a follow-up at +4 h, then a long-gap
 //   nudge every hour from +5 h, firmer each time. Logging anything starts over from that log.
 // - Each nudge can be snoozed once, by 30 minutes; a snooze never holds back the next nudge.
@@ -14,14 +15,35 @@
 //
 // Pure: time comes in as UTC ms; no I/O.
 
+import 'dart:math';
+
 import 'alerts.dart';
 import 'day_rules.dart';
 import 'entry_rules.dart';
 import 'local_time.dart';
+import 'routines.dart';
 import 'types.dart';
 
 /// The morning nudge, when nothing is logged yet: 9:30, the ideal day's first meal.
 const morningNudgeMinutes = 9 * 60 + 30;
+
+/// On a day that starts later, the morning nudge waits this long after waking up (ADR 0053).
+const morningNudgeAfterWakeMinutes = 30;
+
+/// When the first meal is due on a day woken up to at [wakeMinutes] (null: no wake alarm).
+int firstMealAfter(int? wakeMinutes) {
+  if (wakeMinutes == null) return morningNudgeMinutes;
+  final awake = wakeMinutes + morningNudgeAfterWakeMinutes;
+  // Never past midnight, where the day ends.
+  return min(max(morningNudgeMinutes, awake), 24 * 60 - 1);
+}
+
+/// When the first meal is due on [day], in minutes after midnight.
+int firstMealMinutes(Routines? routines, DayKey day) => firstMealAfter(
+  routines != null && wakesOn(routines, day)
+      ? wakeMinutesFor(routines, day)
+      : null,
+);
 
 /// Long-gap nudges start an hour after the soft reminder, then come every hour.
 const longGapAfterSoftMs = hourMs;
@@ -72,6 +94,7 @@ class NudgeInput {
     required this.cutoffMinutes,
     required this.now,
     this.timing,
+    this.routines,
   });
 
   final DayKey day;
@@ -88,6 +111,9 @@ class NudgeInput {
   /// Settings › Nudges (ADR 0027). Absent: the defaults, 3 h, 4 h and 12:00 am.
   final NudgeTiming? timing;
 
+  /// Settings › My rhythm, for when each day starts. Absent: not known, so 9:30.
+  final Routines? routines;
+
   NudgeInput _forDay(DayKey day) => NudgeInput(
     day: day,
     entries: const [],
@@ -96,6 +122,7 @@ class NudgeInput {
     cutoffMinutes: cutoffMinutes,
     now: now,
     timing: timing,
+    routines: routines,
   );
 }
 
@@ -121,13 +148,14 @@ List<_Slot> _slots(NudgeInput input, int endsAt) {
   final entries = sortEntries(input.entries);
   if (entries.isEmpty) {
     final d = parseDayKey(input.day);
+    final minutes = firstMealMinutes(input.routines, input.day);
     final dueAt = zonedTimeToUtc(
       LocalParts(
         year: d.year,
         month: d.month,
         day: d.day,
-        hour: morningNudgeMinutes ~/ 60,
-        minute: morningNudgeMinutes % 60,
+        hour: minutes ~/ 60,
+        minute: minutes % 60,
       ),
       input.tz,
     );
@@ -238,8 +266,10 @@ Nudge _worded(_Slot slot, NudgeInput input) {
 
   final (title, body) = switch (slot.kind) {
     NudgeKind.morning => (
-      'Time for breakfast',
-      'Good morning. Eat something to start your day on track.',
+      'Time for ${_asFood(coming)}',
+      coming == EntryName.breakfast
+          ? 'Good morning. Eat something to start your day on track.'
+          : 'Eat something to start your day on track.',
     ),
     NudgeKind.window => (
       evening ? 'Time for ${_asFood(coming)}?' : 'Time for ${_asFood(coming)}',
@@ -311,7 +341,7 @@ class ScheduledNudge {
 }
 
 /// The nudge list the alarms ring from (ADR 0022, version 1): every nudge still to come today,
-/// earliest first, and the next day's 9:30 morning nudge, rung only if no new list replaces this
+/// earliest first, and the next day's morning nudge, rung only if no new list replaces this
 /// one first. With [wholeDay], the day's past nudges stay in it too, so the list changes only when
 /// a log, Going to bed or a new day changes the plan.
 ({List<ScheduledNudge> nudges, ScheduledNudge tomorrowMorning}) nudgeMessage(

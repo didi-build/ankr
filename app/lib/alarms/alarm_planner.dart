@@ -1,6 +1,6 @@
 // Keeps the phone's nudge alarms in step with what the app knows (ADR 0029, decision 7): whenever
-// the settings, today's day, the logs saved here or the sign-in change, it builds the nudge list
-// (lib/view/nudge_list.dart) and hands it to the alarm code on the phone (AlarmsChannel.kt), which
+// the settings, the routines, today's day, the logs saved here or the sign-in change, it builds the
+// nudge list (lib/view/nudge_list.dart) and hands it to the alarm code on the phone (AlarmsChannel.kt), which
 // arms an exact alarm for each nudge still to come. A log saved with no signal moves the next alarm
 // at once; the alarms ring with the app closed, from the last list handed over. Signing out or
 // deleting the account clears them. The planning engine is TodayPlanner.
@@ -8,6 +8,7 @@
 import 'package:flutter/services.dart';
 
 import '../core/types.dart';
+import '../data/routines_on_phone.dart';
 import '../data/today_on_phone.dart';
 import '../data/today_planner.dart';
 import '../view/nudge_list.dart';
@@ -51,5 +52,7 @@ class AlarmPlanner extends TodayPlanner {
     cutoffMinutes: today.settings.dayCutoffMinutes,
     clock: FixedClock(today.now),
     pendingCloseAt: today.pendingCloseAt,
+    // For when the day starts; the routine planner asks the server for them.
+    routines: routinesOnPhone(cache: cache, api: api, outbox: outbox),
   );
 }

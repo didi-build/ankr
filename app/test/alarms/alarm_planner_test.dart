@@ -1,6 +1,6 @@
 // Seam: the alarm planner (lib/alarms/alarm_planner.dart) with the app's real services, fakes for
 // the Worker and the phone's alarm code. Proves the phone gets the day's nudge list once the day
-// is known, that a log saved with no signal moves it at once, that an unchanged plan isn't sent
+// is known, that a wake time changed with no signal moves the morning nudge, that a log saved with no signal moves it at once, that an unchanged plan isn't sent
 // again, and that signing out clears the alarms. The list's rules are lib/core/nudges.dart,
 // checked against the TypeScript by test/core_cases_test.dart.
 
@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:ankr/app_services.dart';
 import 'package:ankr/auth/token_store.dart';
 import 'package:ankr/core/local_time.dart';
+import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/data_cache.dart';
 import 'package:ankr/data/queries.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,7 @@ void main() {
       clock: MovingClock(at('2026-12-14T14:22')),
       nudgeSink: (list) async => sent.add(list),
       widgetSink: (_) async {},
+      routineSink: (_) async {},
       // No phone here: no nudge link to take.
       takeLink: () async => null,
       listenLinks: (_) {},
@@ -89,6 +91,28 @@ void main() {
     expect(sent, hasLength(2));
     expect(ids(sent.last), contains('$monday:window:$id'));
     expect(ids(sent.last), isNot(contains('$monday:window:e1')));
+    services.outbox.dispose();
+  });
+
+  test('a later wake time moves the morning nudge at once', () async {
+    await services.cache.load(settingsQuery(services.api));
+    await services.cache.load(dayQuery(services.api, monday));
+    await settle();
+    int morning() =>
+        ((jsonDecode(sent.last!) as Map)['tomorrowMorning'] as Map)['at']
+            as int;
+    expect(morning(), at('2026-12-15T09:30'));
+    server.offline = true;
+    await services.outbox.saveRoutines(
+      defaultRoutines.copyWith(
+        wake: defaultRoutines.wake.copyWith(
+          on: true,
+          dayTimes: {'2026-12-15': 10 * 60},
+        ),
+      ),
+    );
+    await settle();
+    expect(morning(), at('2026-12-15T10:30'));
     services.outbox.dispose();
   });
 
