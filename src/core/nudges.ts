@@ -3,7 +3,8 @@
 // Today uses `planNudges` to say when the next one comes, so the two never disagree.
 //
 // The rules Didi settled on the nudges canvas (2026-12-15):
-// - Morning: one nudge at 9:30 if nothing is logged yet. The only nudge set by the clock.
+// - Morning: one nudge at 9:30 if nothing is logged yet, or 30 minutes after waking up on a day
+//   that starts later (ADR 0053). The only nudge set by the clock.
 // - After a log: a nudge when the next window opens (+3 h), a follow-up at +4 h, then a long-gap
 //   nudge every hour from +5 h, firmer each time. Logging anything starts over from that log.
 // - Each nudge can be snoozed once, by 30 minutes; a snooze never holds back the next nudge. The
@@ -25,13 +26,31 @@ import {
   parseDayKey,
   zonedTimeToUtc,
 } from "./local-time.ts";
+import { type Routines, wakeMinutesFor, wakesOn } from "./routines.ts";
 import type { ClosedDay, Entry } from "./types.ts";
 
 /** The morning nudge, when nothing is logged yet: 9:30, the ideal day's first meal. */
 export const MORNING_NUDGE_MINUTES = 9 * 60 + 30;
+/** On a day that starts later, the morning nudge waits this long after waking up (ADR 0053). */
+export const MORNING_NUDGE_AFTER_WAKE_MINUTES = 30;
 /** Long-gap nudges start an hour after the soft reminder, then come every hour. */
 export const LONG_GAP_AFTER_SOFT_MS = HOUR_MS;
 export const SNOOZE_MS = 30 * MINUTE_MS;
+
+/** When the first meal is due on a day woken up to at `wakeMinutes` (null: no wake alarm). */
+export function firstMealAfter(wakeMinutes: number | null): number {
+  if (wakeMinutes === null) return MORNING_NUDGE_MINUTES;
+  const awake = wakeMinutes + MORNING_NUDGE_AFTER_WAKE_MINUTES;
+  // Never past midnight, where the day ends.
+  return Math.min(Math.max(MORNING_NUDGE_MINUTES, awake), 24 * 60 - 1);
+}
+
+/** When the first meal is due on `day`, in minutes after midnight. */
+export function firstMealMinutes(routines: Routines | null, day: DayKey): number {
+  return firstMealAfter(
+    routines && wakesOn(routines, day) ? wakeMinutesFor(routines, day) : null,
+  );
+}
 
 export type NudgeKind = "morning" | "window" | "follow-up" | "long-gap";
 /** The buttons, in order: "log" opens Log food, "snooze" is In 30 min, "bed" is Going to bed. */
@@ -61,6 +80,8 @@ export interface NudgeInput {
   now: number;
   /** Settings › Nudges (ADR 0027). Absent: the defaults, 3 h, 4 h and 12:00 am. */
   timing?: NudgeTiming;
+  /** Settings › My rhythm, for when each day starts. Absent: not set up, so 9:30. */
+  routines?: Routines | null;
 }
 
 export interface NudgePlan {
@@ -84,13 +105,14 @@ function slots(input: NudgeInput, endsAt: number): Slot[] {
   const last = entries.at(-1);
   if (!last) {
     const { year, month, day } = parseDayKey(input.day);
+    const minutes = firstMealMinutes(input.routines ?? null, input.day);
     const dueAt = zonedTimeToUtc(
       {
         year,
         month,
         day,
-        hour: Math.floor(MORNING_NUDGE_MINUTES / 60),
-        minute: MORNING_NUDGE_MINUTES % 60,
+        hour: Math.floor(minutes / 60),
+        minute: minutes % 60,
       },
       input.tz,
     );
@@ -185,8 +207,11 @@ function worded(slot: Slot, input: NudgeInput): Nudge {
   let body: string;
   switch (slot.kind) {
     case "morning":
-      title = "Time for breakfast";
-      body = "Good morning. Eat something to start your day on track.";
+      title = `Time for ${asFood(coming)}`;
+      body =
+        coming === "Breakfast"
+          ? "Good morning. Eat something to start your day on track."
+          : "Eat something to start your day on track.";
       break;
     case "window":
       title = evening ? `Time for ${asFood(coming)}?` : `Time for ${asFood(coming)}`;
@@ -239,7 +264,7 @@ export interface ScheduledNudge {
 /**
  * Every nudge still to come for the day, earliest first: the phone schedules them all and needs
  * nothing more until the next log, so they ring with no network. The day's nudges stop at its end;
- * `tomorrowMorning` is the 9:30 nudge for the next day, rung only if nothing replaces the list first.
+ * `tomorrowMorning` is the morning nudge for the next day, rung only if nothing replaces the list first.
  */
 export function daySchedule(
   input: NudgeInput,
@@ -285,7 +310,7 @@ export interface NudgeMessage {
   version: 1;
   /** Every nudge still to come today, earliest first. */
   nudges: ScheduledNudge[];
-  /** The next day's 9:30 morning nudge, rung only if no new list replaces this one first. */
+  /** The next day's morning nudge, rung only if no new list replaces this one first. */
   tomorrowMorning: ScheduledNudge;
 }
 

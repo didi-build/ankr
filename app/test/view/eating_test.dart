@@ -55,6 +55,18 @@ void main() {
     });
   });
 
+  test('a day that starts late: its first meal is 30 min after waking up', () {
+    final m = DayMeals(
+      day: tomorrow,
+      routines: defaultRoutines.copyWith(
+        wake: defaultRoutines.wake.copyWith(on: true, minutes: 10 * 60),
+      ),
+    );
+    expect(due(m, 10 * 60, 12 * 60), ('Breakfast', 10 * 60 + 30));
+    // Up earlier than usual to get ready: from 9:30 again.
+    expect(due(m, 8 * 60, 10 * 60), ('Breakfast', 9 * 60 + 30));
+  });
+
   group('the night before', () {
     const now = (day: today, minutes: 21 * 60);
     const prep = SharedRoutine(

@@ -132,6 +132,19 @@ void main() {
     },
   );
 
+  test('breakfast is 30 min after a late wake alarm (ADR 0053)', () {
+    final plan = routinePlanFor(
+      routines.copyWith(
+        wake: routines.wake.copyWith(dayTimes: {'2026-12-16': 10 * 60}),
+      ),
+      zone: zone,
+      now: at('2026-12-15T22:00'),
+    );
+    final wake = alarms(plan).firstWhere((a) => a['kind'] == 'wake');
+    expect(wake['at'], at('2026-12-16T10:00'));
+    expect(wake['breakfastAt'], at('2026-12-16T10:30'));
+  });
+
   test('defaults ring nothing, and a commitment that is off never rings', () {
     expect(
       alarms(

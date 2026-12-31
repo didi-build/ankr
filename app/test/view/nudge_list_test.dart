@@ -26,6 +26,7 @@ void main() {
     cutoffMinutes: 300,
     clock: clock,
     pendingCloseAt: pendingCloseAt,
+    routines: null,
   );
 
   test('has the shape GET /api/nudges answers', () {

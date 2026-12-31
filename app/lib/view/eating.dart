@@ -10,7 +10,7 @@ import '../alarms/phone_ready.dart';
 import '../core/day_rules.dart';
 import '../core/entry_rules.dart';
 import '../core/local_time.dart';
-import '../core/nudges.dart' show morningNudgeMinutes;
+import '../core/nudges.dart' show firstMealAfter;
 import '../core/routines.dart';
 import '../core/types.dart' show TimedEntry;
 import 'today.dart' show capitalised;
@@ -111,6 +111,7 @@ class DayMeals {
     this.logged = const [],
     this.gap = nextWindowOpensAfterMs ~/ minuteMs,
     this.now,
+    this.routines,
   });
 
   factory DayMeals.of(
@@ -120,6 +121,7 @@ class DayMeals {
     required int cutoffMinutes,
     required int gapMs,
     required int now,
+    Routines? routines,
   }) => DayMeals(
     day: day,
     logged: [
@@ -128,6 +130,7 @@ class DayMeals {
     ],
     gap: gapMs ~/ minuteMs,
     now: now,
+    routines: routines,
   );
 
   final String day;
@@ -139,12 +142,23 @@ class DayMeals {
   /// The minute it is, when [day] is today: a meal overdue is due now.
   final int? now;
 
+  /// For when the day starts, and so when its first meal is due (ADR 0053).
+  final Routines? routines;
+
+  /// When the first meal is due, being up by [from] whatever the wake alarm says.
+  int _firstMeal(int from) {
+    final r = routines;
+    return firstMealAfter(
+      r != null && wakesOn(r, day) ? min(wakeMinutesFor(r, day), from) : null,
+    );
+  }
+
   /// The first meal due in [from] up to [to], or null. A snack can wait, so it isn't one.
   Meal? due({required int from, required int to}) {
     // Without a gap there is no next meal to look for.
     if (gap <= 0) return null;
     final at = [...logged];
-    var next = max(at.isEmpty ? morningNudgeMinutes : at.last + gap, now ?? 0);
+    var next = max(at.isEmpty ? _firstMeal(from) : at.last + gap, now ?? 0);
     while (next < to && next < goingToBedFromMinutes) {
       at.add(next);
       final name = namesAt(at).last;
@@ -155,12 +169,17 @@ class DayMeals {
   }
 
   /// The same at [minute] of the same day.
-  DayMeals at(int minute) =>
-      DayMeals(day: day, logged: logged, gap: gap, now: minute);
+  DayMeals at(int minute) => DayMeals(
+    day: day,
+    logged: logged,
+    gap: gap,
+    now: minute,
+    routines: routines,
+  );
 
   /// The same for another day, with nothing logged yet.
   DayMeals on(String other) =>
-      other == day ? this : DayMeals(day: other, gap: gap);
+      other == day ? this : DayMeals(day: other, gap: gap, routines: routines);
 }
 
 /// The meal a running list has to do with at [now], or null when there is nothing to ask: a usual

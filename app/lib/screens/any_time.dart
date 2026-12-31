@@ -56,7 +56,7 @@ DayMeals mealsNow(AppServices services) {
   );
   // Before the day has turned, today's meals are all still to come.
   if (today == null || today.view.day != day) {
-    return DayMeals(day: day, now: minutes);
+    return DayMeals(day: day, now: minutes, routines: routinesNow(services));
   }
   return DayMeals.of(
     day,
@@ -65,6 +65,7 @@ DayMeals mealsNow(AppServices services) {
     cutoffMinutes: today.settings.dayCutoffMinutes,
     gapMs: nudgeTiming(today.settings.alerts).nudgeAfterMs,
     now: minutes,
+    routines: routinesNow(services),
   );
 }
 

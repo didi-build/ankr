@@ -172,7 +172,16 @@ async function nudgeList(
   const paused = routines?.paused ?? false;
   const alerts = stored ?? DEFAULT_ALERTS;
   const message = nudgeMessage(
-    { day, entries, closed, tz, cutoffMinutes, now, timing: nudgeTiming(alerts) },
+    {
+      day,
+      entries,
+      closed,
+      tz,
+      cutoffMinutes,
+      now,
+      timing: nudgeTiming(alerts),
+      routines,
+    },
     true,
   );
   return json(

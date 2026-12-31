@@ -124,6 +124,28 @@ void main() {
     expect(dayStops(r, defaultAlerts, '2026-12-19').first.time, '9 am');
   });
 
+  test('the first meal waits for a late wake-up (ADR 0053)', () {
+    ({String time, String detail}) first(Routines r, String day) {
+      final stops = dayStops(r, defaultAlerts, day);
+      final stop = stops.singleWhere((s) => s.name == 'First meal');
+      return (time: stop.time, detail: stop.detail);
+    }
+
+    // Up at 9 on Saturday: 9:30 still leaves half an hour.
+    expect(first(r, '2026-12-19').time, '9:30 am');
+    final late = r.copyWith(
+      wake: r.wake.copyWith(dayTimes: {'2026-12-19': 10 * 60}),
+    );
+    expect(first(late, '2026-12-19'), (
+      time: '10:30 am',
+      detail: '30 min after waking up, then about every 3 hours',
+    ));
+    expect(first(late, '2026-12-18'), (
+      time: '9:30 am',
+      detail: 'Then about every 3 hours',
+    ));
+  });
+
   test('nudges off says Off and drops the stop time, but stays reachable', () {
     final off = dayStops(
       r,
