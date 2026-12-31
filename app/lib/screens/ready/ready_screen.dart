@@ -21,8 +21,6 @@
 // - Eating is a step like the others, except that swiped right it opens Log food, and left it is brought
 //   along; once logged, a second swipe right finishes it. A line above "Log food" changes when to eat
 //   (ADR 0047).
-// - Opened with "Not starting yet" (ADR 0052), the band says "Not started" and has a Start button: no
-//   step's time counts until it is tapped. Swiped right without it, the step is done all the same.
 // - "+ Add a step" ends the rail's tasks: a step thought of along the way, for this list only (ADR 0048).
 // - Fixed at the bottom: "N of M done", ahead or behind (red when behind), and a done bar.
 // - Three quiet dots at the top open a sheet with "Not today", which lets the whole list go on a
@@ -82,7 +80,6 @@ class ReadyScreen extends StatelessWidget {
     this.onEat,
     required this.now,
     required this.zone,
-    required this.onStart,
     required this.onDone,
     required this.onSkip,
     required this.onPick,
@@ -106,9 +103,6 @@ class ReadyScreen extends StatelessWidget {
   final ValueChanged<Meal>? onEat;
   final int now;
   final String zone;
-
-  /// Start, while [ReadyRun.waiting].
-  final VoidCallback onStart;
   final VoidCallback onDone;
   final VoidCallback onSkip;
   final ValueChanged<String> onPick;
@@ -214,11 +208,7 @@ class ReadyScreen extends StatelessWidget {
                 'LOGGED ${clockTime(at, zone)}',
                 style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
               ),
-              null => _NowKick(
-                minutes: t.minutes,
-                risk: view.riskOf(t),
-                waiting: run.waiting,
-              ),
+              null => _NowKick(minutes: t.minutes, risk: view.riskOf(t)),
             },
             title: t.title,
             note: t.id != eatStepId
@@ -230,8 +220,7 @@ class ReadyScreen extends StatelessWidget {
                 : 'Swipe right to log it',
             items: t.items,
             onItem: (i, status) => onItem(t.id, i, status),
-            marker: run.waiting ? const _Dot(filled: false) : const _Ring(),
-            onStart: run.waiting ? onStart : null,
+            marker: const _Ring(),
             onDone: onDone,
             onSkip: t.loggedAt == null ? onSkip : null,
             doneLabel: t.toLog ? 'Log' : 'Done',
@@ -988,21 +977,16 @@ class _Minutes extends StatelessWidget {
 }
 
 class _NowKick extends StatelessWidget {
-  const _NowKick({
-    required this.minutes,
-    required this.risk,
-    this.waiting = false,
-  });
+  const _NowKick({required this.minutes, required this.risk});
 
   final int minutes;
   final TaskRisk risk;
-  final bool waiting;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
       Text(
-        waiting ? 'NOT STARTED · ' : 'NOW · ',
+        'NOW · ',
         style: RhythmType.kick.copyWith(color: RhythmColors.accentText),
       ),
       _Minutes(
@@ -1252,7 +1236,6 @@ class _Band extends StatefulWidget {
     this.items = const [],
     this.onItem,
     required this.marker,
-    this.onStart,
     required this.onDone,
     this.onSkip,
     required this.doneLabel,
@@ -1269,9 +1252,6 @@ class _Band extends StatefulWidget {
   final List<ReadyItem> items;
   final void Function(int index, ReadyStatus status)? onItem;
   final Widget marker;
-
-  /// Shows Start: the task hasn't begun.
-  final VoidCallback? onStart;
   final VoidCallback onDone;
 
   /// Null where there is nothing to skip: it doesn't move left.
@@ -1313,7 +1293,7 @@ class _BandState extends State<_Band> {
         ? const SwipeStrip.bring()
         : const SwipeStrip.skip(),
     returns: widget.doneLabel == 'Log',
-    peek: widget.onStart == null,
+    peek: true,
     child: _card(),
   );
 
@@ -1326,22 +1306,6 @@ class _BandState extends State<_Band> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _head(),
-        if (widget.onStart case final start?)
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              _pagePad + _railWidth,
-              widget.items.isEmpty ? 0 : 6,
-              _pagePad,
-              16,
-            ),
-            child: RhythmButton(
-              label: 'Start',
-              variant: RhythmButtonVariant.accent,
-              size: RhythmButtonSize.lg,
-              full: true,
-              onPressed: start,
-            ),
-          ),
         if (widget.items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -1360,7 +1324,7 @@ class _BandState extends State<_Band> {
   Widget _head() => Semantics(
     container: true,
     label:
-        '${widget.title}, ${widget.onStart == null ? 'now' : 'not started'}.'
+        '${widget.title}, now.'
         '${_left == 0 ? '' : ' ${itemsFirst(_left)}.'}'
         ' Swipe right for ${widget.doneLabel.toLowerCase()}'
         '${widget.onSkip == null ? '' : ', '

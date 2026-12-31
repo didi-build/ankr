@@ -13,9 +13,9 @@ import '../support/any_time_runs.dart';
 const monday = '2026-12-14';
 
 /// Wake at 7:45 and the gym (8:30, rings 8:00) every day.
-final routines = defaultRoutines.copyWith(
-  wake: defaultRoutines.wake.copyWith(on: true),
-  commitments: [defaultRoutines.commitments.single.copyWith(days: everyDay)],
+final routines = bareRoutines.copyWith(
+  wake: bareRoutines.wake.copyWith(on: true),
+  commitments: [bareRoutines.commitments.single.copyWith(days: everyDay)],
 );
 
 DayRun wake({String? upAt, int updatedAt = 0}) => DayRun(
@@ -96,7 +96,7 @@ void main() {
       ).isEmpty,
       isTrue,
     );
-    expect(build(const [], '07:00', r: defaultRoutines).isEmpty, isTrue);
+    expect(build(const [], '07:00', r: bareRoutines).isEmpty, isTrue);
   });
 
   test('before anything rings: the plan, wake then get ready then the gym', () {
@@ -305,7 +305,7 @@ void main() {
   });
 
   group('at any time (ADR 0042)', () {
-    final prep = defaultRoutines.shared.single;
+    final prep = bareRoutines.shared.single;
 
     /// Each row but the wake-up: its time, title, status or line, and its steps with their times.
     List<String> shown(List<DayRun> runs, String now) => [
@@ -407,7 +407,7 @@ void main() {
   });
 
   group('against a time, right away (ADR 0044)', () {
-    final prep = defaultRoutines.shared.single;
+    final prep = bareRoutines.shared.single;
 
     DayRun rush({
       String aim = 'ready',
@@ -499,7 +499,7 @@ void main() {
 
   group('just once (ADR 0043)', () {
     final r = routines.copyWith(
-      wake: defaultRoutines.wake,
+      wake: bareRoutines.wake,
       commitments: [movie(date: monday)],
     );
 

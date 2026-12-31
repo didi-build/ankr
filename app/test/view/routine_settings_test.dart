@@ -48,8 +48,8 @@ void main() {
         '11:30 am to 12:30 pm',
       );
       expect(ringLabel(gym), (
-        at: '8:00 am',
-        why: '25 min of tasks + 5 min buffer',
+        at: '7:55 am',
+        why: '30 min of tasks + 5 min buffer',
       ));
     },
   );
@@ -68,14 +68,16 @@ void main() {
     List<String> ids(Routines? x) => [
       for (final t in x!.commitments.single.tasks) t.id,
     ];
-    expect(ids(moveTask(r, gym.id, 3, 1)), [
+    expect(ids(moveTask(r, gym.id, 4, 2)), [
+      'prep',
       'teeth',
       'bag',
       'clothes',
       'water',
       'out',
     ]);
-    expect(ids(moveTask(r, gym.id, 0, 4)), [
+    expect(ids(moveTask(r, gym.id, 1, 5)), [
+      'prep',
       'clothes',
       'water',
       'bag',
@@ -83,6 +85,9 @@ void main() {
       'teeth',
     ]);
     expect(ids(moveTask(r, gym.id, 9, 0)), ids(r));
+    // "Mental preparation" stays first (ADR 0054), even with a task dropped above it.
+    expect(ids(moveTask(r, gym.id, 0, 3)), ids(r));
+    expect(ids(moveTask(r, gym.id, 1, 0)), ids(r));
   });
 
   test('a tap past a limit changes nothing', () {
@@ -116,6 +121,7 @@ void main() {
     () {
       final done = removeTask(r, 'gym', 'water')!;
       expect(done.commitments.single.tasks.map((t) => t.id), [
+        'prep',
         'teeth',
         'clothes',
         'bag',
@@ -174,7 +180,7 @@ void main() {
         'gym',
         'teeth',
         '  Floss  ',
-      )!.commitments.single.tasks.first.name,
+      )!.commitments.single.tasks[1].name,
       'Floss',
     );
     expect(renameTask(r, 'gym', 'teeth', '   '), isNull);
@@ -218,6 +224,7 @@ void main() {
 
     test('go to the top of a plan that adds them', () {
       expect(names(both, 'friends'), [
+        'Mental preparation',
         'Brush my teeth',
         'Put on gym clothes',
         'New task',
@@ -229,13 +236,13 @@ void main() {
     test('a step changed in the routine changes every plan', () {
       final longer = stepTask(both, 'ready', 'teeth', 2)!;
       expect(ringMinutes(plan(longer, 'gym')), ringMinutes(gym) - 2);
-      expect(plan(longer, 'friends').tasks.first.minutes, 5);
+      expect(plan(longer, 'friends').tasks[1].minutes, 5);
     });
 
     test('a step changed in one plan stays just there, until it\'s usual', () {
       final here = renameTask(both, 'friends', 'clothes', 'Put on a shirt')!;
-      expect(names(here, 'gym')[1], 'Put on gym clothes');
-      final t = plan(here, 'friends').tasks[1];
+      expect(names(here, 'gym')[2], 'Put on gym clothes');
+      final t = plan(here, 'friends').tasks[2];
       expect(usualName(here, t), 'Usually: Put on gym clothes');
       // The routine's new name reaches the gym only; its minutes reach both.
       final after = stepTask(
@@ -244,18 +251,18 @@ void main() {
         'clothes',
         1,
       )!;
-      expect(names(after, 'gym')[1], 'Get dressed');
-      expect(names(after, 'friends')[1], 'Put on a shirt');
-      expect(plan(after, 'friends').tasks[1].minutes, 6);
+      expect(names(after, 'gym')[2], 'Get dressed');
+      expect(names(after, 'friends')[2], 'Put on a shirt');
+      expect(plan(after, 'friends').tasks[2].minutes, 6);
       final usual = useUsual(after, 'friends', 'clothes')!;
-      expect(names(usual, 'friends')[1], 'Get dressed');
-      expect(plan(usual, 'friends').tasks[1].link!.changed, isEmpty);
+      expect(names(usual, 'friends')[2], 'Get dressed');
+      expect(plan(usual, 'friends').tasks[2].link!.changed, isEmpty);
       // Typing the usual name again does the same.
       expect(
         plan(
           renameTask(here, 'friends', 'clothes', 'Put on gym clothes')!,
           'friends',
-        ).tasks[1].link!.changed,
+        ).tasks[2].link!.changed,
         isEmpty,
       );
     });
@@ -280,7 +287,7 @@ void main() {
 
     test('a plan stops using one; deleting it leaves the steps', () {
       final stopped = stopUsingRoutine(both, 'friends', 'ready')!;
-      expect(names(stopped, 'friends'), ['New task']);
+      expect(names(stopped, 'friends'), ['Mental preparation', 'New task']);
       final deleted = removeRoutine(both, 'ready');
       expect(names(deleted, 'friends'), names(both, 'friends'));
       expect(plan(deleted, 'friends').tasks.every((t) => t.link == null), true);
@@ -292,7 +299,7 @@ void main() {
         'r2',
       )!;
       expect(names(again, 'friends'), names(both, 'friends'));
-      expect(plan(again, 'friends').tasks.first.link?.routineId, 'r2');
+      expect(plan(again, 'friends').tasks[1].link?.routineId, 'r2');
     });
 
     test('a new one starts empty, and is named', () {

@@ -54,6 +54,7 @@ import {
   DEFAULT_ROUTINES,
   isoWeekday,
   paceMinutes,
+  PREP_ID,
   ringMinutes,
   routinesFrom,
   syncShared,
@@ -305,12 +306,9 @@ function routineCases() {
   const gym: Commitment = {
     ...starterGym,
     uses: [],
-    tasks: starterGym.tasks.map(({ id, name, minutes, items }) => ({
-      id,
-      name,
-      minutes,
-      items,
-    })),
+    tasks: starterGym.tasks
+      .filter((t) => t.id !== PREP_ID)
+      .map(({ id, name, minutes, items }) => ({ id, name, minutes, items })),
   };
   const weekdays = 0b0011111;
   // A Wednesday, just once: the gym is off that day and the wake alarm is earlier.
@@ -424,6 +422,15 @@ function routineCases() {
     linked("teeth"),
     bag,
   ];
+  const prep = (minutes: number) => step("prep", "Mental preparation", minutes);
+  // Rings 2 minutes into the day.
+  const early: Commitment = {
+    ...gym,
+    startMinutes: 12,
+    endMinutes: 60,
+    bufferMinutes: 5,
+    tasks: [bag],
+  };
   const syncs: [string, Routines][] = [
     ["nothing shared", setUp],
     ["a routine just added goes first, in its order", share([using([bottle, bag])])],
@@ -485,6 +492,46 @@ function routineCases() {
     [
       "a routine no longer used here leaves its steps too",
       share([{ ...using(mixed), uses: [] }]),
+    ],
+    [
+      "Mental preparation goes back to the top, and a new list takes its minutes",
+      {
+        ...setUp,
+        commitments: [
+          { ...gym, tasks: [bag, prep(8), bottle] },
+          { ...gym, id: "choir", tasks: [bag] },
+        ],
+      },
+    ],
+    [
+      "nothing to get ready, nothing to prepare for",
+      {
+        ...setUp,
+        commitments: [
+          { ...gym, tasks: [prep(8)] },
+          { ...gym, id: "choir", tasks: [] },
+        ],
+      },
+    ],
+    [
+      "no Mental preparation on a full list, or where it would ring the day before",
+      {
+        ...setUp,
+        commitments: [
+          {
+            ...gym,
+            tasks: Array.from({ length: 20 }, (_, i) => step(`t${i}`, "Step", 1)),
+          },
+          { ...early, id: "early" },
+          {
+            ...early,
+            id: "one-day",
+            startMinutes: 600,
+            endMinutes: 660,
+            dayTimes: { "2026-12-16": early.startMinutes },
+          },
+        ],
+      },
     ],
   ];
   const sent: unknown[] = [
@@ -737,7 +784,10 @@ function routineCases() {
       withTasks([30, 30]),
       setUp.commitments[1]!,
       movie,
-    ].map((commitment) => ({ commitment, out: ringMinutes(commitment) })),
+    ]
+      // As they are read: with "Mental preparation" first.
+      .map((c) => routinesFrom({ commitments: [c] }).commitments[0]!)
+      .map((commitment) => ({ commitment, out: ringMinutes(commitment) })),
     taskRisks: [30, 25, 24, 22, 13, 10, 8, 3, 0, -5].map((minutesLeft) => ({
       tasks,
       minutesLeft,
@@ -791,7 +841,8 @@ function routineCases() {
         "2026-12-16",
       ],
     ].map((row) => {
-      const [routines, day] = row as [Routines, DayKey];
+      const day = row[1] as DayKey;
+      const routines = routinesFrom(row[0]);
       return {
         routines,
         day,

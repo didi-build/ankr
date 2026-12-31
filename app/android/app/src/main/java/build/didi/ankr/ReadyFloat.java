@@ -236,7 +236,6 @@ final class ReadyFloat {
         // The current item, to swipe.
         String current = run.current();
         if (current != null) card.addView(band(c, run, current, left));
-        if (run.waiting()) card.addView(startRow(c, run));
         CommitmentRun.Task task = taskOf(run, current);
         for (int i = 0; task != null && i < task.items.size(); i++) {
             card.addView(itemRow(c, run, task, i));
@@ -316,8 +315,7 @@ final class ReadyFloat {
         words.setOrientation(LinearLayout.VERTICAL);
         boolean asking = itemsLeft > 0 && task.id.equals(askedFor);
         words.addView(AlarmViews.kick(c, asking ? ask(itemsLeft)
-                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : eating ? "LOGGED " + WakeAlarms.clock(c, task.loggedAt)
-                : run.waiting() ? "NOT STARTED" : "NOW"));
+                : leaving ? "BY " + WakeAlarms.clock(c, run.leaveAt()) : eating ? "LOGGED " + WakeAlarms.clock(c, task.loggedAt) : "NOW"));
         TextView title = AlarmViews.text(c, name, 18, 800, AlarmViews.INK);
         title.setMaxLines(2);
         words.addView(title);
@@ -332,7 +330,7 @@ final class ReadyFloat {
                             : AlarmViews.MUTED);
             front.addView(mins);
         }
-        band.setFront(front, (run.waiting() ? "Not started: " : "Now: ") + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
+        band.setFront(front, "Now: " + (itemsLeft > 0 ? name + ". " + ask(itemsLeft) : name));
         if (ready) band.setLabels(CommitmentText.READY, null);
         if (leaving) band.setLabels("I'm heading out", null);
         if (toLog) band.setLabels("Log it", "Bring it");
@@ -350,21 +348,6 @@ final class ReadyFloat {
         band.addView(front, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         return band;
-    }
-
-    /** Start, under the band of a list opened with "Not starting yet" (ADR 0052). */
-    private static View startRow(Context c, CommitmentRun run) {
-        FrameLayout row = new FrameLayout(c);
-        row.setBackgroundColor(BAND_TINT);
-        android.widget.Button start = AlarmViews.button(c, "Start", 16, AlarmViews.ON,
-                AlarmViews.SEA, 14, 0);
-        start.setOnClickListener(v -> step(c, run, "start"));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, AlarmViews.dp(c, 48));
-        int side = AlarmViews.dp(c, 16);
-        lp.setMargins(side, 0, side, AlarmViews.dp(c, 14));
-        row.addView(start, lp);
-        return row;
     }
 
     /** "Tick or skip these 2 first" */

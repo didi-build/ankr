@@ -11,15 +11,34 @@ import '../support/any_time_runs.dart';
 
 const _zone = 'America/Toronto';
 
-final _gym = defaultRoutines.commitments.single;
-final _ready = defaultRoutines.shared.single;
+final _gym = bareRoutines.commitments.single;
+final _ready = bareRoutines.shared.single;
 
 void main() {
   initTimeZones();
 
   final gym = AnyTimeThing.commitment(_gym);
-  final ready = AnyTimeThing.routine(_ready);
+  final ready = AnyTimeThing.routine(_ready, prepMinutes: 5);
   final morning = usualGym(done: {'teeth': '08:04', 'clothes': '08:09'});
+
+  test('every list has a Mental preparation of its own (ADR 0054)', () {
+    final done = {prepId: 1, 'teeth': 2, 'clothes': 3};
+    expect(ready.tasks.first.id, prepId);
+    expect(ready.startingWith({prepId: 1, 'teeth': 2}), {'teeth': 2});
+    // Done in full without counting it, so the routine starts afresh.
+    expect(ready.startingWith(done), isEmpty);
+    final listed = {'prep': '08:01', 'teeth': '08:04'};
+    expect(carriedTicks([usualGym(done: listed)], before: mondayAt('17:00')), {
+      'teeth': mondayAt('08:04'),
+    });
+    // Logged afterwards, nobody knows about it.
+    final events =
+        ready.wentBody(mondayAt('10:00'), const {})['tasks']! as List;
+    expect(
+      [for (final e in events) (e as Map)['taskId']],
+      ['teeth', 'clothes'],
+    );
+  });
 
   group('steps ticked earlier that day', () {
     Set<String> carried(List<DayRun> runs, {String before = '17:00'}) =>
@@ -173,7 +192,7 @@ void main() {
 
   test('a run whose routine is gone keeps its own name and steps', () {
     final run = byHand(commitmentId: 'gone', name: 'Pool');
-    final thing = thingOf(run, OnceRun.read(run)!, defaultRoutines);
+    final thing = thingOf(run, OnceRun.read(run)!, bareRoutines);
     expect((thing.name, thing.tasks.length), ('Pool', 5));
   });
 

@@ -252,7 +252,6 @@ class _ReadyPageState extends State<ReadyPage> {
         onEat: _eat,
         now: now,
         zone: services.zone.value,
-        onStart: () => _act(ReadyAction.start),
         onDone: () =>
             run.toLog ? logFood() : _act(ReadyAction.done, taskId: run.current),
         onSkip: () => _act(ReadyAction.skip, taskId: run.current),

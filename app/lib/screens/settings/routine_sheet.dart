@@ -68,7 +68,7 @@ class _RoutineSheetState extends State<RoutineSheet> {
   Widget build(BuildContext context) {
     final c = widget.commitment;
     final own = [
-      for (final t in c.tasks)
+      for (final t in withoutPrep(c.tasks))
         if (t.link == null) t,
     ];
     final canMake = own.isNotEmpty && widget.shared.length < maxShared;

@@ -13,9 +13,9 @@ void main() {
   // Monday 2026-12-14, 2:22 pm. The gym is on every day, the wake alarm at 7:45.
   const now = (day: '2026-12-14', minutes: 14 * 60 + 22);
   const tomorrow = '2026-12-15';
-  final gym = defaultRoutines.commitments.single.copyWith(days: everyDay);
-  final r = defaultRoutines.copyWith(
-    wake: defaultRoutines.wake.copyWith(on: true),
+  final gym = bareRoutines.commitments.single.copyWith(days: everyDay);
+  final r = bareRoutines.copyWith(
+    wake: bareRoutines.wake.copyWith(on: true),
     commitments: [gym],
   );
   SetupDraft fresh({String day = tomorrow, bool weekly = false}) =>
@@ -56,7 +56,7 @@ void main() {
     expect(soon.ringAt, lessThan(now.minutes));
     expect(soon.ringLine(now).time, 'right away');
     expect(soon.ringClock(now), 'now');
-    expect(fresh().at(15 * 60, now).ringClock(now), '2:17');
+    expect(fresh().at(15 * 60, now).ringClock(now), '2:12');
   });
 
   test('today: never a start there is no time to get to', () {

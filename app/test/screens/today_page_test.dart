@@ -238,7 +238,7 @@ void main() {
       clock.at = at('2026-12-14T08:08');
       final services = await open(tester);
       expect(find.text('Get ready for gym'), findsOneWidget);
-      expect(find.text('~25 min'), findsOneWidget);
+      expect(find.text('~30 min'), findsOneWidget);
       expect(find.text('8:30 to 9:30 · commitment'), findsOneWidget);
 
       // The phone's alarm code hands over the started checklist (no signal needed).
@@ -269,8 +269,8 @@ void main() {
       );
       await tester.pump();
       expect(find.text('22 min until gym'), findsOneWidget);
-      expect(find.text('1 of 5 ready · 0 min ahead'), findsOneWidget);
-      expect(find.text('1 of 5'), findsOneWidget);
+      expect(find.text('1 of 6 ready · 5 min behind'), findsOneWidget);
+      expect(find.text('1 of 6'), findsOneWidget);
 
       await tester.tap(find.text('22 min until gym'));
       expect(services.readyRun.value, 'r1');

@@ -151,6 +151,16 @@ export const USUAL_EVERY_DAY: (number | null)[] = [
 
 export const EVERY_DAY = 0b1111111;
 
+/** The step every get-ready list opens with, "Mental preparation" (ADR 0054). */
+export const PREP_ID = "prep";
+const FIRST_PREP_MINUTES = 5;
+const prepTask = (minutes: number): RoutineTask => ({
+  id: PREP_ID,
+  name: "Mental preparation",
+  minutes,
+  items: [],
+});
+
 /** The starter routine, "Getting ready" (ADR 0036). */
 export const STARTER_ID = "getting-ready";
 const STARTER: SharedRoutine = {
@@ -189,6 +199,7 @@ export const DEFAULT_ROUTINES: Routines = {
       bufferMinutes: 5,
       on: true,
       tasks: [
+        prepTask(FIRST_PREP_MINUTES),
         { ...STARTER.tasks[0]!, link: { routineId: STARTER_ID, changed: [] } },
         {
           ...STARTER.tasks[1]!,
@@ -207,6 +218,46 @@ export const DEFAULT_ROUTINES: Routines = {
   shared: [STARTER],
   starterGiven: true,
 };
+
+/** How long getting into it takes on a list that hasn't said: as on the first that has. */
+export function prepMinutes(r: Routines): number {
+  for (const c of r.commitments) {
+    const prep = c.tasks.find((t) => t.id === PREP_ID);
+    if (prep) return prep.minutes;
+  }
+  return FIRST_PREP_MINUTES;
+}
+
+/**
+ * A list with its "Mental preparation" first: its own one, or a new one of `minutes`. A list with
+ * nothing else on it has none, and a full one gets none.
+ */
+export function withPrep(tasks: RoutineTask[], minutes: number): RoutineTask[] {
+  const steps = tasks.filter((t) => t.id !== PREP_ID);
+  if (steps.length === 0) return [];
+  const prep = tasks.find((t) => t.id === PREP_ID);
+  if (!prep && steps.length >= LIMITS.tasks) return tasks;
+  return [prep ?? prepTask(minutes), ...steps];
+}
+
+/** `withPrep` on every commitment, except where the alarm would then ring the day before. */
+function withPreps(r: Routines): Routines {
+  const minutes = prepMinutes(r);
+  return {
+    ...r,
+    commitments: r.commitments.map((c) => {
+      const prepared = { ...c, tasks: withPrep(c.tasks, minutes) };
+      const days = [
+        prepared,
+        ...Object.keys(c.dayTimes ?? {}).map((d) => onDay(prepared, d)),
+      ];
+      return c.tasks.some((t) => t.id === PREP_ID) ||
+        days.every((d) => ringMinutes(d) >= 0)
+        ? prepared
+        : c;
+    }),
+  };
+}
 
 /** Snooze lengths, one per ring: shorter each time, then no Snooze. */
 export const SNOOZE_LADDER = [9, 7, 5, 3] as const;
@@ -281,12 +332,16 @@ export function paceMinutes(
  * - a routine that is gone leaves its steps behind as the commitment's own.
  *
  * A commitment's own task that already has a step's id stays, and the step isn't added again.
- * The order of a commitment's tasks is its own and is never changed. Running it twice changes
+ * The order of a commitment's tasks is its own and is never changed, but for "Mental preparation",
+ * which is always first (ADR 0054). Running it twice changes
  * nothing more.
  */
 export function syncShared(r: Routines): Routines {
   const routines = new Map(r.shared.map((x) => [x.id, x]));
-  return { ...r, commitments: r.commitments.map((c) => syncCommitment(c, routines)) };
+  return withPreps({
+    ...r,
+    commitments: r.commitments.map((c) => syncCommitment(c, routines)),
+  });
 }
 
 function syncCommitment(
@@ -601,7 +656,7 @@ export function routinesFrom(value: unknown): Routines {
   const d = DEFAULT_ROUTINES;
   // Never set up: the starter gym, and the routine it uses.
   const setUp = Array.isArray(v.commitments);
-  return withStarter({
+  const read = withStarter({
     wake: {
       on: bool(w.on, d.wake.on),
       minutes: int(w.minutes, d.wake.minutes),
@@ -621,6 +676,7 @@ export function routinesFrom(value: unknown): Routines {
     shared: setUp ? listOf(v.shared, sharedFrom) : d.shared,
     starterGiven: !setUp || bool(v.starterGiven, false),
   });
+  return withPreps(read);
 }
 
 /** Each entry of a list that can be read; anything but a list is none. */

@@ -411,11 +411,17 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               _PlanRow(
                 time: _draft.ringClock(now),
                 dot: const _PlanDot(filled: true),
-                child: const Text('Alarm', style: setupStrong),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('Alarm', style: setupStrong),
+                    if (_draft.prep case final prep?) _ownStep(prep, now),
+                  ],
+                ),
               ),
               _PlanRow(
                 time: _draft.wayFor(meal) == EatWay.before
-                    ? _draft.ringClock(now)
+                    ? _draft.eatClock(now)
                     : '',
                 dot: const _PlanDot(),
                 child: _eat(meal),
@@ -539,6 +545,8 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
               : 'Alarm: start getting ready',
           style: setupStrong,
         ),
+        // With a meal to ask about, it is up at the alarm, before eating.
+        if (_draft.prep case final prep? when alarm) _ownStep(prep, now),
         if (routine != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -582,6 +590,10 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
   }
 
   Widget _ownStep(RoutineTask t, DayAndMinute now) {
+    // Every list opens with it (ADR 0054): only its minutes change.
+    final prep = t.id == prepId;
+    SetupDraft? by(int delta) =>
+        prep ? _draft.prepBy(delta, now) : _draft.stepBy(t.id, delta, now);
     final open = _openStep == t.id;
     return Container(
       key: ValueKey('step:${t.id}'),
@@ -613,24 +625,26 @@ class _CommitmentSetupPageState extends State<CommitmentSetupPage> {
                 StepperControl(
                   label: t.name,
                   value: '${t.minutes} min',
-                  onLess: t.minutes <= 5
-                      ? null
-                      : () => _set(_draft.stepBy(t.id, -5, now)),
-                  onMore: () => _set(_draft.stepBy(t.id, 5, now)),
+                  onLess: t.minutes <= 5 ? null : () => _set(by(-5)),
+                  onMore: () => _set(by(5)),
                 ),
-                Expanded(
-                  child: TwoTapDelete(
-                    label: 'Delete ${inLine(t.name)}',
-                    text: 'Delete',
-                    onDelete: () {
-                      final before = _draft;
-                      _set(_draft.withoutStep(t.id));
-                      widget.services.edits.offerUndo('${t.name} deleted', () {
-                        if (mounted) _set(before);
-                      }).ignore();
-                    },
+                if (!prep)
+                  Expanded(
+                    child: TwoTapDelete(
+                      label: 'Delete ${inLine(t.name)}',
+                      text: 'Delete',
+                      onDelete: () {
+                        final before = _draft;
+                        _set(_draft.withoutStep(t.id));
+                        widget.services.edits.offerUndo(
+                          '${t.name} deleted',
+                          () {
+                            if (mounted) _set(before);
+                          },
+                        ).ignore();
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
         ],

@@ -287,7 +287,6 @@ class FakePhoneReady implements PhoneReady {
     leaveAt: r.leaveAt,
     oneTime: r.oneTime,
     aim: r.aim,
-    waiting: r.waiting,
   );
 
   @override
@@ -308,7 +307,6 @@ class FakePhoneReady implements PhoneReady {
     int? arrivedAt = r.arrivedAt;
     var noGym = r.noGym;
     var leftAt = r.leftAt;
-    var waiting = r.waiting;
     ReadyTask with_(ReadyTask t, ReadyStatus s, [List<ReadyItem>? items]) =>
         ReadyTask(
           id: t.id,
@@ -326,8 +324,6 @@ class FakePhoneReady implements PhoneReady {
     }
 
     switch (action) {
-      case ReadyAction.start:
-        waiting = false;
       case ReadyAction.done || ReadyAction.skip:
         if (current == arrival) {
           if (action == ReadyAction.skip) return r;
@@ -346,7 +342,6 @@ class FakePhoneReady implements PhoneReady {
             tasks[i],
             action == ReadyAction.done ? ReadyStatus.done : ReadyStatus.skipped,
           );
-          if (action == ReadyAction.done) waiting = false;
           current = next();
           if (current == null) left(r.startAt - 12 * 60000);
         }
@@ -412,7 +407,6 @@ class FakePhoneReady implements PhoneReady {
       leftAt: leftAt,
       oneTime: r.oneTime,
       aim: r.aim,
-      waiting: waiting,
     );
   }
 }
@@ -427,6 +421,7 @@ String? _lastOn(int? leaveAt, ReadyAim? aim) => leaveAt != null
 /// A gym checklist as the phone hands it over: [statuses] and small [items] per task, the
 /// current one the first open.
 ReadyRun gymRun({
+  int? prep,
   required int startAt,
   Map<String, ReadyStatus> statuses = const {},
   Map<String, List<ReadyItem>> items = const {},
@@ -436,9 +431,9 @@ ReadyRun gymRun({
   int? leftAt,
   bool oneTime = false,
   ReadyAim? aim,
-  bool waiting = false,
 }) {
-  const plan = [
+  final plan = [
+    if (prep != null) (prepId, 'Mental preparation', prep),
     ('teeth', 'Brush my teeth', 3),
     ('clothes', 'Put on gym clothes', 5),
     ('water', 'Fill my water bottle', 2),
@@ -464,7 +459,6 @@ ReadyRun gymRun({
     leftAt: leftAt,
     oneTime: oneTime,
     aim: aim,
-    waiting: waiting,
     tasks: tasks,
     current:
         current ??

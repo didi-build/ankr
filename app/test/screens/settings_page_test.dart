@@ -21,6 +21,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:ankr/ui/person_button.dart';
 import 'package:ankr/ui/press.dart';
+import 'package:ankr/ui/name_field.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -552,7 +553,7 @@ void main() {
     ) async {
       await openSettings(tester);
       expect(
-        stop('8 am, Getting ready, 2 steps, and 3 just for Gym'),
+        stop('7:55 am, Getting ready, 2 steps, and 3 just for Gym'),
         findsOneWidget,
       );
       expect(find.text('Gym'), findsOneWidget);
@@ -656,7 +657,7 @@ void main() {
     ) async {
       await openGym(tester);
       await show(tester, 'Alarm rings at');
-      expect(find.text('8:00 am'), findsOneWidget);
+      expect(find.text('7:55 am'), findsOneWidget);
       await openTask(tester, 'Head out to the gym');
       await tester.tap(pressLabelled('More: Takes about'));
       await tester.pumpAndSettle();
@@ -665,8 +666,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TaskSheet), findsNothing);
       await show(tester, 'Alarm rings at');
-      expect(find.text('7:59 am'), findsOneWidget);
-      expect(find.text('26 min of tasks + 5 min buffer'), findsOneWidget);
+      expect(find.text('7:54 am'), findsOneWidget);
+      expect(find.text('31 min of tasks + 5 min buffer'), findsOneWidget);
+    });
+
+    testWidgets('Mental preparation is first for good: only its minutes and '
+        'small items change (ADR 0054)', (tester) async {
+      await openGym(tester);
+      await show(tester, 'Mental preparation');
+      expect(find.bySemanticsLabel('Reorder Mental preparation'), findsNothing);
+      await openTask(tester, 'Mental preparation');
+      expect(find.text('Delete this task'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(TaskSheet),
+          matching: find.byType(NameField),
+        ),
+        findsNothing,
+      );
+      await tester.tap(pressLabelled('More: Takes about'));
+      await tester.pumpAndSettle();
+      final first = saved()!.commitments.single.tasks.first;
+      expect((first.id, first.minutes), (prepId, 6));
     });
 
     testWidgets('Delete this task takes two taps and closes the sheet, and '
@@ -686,7 +707,7 @@ void main() {
       );
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(saved()?.commitments.single.tasks[2].id, 'water');
+      expect(saved()?.commitments.single.tasks[3].id, 'water');
       expect(find.text('Undo'), findsNothing);
     });
 
@@ -789,7 +810,7 @@ void main() {
       await tester.tap(find.text('Getting ready').last);
       await tester.pumpAndSettle();
       expect(find.text('Put on clothes'), findsOneWidget);
-      expect(find.text('rings 8:00 am'), findsOneWidget);
+      expect(find.text('rings 7:55 am'), findsOneWidget);
       await show(tester, 'Delete getting ready');
       await tester.tap(find.text('Delete getting ready'));
       await tester.pumpAndSettle();
@@ -799,6 +820,7 @@ void main() {
       final kept = routinesFrom(saved()!.toJson());
       expect(kept.shared, isEmpty);
       expect(kept.commitments.single.tasks.map((t) => t.name), [
+        'Mental preparation',
         'Brush my teeth',
         'Put on gym clothes',
         'Fill my water bottle',
@@ -838,18 +860,18 @@ void main() {
       await openTask(tester, 'Put on gym clothes');
       expect(find.textContaining('just for Gym'), findsOneWidget);
       await tap('More: Takes about');
-      expect(saved()?.commitments.single.tasks[1].minutes, 6);
+      expect(saved()?.commitments.single.tasks[2].minutes, 6);
       expect(saved()?.shared.single.tasks[1].minutes, 5);
       await tap('Use the usual one');
-      expect(saved()?.commitments.single.tasks[1].minutes, 5);
+      expect(saved()?.commitments.single.tasks[2].minutes, 5);
       await tap('Change it everywhere');
       expect(find.text('USED BY'), findsOneWidget);
-      expect(find.text('rings 8:00 am'), findsOneWidget);
+      expect(find.text('rings 7:55 am'), findsOneWidget);
       await openTask(tester, 'Brush my teeth');
       await tap('More: Takes about');
       await tap('Close Brush my teeth');
-      expect(find.text('rings 7:59 am'), findsOneWidget);
-      expect(saved()?.commitments.single.tasks.first.minutes, 4);
+      expect(find.text('rings 7:54 am'), findsOneWidget);
+      expect(saved()?.commitments.single.tasks[1].minutes, 4);
 
       await tap('Back to My rhythm');
       await show(tester, 'ROUTINES');
@@ -893,13 +915,13 @@ void main() {
         for (final t in saved()!.commitments.single.tasks) t.name,
       ];
       await toggle();
-      expect(names().first, 'Rinse my face');
+      expect(names()[1], 'Rinse my face');
       await toggle();
       expect(names(), isNot(contains('Rinse my face')));
       expect(find.text('New routine left out of gym'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(names().first, 'Rinse my face');
+      expect(names()[1], 'Rinse my face');
     });
 
     testWidgets('a task drags by its handle to a new place', (tester) async {
@@ -916,6 +938,7 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(saved()?.commitments.single.tasks.map((t) => t.id), [
+        'prep',
         'teeth',
         'bag',
         'clothes',
@@ -1023,14 +1046,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.offDays, ['2026-12-16']);
       expect(stop('8:30 am, Gym, Skipped. Back Wed, Dec 23'), findsOneWidget);
-      expect(stop('8 am, Getting ready'), findsNothing);
+      expect(stop('7:55 am, Getting ready'), findsNothing);
       expect(pressLabelled('Wednesday, no wake alarm'), findsOneWidget);
 
       expect(find.text('Gym skipped on Dec 16'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.offDays, isEmpty);
-      expect(stop('8 am, Getting ready'), findsOneWidget);
+      expect(stop('7:55 am, Getting ready'), findsOneWidget);
     });
 
     testWidgets('today’s gym is over, so its page skips next week’s, and '
@@ -1064,13 +1087,13 @@ void main() {
         await tester.tap(pressLabelled('Later'));
         await tester.pump();
       }
-      expect(find.text('Alarm rings at 8:30'), findsOneWidget);
+      expect(find.text('Alarm rings at 8:25'), findsOneWidget);
       expect(saved(), isNull, reason: 'picking alone changes nothing');
       await tester.tap(find.text('Set for Wed, Dec 16'));
       await tester.pumpAndSettle();
       expect(saved()!.commitments.single.dayTimes, {'2026-12-16': 540});
       expect(stop('9 am, Gym, Usually 8:30'), findsOneWidget);
-      expect(stop('8:30 am, Getting ready'), findsOneWidget);
+      expect(stop('8:25 am, Getting ready'), findsOneWidget);
 
       expect(find.text('Gym at 9:00 on Dec 16'), findsOneWidget);
       await tester.tap(find.text('Undo'));

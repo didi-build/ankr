@@ -69,12 +69,12 @@ void main() {
 
   group('the night before', () {
     const now = (day: today, minutes: 21 * 60);
-    const prep = SharedRoutine(
+    const ready = SharedRoutine(
       id: starterId,
       name: 'Getting ready',
       tasks: [RoutineTask(id: 'teeth', name: 'Brush my teeth', minutes: 10)],
     );
-    final r = defaultRoutines.copyWith(commitments: [], shared: [prep]);
+    final r = defaultRoutines.copyWith(commitments: [], shared: [ready]);
     SetupDraft at(int start) => SetupDraft.fresh(
       r,
       id: 'new',
@@ -84,42 +84,42 @@ void main() {
     ).at(start, now);
     List<String> steps(SetupDraft d) => [for (final t in d.tasks) t.id];
 
-    test(
-      'eating first comes with it, and the alarm rings that much earlier',
-      () {
-        // 10:00, 30 min trip, 5 early, 10 min of steps.
-        final d = at(10 * 60);
-        expect(d.wayFor(d.meal!), EatWay.before);
-        expect(steps(d), ['eat', 'teeth']);
-        expect((d.readyAt, d.ringAt), (9 * 60 + 15, 8 * 60 + 55));
-        expect(d.mealLine(d.meal!), 'Around 9:30, when you’d be on your way.');
-        expect(d.foodBy(EatWay.before, -5).ringAt, 9 * 60);
-        final bring = d.eating(EatWay.bring);
-        expect(steps(bring), ['teeth', 'pack']);
-        expect((bring.stepsAt, bring.ringAt), (9 * 60 + 10, 9 * 60 + 10));
-        // Longer to pack: all of it starts earlier. The time to eat stays.
-        final longer = bring.foodBy(EatWay.bring, 10);
-        expect((longer.stepsAt, longer.ringAt), (9 * 60, 9 * 60));
-        expect(longer.eating(EatWay.before).ringAt, d.ringAt);
-        expect(d.stepsAt, 9 * 60 + 15);
-        final later = d.eating(EatWay.later);
-        expect(steps(later), ['teeth']);
-        expect(later.ringAt, 9 * 60 + 15);
-      },
-    );
+    test('eating first comes with it, and the alarm rings that much earlier', () {
+      // 10:00, 30 min trip, 5 early, 15 min of steps with "Mental preparation".
+      final d = at(10 * 60);
+      expect(d.wayFor(d.meal!), EatWay.before);
+      expect(steps(d), ['prep', 'eat', 'teeth']);
+      expect((d.readyAt, d.ringAt), (9 * 60 + 10, 8 * 60 + 50));
+      expect(d.eatClock(now), '8:55');
+      expect(d.mealLine(d.meal!), 'Around 9:30, when you’d be on your way.');
+      expect(d.foodBy(EatWay.before, -5).ringAt, 8 * 60 + 55);
+      final longPrep = d.prepBy(5, now)!;
+      expect((longPrep.ringAt, longPrep.stepsAt), (8 * 60 + 45, d.stepsAt));
+      final bring = d.eating(EatWay.bring);
+      expect(steps(bring), ['prep', 'teeth', 'pack']);
+      expect((bring.stepsAt, bring.ringAt), (9 * 60 + 10, 9 * 60 + 5));
+      // Longer to pack: all of it starts earlier. The time to eat stays.
+      final longer = bring.foodBy(EatWay.bring, 10);
+      expect((longer.stepsAt, longer.ringAt), (9 * 60, 8 * 60 + 55));
+      expect(longer.eating(EatWay.before).ringAt, d.ringAt);
+      expect(d.stepsAt, 9 * 60 + 15);
+      final later = d.eating(EatWay.later);
+      expect(steps(later), ['prep', 'teeth']);
+      expect(later.ringAt, 9 * 60 + 10);
+    });
 
     test('a meal while you are there is asked about, with nothing chosen', () {
       final d = at(12 * 60 + 30);
       expect(d.meal!.title, 'Lunch');
       expect(d.wayFor(d.meal!), EatWay.later);
-      expect(steps(d), ['teeth']);
+      expect(steps(d), ['prep', 'teeth']);
     });
 
     test('nothing to ask without a meal on it, or every week', () {
       expect(at(8 * 60).meal, isNull);
       final weekly = at(10 * 60).every(week: true, now: now)!;
       expect(weekly.meal, isNull);
-      expect(steps(weekly), ['teeth']);
+      expect(steps(weekly), ['prep', 'teeth']);
     });
 
     test('saved as steps, and read back as the same answer', () {
@@ -127,14 +127,18 @@ void main() {
       final saved = d.saveIn(r, now)!.commitments.single;
       expect(
         [for (final t in saved.tasks) (t.id, t.name, t.minutes)],
-        [('eat', 'Eat breakfast', 30), ('teeth', 'Brush my teeth', 10)],
+        [
+          ('prep', 'Mental preparation', 5),
+          ('eat', 'Eat breakfast', 30),
+          ('teeth', 'Brush my teeth', 10),
+        ],
       );
       final back = SetupDraft.of(saved, meals: const DayMeals(day: today));
       expect(back.wayFor(back.meal!), EatWay.before);
       expect(back.ringAt, d.ringAt);
       expect(steps(back), steps(d));
       // Moved to where no meal lands, the eating step goes.
-      expect(steps(back.at(8 * 60, now)), ['teeth']);
+      expect(steps(back.at(8 * 60, now)), ['prep', 'teeth']);
       final packed = d
           .eating(EatWay.bring)
           .foodBy(EatWay.bring, 10)
@@ -155,10 +159,11 @@ void main() {
     final now = mondayAt('09:00');
     final routine = AnyTimeThing.routine(
       const SharedRoutine(
-        id: 'prep',
+        id: 'getting-ready',
         name: 'Getting ready',
         tasks: [RoutineTask(id: 'dress', name: 'Get dressed', minutes: 10)],
       ),
+      prepMinutes: 5,
     );
     ReadyNow plan(int minutes, {DayMeals meals = const DayMeals(day: today)}) =>
         ReadyNow(
@@ -175,13 +180,13 @@ void main() {
         final meal = p.meal(now, zone)!;
         expect(meal.title, 'Breakfast');
         expect(p.wayFor(meal, now, zone), EatWay.before);
-        expect(p.fit(now, zone).title, 'It fits, with 15 min to spare');
+        expect(p.fit(now, zone).title, 'It fits, with 10 min to spare');
         final short = plan(20);
         expect(short.wayFor(meal, now, zone), EatWay.later);
-        expect(short.spareWith(EatWay.before), -10);
+        expect(short.spareWith(EatWay.before), -15);
         expect(
           short.eating(EatWay.before).fit(now, zone).title,
-          '10 min too long',
+          '15 min too long',
         );
         expect(
           plan(
@@ -195,8 +200,8 @@ void main() {
 
     test('the time to pack counts, from 5 minutes to an hour', () {
       final p = plan(45).eating(EatWay.bring);
-      expect(p.stepMinutes(now, zone), 15);
-      expect(p.foodBy(EatWay.bring, 10).stepMinutes(now, zone), 25);
+      expect(p.stepMinutes(now, zone), 20);
+      expect(p.foodBy(EatWay.bring, 10).stepMinutes(now, zone), 30);
       expect(p.foodBy(EatWay.bring, -5).times.pack, 5);
       expect(p.foodBy(EatWay.bring, 90).times.pack, 60);
     });
@@ -217,9 +222,9 @@ void main() {
                 .cast<Map<String, Object?>>())
           t['id'],
       ];
-      expect(ids(plan(45)), ['eat', 'dress']);
-      expect(ids(plan(45).eating(EatWay.bring)), ['dress', 'pack']);
-      expect(ids(plan(45).eating(EatWay.later)), ['dress']);
+      expect(ids(plan(45)), ['prep', 'eat', 'dress']);
+      expect(ids(plan(45).eating(EatWay.bring)), ['prep', 'dress', 'pack']);
+      expect(ids(plan(45).eating(EatWay.later)), ['prep', 'dress']);
     });
   });
 

@@ -226,7 +226,7 @@ List<DayStopView> dayStops(
           time: minuteClock(ring, short: true),
           name: ready.name,
           detail: once
-              ? '${c.tasks.length} ${c.tasks.length == 1 ? 'step' : 'steps'} · $how'
+              ? '${_steps(withoutPrep(c.tasks).length)} · $how'
               : ready.detail,
           routine: ready.routine,
           opens: CommitmentStop(c.id),
@@ -325,6 +325,8 @@ List<DayStopView> dayStops(
 bool _movedOn(NextOne? next, String day) =>
     next != null && next.moved && next.day == day;
 
+String _steps(int n) => '$n ${n == 1 ? 'step' : 'steps'}';
+
 /// The get-ready stop before [c], named after the routine it starts from, so it reads as the same
 /// thing as in the Routines card: "Getting ready", "2 steps, and 3 just for Gym". With none it is
 /// "Get ready", "5 steps before Gym"; with more than one the detail names them.
@@ -332,22 +334,23 @@ bool _movedOn(NextOne? next, String day) =>
   Routines r,
   Commitment c,
 ) {
-  String steps(int n) => '$n ${n == 1 ? 'step' : 'steps'}';
   final used = [
     for (final x in r.shared)
       if (c.tasks.any((t) => t.link?.routineId == x.id)) x.name,
   ];
-  final own = c.tasks.where((t) => t.link == null).length;
+  // "Mental preparation" is on every list, so it isn't counted (ADR 0054).
+  final tasks = withoutPrep(c.tasks);
+  final own = tasks.where((t) => t.link == null).length;
   final rest = own == 0 ? ' before ${c.name}' : ', and $own just for ${c.name}';
   return switch (used) {
     [] => (
       name: 'Get ready',
-      detail: '${steps(own)} before ${c.name}',
+      detail: '${_steps(own)} before ${c.name}',
       routine: false,
     ),
     [final one] => (
       name: one,
-      detail: '${steps(c.tasks.length - own)}$rest',
+      detail: '${_steps(tasks.length - own)}$rest',
       routine: true,
     ),
     _ => (name: 'Get ready', detail: '${used.join(' + ')}$rest', routine: true),

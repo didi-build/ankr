@@ -21,9 +21,9 @@ void main() {
   initTimeZones();
 
   // Wake at 7:45 every day; the gym (8:30, rings 8:00) on Monday, Wednesday and Friday.
-  final routines = defaultRoutines.copyWith(
-    wake: defaultRoutines.wake.copyWith(on: true),
-    commitments: [defaultRoutines.commitments.single.copyWith(days: 0x15)],
+  final routines = bareRoutines.copyWith(
+    wake: bareRoutines.wake.copyWith(on: true),
+    commitments: [bareRoutines.commitments.single.copyWith(days: 0x15)],
   );
 
   List<Map<String, Object?>> alarms(Map<String, Object?> plan) =>
@@ -48,7 +48,7 @@ void main() {
       'startAt': at('2026-12-14T08:30'),
       'endAt': at('2026-12-14T09:30'),
       'tasks': [
-        for (final t in defaultRoutines.commitments.single.tasks) t.toJson(),
+        for (final t in bareRoutines.commitments.single.tasks) t.toJson(),
       ],
       'style': 'alarm',
       'vibrate': true,
@@ -148,11 +148,7 @@ void main() {
   test('defaults ring nothing, and a commitment that is off never rings', () {
     expect(
       alarms(
-        routinePlanFor(
-          defaultRoutines,
-          zone: zone,
-          now: at('2026-12-14T00:00'),
-        ),
+        routinePlanFor(bareRoutines, zone: zone, now: at('2026-12-14T00:00')),
       ),
       isEmpty,
     );

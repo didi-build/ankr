@@ -74,8 +74,7 @@ class ReadyHeader extends StatelessWidget {
             button: true,
             label:
                 '${view.bigMinutes} ${view.bigUnit}. '
-                '${run.waiting ? 'Not started' : 'Now'}: ${view.nowTitle}. '
-                'Open the list',
+                'Now: ${view.nowTitle}. Open the list',
             onTap: onOpen,
             customSemanticsActions: {
               CustomSemanticsAction(label: toLog ? 'Log it' : 'Done'): done,
@@ -118,7 +117,7 @@ class ReadyHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                run.waiting ? '${view.bigUnit} · not started' : view.bigUnit,
+                view.bigUnit,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

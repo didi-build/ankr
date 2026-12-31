@@ -333,7 +333,7 @@ void main() {
           for (final (taskId, status, from, to) in tasks)
             {
               'taskId': taskId,
-              'name': taskId,
+              'name': taskId == prepId ? 'Mental preparation' : taskId,
               'plannedMinutes': defaultRoutines.commitments.single.tasks
                   .firstWhere((t) => t.id == taskId)
                   .minutes,
@@ -362,6 +362,7 @@ void main() {
           },
         },
         gymRun('r1', monday, '08:28', [
+          (prepId, 'done', '07:55', '08:01'),
           ('teeth', 'done', '08:01', '08:04'),
           ('clothes', 'done', '08:04', '08:10'),
           ('water', 'done', '08:10', '08:12'),
@@ -369,6 +370,7 @@ void main() {
           ('out', 'done', '08:20', '08:28'),
         ]),
         gymRun('r0', '2026-12-11', '08:36', [
+          (prepId, 'done', '07:55', '08:01'),
           ('teeth', 'done', '08:01', '08:04'),
           ('clothes', 'done', '08:04', '08:11'),
           ('water', 'skipped', '08:11', '08:11'),
@@ -379,7 +381,7 @@ void main() {
     };
     await open(tester);
     await go(tester, 'Days');
-    await tester.tap(find.text('5/5'));
+    await tester.tap(find.text('6/6'));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'days-week-gym');
     await tester.tap(find.text('Trends'));
@@ -670,6 +672,33 @@ void main() {
     await expectScreen(tester, 'ready-items-left');
   });
 
+  testWidgets('Get ready checklist, opened on Mental preparation', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      link: 'ankr://app/ready?run=r1',
+      ready: FakePhoneReady(gymRun(startAt: at('2026-12-14T14:55'), prep: 5)),
+    );
+    await expectScreen(tester, 'ready-prep');
+  });
+
+  testWidgets('My rhythm: Mental preparation, first on every list', (
+    tester,
+  ) async {
+    await open(tester);
+    await openStop(tester, '8:30 am, Gym');
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Press &&
+            (w.label?.startsWith('Mental preparation, about') ?? false),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectScreen(tester, 'settings-prep');
+  });
+
   testWidgets('Get ready checklist, a task held and dragged', (tester) async {
     await open(
       tester,
@@ -708,22 +737,6 @@ void main() {
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     await expectScreen(tester, 'ready-added');
-  });
-
-  testWidgets('Get ready checklist, opened with "Not starting yet"', (
-    tester,
-  ) async {
-    await open(
-      tester,
-      link: 'ankr://app/ready?run=r1',
-      ready: FakePhoneReady(
-        gymRun(startAt: at('2026-12-14T14:50'), waiting: true),
-      ),
-    );
-    await expectScreen(tester, 'ready-waiting');
-    await tester.tap(find.bySemanticsLabel('Shrink the list'));
-    await tester.pumpAndSettle();
-    await expectScreen(tester, 'ready-waiting-header');
   });
 
   testWidgets('Get ready checklist, behind, with risk colours', (tester) async {
@@ -903,7 +916,7 @@ void main() {
       await expectScreen(tester, 'today-gym-later');
       await tap(
         tester,
-        pressLabelled('Gym, Today only · alarm at 5:08. Change it'),
+        pressLabelled('Gym, Today only · alarm at 5:03. Change it'),
       );
       await expectScreen(tester, 'any-time-change');
     });

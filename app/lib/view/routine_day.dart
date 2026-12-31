@@ -1015,7 +1015,8 @@ RunPlan? planOfRun(DayRun run, Commitment? today) {
   final body = run.body;
   final rangAt = body['rangAt'];
   if (rangAt is! int) return null;
-  final tasks = today?.tasks ?? const <RoutineTask>[];
+  // From before "Mental preparation" (ADR 0054), too.
+  final tasks = withoutPrep(today?.tasks ?? const []);
   final events = taskEvents(body);
   var minutes = today?.bufferMinutes ?? 0;
   for (final t in tasks) {

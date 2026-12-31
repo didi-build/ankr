@@ -4,6 +4,15 @@
 import 'package:ankr/core/routines.dart';
 import 'package:ankr/data/models.dart';
 
+/// The starter settings without "Mental preparation" (ADR 0054), for rules that don't touch it: the
+/// gym's five tasks are 25 minutes, and it rings at 8:00.
+Routines get bareRoutines => defaultRoutines.copyWith(
+  commitments: [
+    for (final c in defaultRoutines.commitments)
+      c.copyWith(tasks: withoutPrep(c.tasks)),
+  ],
+);
+
 const _day = '2026-12-14';
 
 /// [clock] ("17:30") on that Monday, UTC ms.
@@ -11,7 +20,7 @@ int mondayAt(String clock) =>
     DateTime.parse('${_day}T${clock}Z').millisecondsSinceEpoch + 5 * 3600000;
 
 final _names = {
-  for (final t in defaultRoutines.commitments.single.tasks) t.id: t.name,
+  for (final t in bareRoutines.commitments.single.tasks) t.id: t.name,
 };
 
 List<Map<String, Object?>> _ticks(Map<String, String> done) => [
@@ -84,7 +93,7 @@ DayRun byHand({
       'startAt': mondayAt(startAt),
       if (leaveAt != null) 'leaveAt': mondayAt(leaveAt),
       'tasks': [
-        for (final t in tasks ?? defaultRoutines.commitments.single.tasks)
+        for (final t in tasks ?? bareRoutines.commitments.single.tasks)
           {'id': t.id, 'name': t.name, 'minutes': t.minutes},
       ],
     },
@@ -120,7 +129,7 @@ Commitment movie({
   skips: skips,
   wakeMinutes: wakeMinutes,
   tasks: [
-    defaultRoutines.commitments.single.tasks.first,
+    bareRoutines.commitments.single.tasks.first,
     const RoutineTask(id: 'dress', name: 'Get dressed', minutes: 5),
     const RoutineTask(id: 'snacks', name: 'Pack snacks', minutes: 5),
   ],

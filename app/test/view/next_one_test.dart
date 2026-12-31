@@ -17,9 +17,9 @@ const nextTuesday = '2026-12-22';
 
 void main() {
   // Wake at 7:45 every day, the gym at 8:30 to 9:30 every day (its alarm at 8:00).
-  final r = defaultRoutines.copyWith(
-    wake: defaultRoutines.wake.copyWith(on: true),
-    commitments: [defaultRoutines.commitments.single.copyWith(days: everyDay)],
+  final r = bareRoutines.copyWith(
+    wake: bareRoutines.wake.copyWith(on: true),
+    commitments: [bareRoutines.commitments.single.copyWith(days: everyDay)],
   );
   const early = (day: monday, minutes: 6 * 60);
   const noon = (day: monday, minutes: 12 * 60);

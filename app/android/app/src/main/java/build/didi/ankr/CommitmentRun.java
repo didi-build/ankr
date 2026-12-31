@@ -49,9 +49,8 @@ import java.util.List;
  *
  * A step can be added while the list runs ({@link #add}, ADR 0048), for this run only.
  *
- * "Not starting yet" opens the checklist with no step's time counting ({@link #open}, ADR 0052). It
- * waits for Start on the list ({@link #begin}). A step swiped done without it was done, but nobody
- * knows how long it took.
+ * Every list opens with "Mental preparation" (ADR 0054), {@link #PREP}: getting into it, timed like any
+ * step. Starting on anything else ends it. It is never carried over from an earlier list.
  *
  * A task's small items (ADR 0035) are ticked or skipped one by one, and the task isn't done while
  * one is still open; skipping the task needs no answer about them.
@@ -63,6 +62,8 @@ final class CommitmentRun {
     static final String ARRIVAL = "arrival";
     /** The current item when it is "Head out". */
     static final String LEAVE = "leave";
+    /** "Mental preparation" (lib/core/routines.dart knows the same id). */
+    static final String PREP = "prep";
     /** The steps about food (lib/alarms/phone_ready.dart knows the same ids). */
     static final String EAT = "eat";
     static final String PACK = "pack";
@@ -99,6 +100,11 @@ final class CommitmentRun {
         /** About food: only what was eaten or packed for this list counts on it. */
         boolean food() {
             return EAT.equals(id) || PACK.equals(id);
+        }
+
+        /** Done for one list only: what was eaten, packed or prepared for another doesn't count. */
+        boolean eachTime() {
+            return food() || PREP.equals(id);
         }
 
         /** The eating step with nothing logged yet. */
@@ -176,8 +182,6 @@ final class CommitmentRun {
     String nudgedFor;
     long arrivedAt;
     boolean noGym;
-    /** The checklist is open, but its first step hasn't begun ("Not starting yet", ADR 0052). */
-    private boolean waiting;
 
     CommitmentRun(String id, String day, JSONObject alarm) {
         this.id = id;
@@ -216,7 +220,7 @@ final class CommitmentRun {
             // The very same steps stay done, even once the gym is over (ADR 0043).
             for (Task t : tasks) {
                 Task before = last.task(t.id);
-                if (before != null && !t.food() && "done".equals(before.status) && t.open()
+                if (before != null && !t.eachTime() && "done".equals(before.status) && t.open()
                         && t.name.equals(before.name)) {
                     t.carry(before.at);
                 }
@@ -228,7 +232,7 @@ final class CommitmentRun {
         long wentAt = last.leftAt > 0 ? last.leftAt : last.arrivedAt;
         boolean all = true;
         for (Task t : tasks) {
-            if (t.food()) continue;
+            if (t.eachTime()) continue;
             if (been) {
                 if (t.carried() && t.at <= wentAt) {
                     t.status = "open";
@@ -412,10 +416,9 @@ final class CommitmentRun {
         }
     }
 
-    /** The task to start next: the open one after the current one, or null. While waiting, the current. */
+    /** The open task after the current one, or null. */
     private Task nextTask() {
         Task current = asTask(current());
-        if (waiting()) return current;
         if (current == null) return null;
         for (Task t : tasks) if (t.open() && t != current) return t;
         return null;
@@ -425,17 +428,15 @@ final class CommitmentRun {
      * When to say that the next task should be starting: the last moment that still leaves time for it
      * and all after it, or, when that is past already, once the current one has had its minutes. 0
      * when there is nothing to say: no time to make, nothing after the current task, said already, or
-     * so close to leaving that "Leave in 5 min" says it. While waiting to start it is the last moment
-     * that leaves time for every step.
+     * so close to leaving that "Leave in 5 min" says it.
      */
     long behindAt() {
         if (phase != Phase.STARTED || !countdown()) return 0;
         Task current = asTask(current());
         if (current == null || nextTask() == null || current.id.equals(nudgedFor)) return 0;
-        int all = CommitmentText.sum(taskMinutes());
-        long at = waiting() ? target() - all * 60_000L
-                : Math.max(target() - (all - current.minutes) * 60_000L,
-                        current.startedAt + current.minutes * 60_000L);
+        long after = CommitmentText.sum(taskMinutes()) - current.minutes;
+        long at = Math.max(target() - after * 60_000L,
+                current.startedAt + current.minutes * 60_000L);
         long call = lastCall();
         long until = call > 0 ? call - CommitmentAlarms.LEAVE_SOON_MINUTES * 60_000L : target();
         return at < until ? at : 0;
@@ -451,7 +452,7 @@ final class CommitmentRun {
         int left = CommitmentText.minutesUntil(target(), now);
         List<Task> after = new ArrayList<>();
         for (Task t : tasks) {
-            if (!t.open() || t == current && t != next) continue;
+            if (!t.open() || t == current) continue;
             if (t.goesOut()) left -= t.minutes;
             else after.add(t);
         }
@@ -554,28 +555,6 @@ final class CommitmentRun {
         return total;
     }
 
-    /** "Not starting yet": the checklist opens, and its first task waits for {@link #begin}. */
-    void open(long now) {
-        waiting = !onlyName();
-        start(now);
-    }
-
-    /** Start on a waiting checklist: the current task's time counts from now. */
-    void begin(long now) {
-        if (phase != Phase.STARTED || !waiting) return;
-        waiting = false;
-        startedAt = now;
-        // Said for not having started.
-        nudgedFor = null;
-        markStarted(now);
-    }
-
-    /** The current task hasn't begun. Eating begins with a log, so it never waits for Start. */
-    boolean waiting() {
-        Task current = asTask(current());
-        return waiting && current != null && !EAT.equals(current.id);
-    }
-
     /** Start: the checklist begins with its first task. */
     void start(long now) {
         startedAt = now;
@@ -609,11 +588,7 @@ final class CommitmentRun {
         }
         Task t = task(current);
         if (t.toLog()) return;
-        if (t.itemsLeft() == 0) {
-            // Started without saying so: its own time stays unknown, the next one's counts.
-            waiting = false;
-            end(t, "done", now);
-        }
+        if (t.itemsLeft() == 0) end(t, "done", now);
         endIfAllDone(now);
     }
 
@@ -652,7 +627,8 @@ final class CommitmentRun {
     }
 
     /**
-     * When to eat changes (ADR 0047): "before" puts the eating step first and current, "bring" a step to
+     * When to eat changes (ADR 0047): "before" puts the eating step first and current (after
+     * "Mental preparation" while that is on), "bring" a step to
      * pack food last, "later" neither. Nothing once food is logged or packed.
      */
     void eat(String way, String name, int minutes, long now) {
@@ -666,9 +642,13 @@ final class CommitmentRun {
         if ("before".equals(way)) {
             Task before = asTask(current());
             Task eat = new Task(EAT, name, minutes);
-            tasks.add(before == null ? indexAfterLastClosed() : tasks.indexOf(before), eat);
-            currentId = eat.id;
-            arrivalFirst = false;
+            if (before != null && PREP.equals(before.id)) {
+                tasks.add(tasks.indexOf(before) + 1, eat);
+            } else {
+                tasks.add(before == null ? indexAfterLastClosed() : tasks.indexOf(before), eat);
+                currentId = eat.id;
+                arrivalFirst = false;
+            }
         } else if ("bring".equals(way)) {
             tasks.add(lastPlace(), new Task(PACK, name, minutes));
         }
@@ -716,7 +696,7 @@ final class CommitmentRun {
             endIfAllDone(now);
             return true;
         }
-        begin(now);
+        endPrep(now);
         t.startedAt = t.loggedAt;
         currentId = t.id;
         arrivalFirst = false;
@@ -778,11 +758,17 @@ final class CommitmentRun {
         markStarted(now);
     }
 
+    /** Starting on something else means "Mental preparation" is over. */
+    private void endPrep(long now) {
+        if (phase == Phase.STARTED && PREP.equals(current())) end(task(PREP), "done", now);
+    }
+
     /** A tap on a task that isn't done: it moves up to just before the current one. */
     void pick(String taskId, long now) {
         if (phase == Phase.DONE) return;
         Task t = task(taskId);
         if (t == null || "done".equals(t.status)) return;
+        if (!PREP.equals(taskId)) endPrep(now);
         String current = current();
         t.status = "open";
         t.at = 0;
@@ -825,12 +811,17 @@ final class CommitmentRun {
      * A task dragged to place {@code to} (counted without it), in this checklist only: My rhythm
      * keeps its order (ADR 0037). Dropped above the current one, it goes just before it and is
      * current; the current one dragged down gives way to the first open task. A done or skipped
-     * task doesn't move.
+     * task doesn't move, nor does "Mental preparation".
      */
     void move(String taskId, int to, long now) {
         if (phase == Phase.DONE) return;
         Task t = task(taskId);
-        if (t == null || !t.open()) return;
+        if (t == null || !t.open() || PREP.equals(taskId)) return;
+        // Dropped above "Mental preparation": it starts now.
+        if (PREP.equals(current()) && to <= tasks.indexOf(task(PREP))) {
+            endPrep(now);
+            if (taskId.equals(current())) return;
+        }
         String current = current();
         tasks.remove(t);
         int at = Math.max(0, Math.min(to, tasks.size()));
@@ -858,7 +849,6 @@ final class CommitmentRun {
     }
 
     private void markStarted(long now) {
-        if (waiting) return;
         Task t = asTask(current());
         if (t != null && t.startedAt == 0) t.startedAt = now;
     }
@@ -928,7 +918,6 @@ final class CommitmentRun {
                 .put("startedAt", startedAt)
                 .put("arrivedAt", arrivedAt)
                 .put("noGym", noGym)
-                .put("waiting", waiting())
                 .put("countdown", countdown())
                 .put("alone", alone())
                 .put("leaveAt", leaveAt())
@@ -989,7 +978,6 @@ final class CommitmentRun {
                     .put("leftAt", leftAt)
                     .put("arrivedAt", arrivedAt)
                     .put("noGym", noGym)
-                    .put("waiting", waiting)
                     .put("nudgedFor", nudgedFor == null ? JSONObject.NULL : nudgedFor)
                     .put("tasks", list)
                     .toString();
@@ -1015,7 +1003,6 @@ final class CommitmentRun {
             run.leftAt = o.optLong("leftAt");
             run.arrivedAt = o.optLong("arrivedAt");
             run.noGym = o.optBoolean("noGym");
-            run.waiting = o.optBoolean("waiting");
             run.nudgedFor = o.isNull("nudgedFor") ? null : o.optString("nudgedFor", null);
             // On the way when the app was updated to end there (ADR 0046).
             if (run.leftAt > 0) run.phase = Phase.DONE;

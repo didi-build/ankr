@@ -107,6 +107,8 @@ describe("GET and PUT /api/routines", () => {
     const teeth = { id: "teeth", name: "Brush teeth", minutes: 3, items: [] };
     const keys = { id: "keys", name: "Find my keys", minutes: 1, items: [] };
     const link = { routineId: "ready", changed: [] };
+    // Every list opens with it (ADR 0054).
+    const prep = gym.tasks[0]!;
     const body: Routines = {
       ...setUp,
       shared: [{ id: "ready", name: "Getting ready", tasks: [teeth] }],
@@ -128,8 +130,8 @@ describe("GET and PUT /api/routines", () => {
     const put = await call("PUT", "/api/routines", { body });
     expect(put.status).toBe(200);
     const saved = (await put.json()) as Routines;
-    expect(saved.commitments[0]!.tasks).toEqual([{ ...teeth, link }]);
-    expect(saved.commitments[1]!.tasks).toEqual([{ ...teeth, link }, keys]);
+    expect(saved.commitments[0]!.tasks).toEqual([prep, { ...teeth, link }]);
+    expect(saved.commitments[1]!.tasks).toEqual([prep, { ...teeth, link }, keys]);
     expect(await (await call("GET", "/api/routines")).json()).toEqual(saved);
   });
 
