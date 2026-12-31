@@ -33,15 +33,19 @@ Map<String, Object?> nudgeListFor(
     ),
     wholeDay: true,
   );
+  // "Pause all alerts" (ADR 0032) reaches the alarm code as Nudges off, which also keeps
+  // tomorrow's morning nudge from ringing.
+  final ringing = alerts.nudgesOn && !(routines?.paused ?? false);
   return {
     'type': 'ankr.nudges',
     'version': 1,
-    'nudges': alerts.nudgesOn
+    'nudges': ringing
         ? [for (final n in message.nudges) n.toJson()]
         : const <Object?>[],
     'tomorrowMorning': message.tomorrowMorning.toJson(),
     'alerts': {
       ...alerts.toJson(),
+      'nudgesOn': ringing,
       'notifications': {
         'on': notificationsOn(alerts.notifications),
         ...alerts.notifications.toJson(),

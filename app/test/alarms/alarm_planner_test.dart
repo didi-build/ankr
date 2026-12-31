@@ -116,6 +116,25 @@ void main() {
     services.outbox.dispose();
   });
 
+  test(
+    'Pause all alerts stops the nudges at once, and off brings them back',
+    () async {
+      await services.cache.load(settingsQuery(services.api));
+      await services.cache.load(dayQuery(services.api, monday));
+      await settle();
+      server.offline = true;
+      await services.outbox.saveRoutines(
+        defaultRoutines.copyWith(paused: true),
+      );
+      await settle();
+      expect(ids(sent.last), isEmpty);
+      await services.outbox.saveRoutines(defaultRoutines);
+      await settle();
+      expect(ids(sent.last), contains('$monday:window:e1'));
+      services.outbox.dispose();
+    },
+  );
+
   test('signing out clears the alarms', () async {
     await services.cache.load(settingsQuery(services.api));
     await services.cache.load(dayQuery(services.api, monday));
