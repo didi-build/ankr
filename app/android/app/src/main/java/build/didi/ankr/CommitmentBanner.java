@@ -65,6 +65,10 @@ final class CommitmentBanner {
         });
     }
 
+    static boolean isShowing() {
+        return showing != null;
+    }
+
     /** Takes the banner away, if one shows. Safe from any thread. */
     static void hide(Context context) {
         Context app = context.getApplicationContext();

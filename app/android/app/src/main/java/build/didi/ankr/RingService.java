@@ -62,6 +62,12 @@ public class RingService extends Service {
             }
         }
 
+        /** Its screen or banner can be seen now. */
+        boolean shown(Context context) {
+            return this == WAKE ? ScreenKeeper.visible(WakeActivity.class)
+                    : CommitmentAlarms.shown(context);
+        }
+
         void timedOut(Context context) {
             if (this == WAKE) {
                 WakeAlarms.timedOut(context);
@@ -127,6 +133,8 @@ public class RingService extends Service {
     /** What rings now, or null. */
     private static Kind ringing;
 
+    private static boolean sounding;
+
     /** Where the sound starts, of the alarm volume: quiet first, louder each ring. */
     static float startVolume(int ring) {
         return Math.min(0.9f, 0.1f + 0.2f * Math.max(0, ring));
@@ -168,9 +176,39 @@ public class RingService extends Service {
         once = AlarmStyle.asCard(alarm);
         play(intent.getIntExtra(EXTRA_RING, 0));
         if (AlarmStyle.vibrates(alarm)) vibrate();
+        if (!once) ScreenKeeper.start(this, main, keeping(kind));
         Kind timing = kind;
         main.postDelayed(() -> timing.timedOut(this), WakeAlarms.RING_MS);
         return START_NOT_STICKY;
+    }
+
+    /** {@code kind}'s screen, as {@link ScreenKeeper} brings it back. */
+    private ScreenKeeper.Ringing keeping(Kind kind) {
+        return new ScreenKeeper.Ringing() {
+            @Override
+            public boolean shown() {
+                return kind.shown(RingService.this);
+            }
+
+            @Override
+            public void show() {
+                // Again as it is now: locked, the full screen; in use without Display over other
+                // apps, a pop-up to tap.
+                WakeAlarms.notifications(RingService.this).notify(kind.notificationId(),
+                        kind.notification(RingService.this));
+                kind.present(RingService.this);
+            }
+
+            @Override
+            public void log(String step) {
+                kind.log(RingService.this, step);
+            }
+        };
+    }
+
+    /** How many alarm sounds it plays now: 1 or 0. */
+    static int sounds() {
+        return sounding ? 1 : 0;
     }
 
     @Override
@@ -204,6 +242,8 @@ public class RingService extends Service {
             p.prepare();
             p.start();
             player = p;
+            sounding = true;
+            p.setOnCompletionListener(done -> sounding = false);
             started = System.currentTimeMillis();
             main.postDelayed(this::step, STEP_MS);
         } catch (Exception e) {
@@ -244,6 +284,7 @@ public class RingService extends Service {
     }
 
     private void quiet() {
+        sounding = false;
         if (player != null) {
             try {
                 player.stop();

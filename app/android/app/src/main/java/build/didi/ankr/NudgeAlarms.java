@@ -310,6 +310,51 @@ final class NudgeAlarms {
         new NudgeStore(context).saveLink("went quiet: " + nudge.id);
     }
 
+    /** The ringing nudge's screen, as {@link ScreenKeeper} brings it back. */
+    static ScreenKeeper.Ringing keeping(Context context) {
+        return new ScreenKeeper.Ringing() {
+            @Override
+            public boolean shown() {
+                return ScreenKeeper.visible(AlarmActivity.class)
+                        || BannerOverlay.isShowing() && !ScreenKeeper.locked(context);
+            }
+
+            @Override
+            public void show() {
+                showAgain(context);
+            }
+
+            @Override
+            public void log(String step) {
+                new NudgeStore(context).saveLink(step);
+            }
+        };
+    }
+
+    /** The ringing nudge again: the banner while the phone is in use, else the anchor screen. */
+    private static void showAgain(Context context) {
+        Nudge nudge = showingState(context) == State.RINGING ? showingNudge(context) : null;
+        if (nudge == null) return;
+        Alerts alerts = alerts(context);
+        if (canTakeOverScreen(context)) {
+            BannerOverlay.show(context, nudge, alerts.snoozeMinutes, logs(context), () -> {});
+            return;
+        }
+        // One left from before the phone was locked would wait under the anchor screen.
+        BannerOverlay.hide(context);
+        try {
+            // Like the alarms in RingService: allowed while Display over other apps is on, and the
+            // notification, sent again, opens it over the lock screen without.
+            if (Settings.canDrawOverlays(context)) {
+                context.startActivity(alarmIntent(context, nudge));
+            } else {
+                show(context, nudge, alerts, State.RINGING, false, true);
+            }
+        } catch (RuntimeException e) {
+            new NudgeStore(context).saveLink("anchor screen not opened: " + e);
+        }
+    }
+
     /** The nudge on the notification showing now, or null. */
     private static Nudge showingNudge(Context context) {
         StatusBarNotification shown = showing(context);

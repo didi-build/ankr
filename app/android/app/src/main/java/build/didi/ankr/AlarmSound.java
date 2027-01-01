@@ -56,6 +56,7 @@ final class AlarmSound {
                     wake.acquire(NudgeAlarms.RING_MS + 5_000);
                 }
                 MAIN.postDelayed(AlarmSound::step, STEP_MS);
+                ScreenKeeper.start(app, MAIN, NudgeAlarms.keeping(app));
                 // Never longer than a nudge rings, even if the quiet timer is lost.
                 MAIN.postDelayed(AlarmSound::stopNow, NudgeAlarms.RING_MS + 2_000);
             } catch (Exception e) {
@@ -64,6 +65,11 @@ final class AlarmSound {
                 new NudgeStore(app).saveLink("alarm sound failed: " + e);
             }
         });
+    }
+
+    /** How many alarm sounds it plays now: 1 or 0. */
+    static int sounds() {
+        return player != null ? 1 : 0;
     }
 
     /** Stops the sound, if one plays. Safe from any thread. */
