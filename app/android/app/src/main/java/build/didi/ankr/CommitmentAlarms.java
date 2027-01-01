@@ -603,12 +603,20 @@ final class CommitmentAlarms {
         if (NudgeAlarms.canTakeOverScreen(context)) {
             CommitmentBanner.show(context, run);
         } else if (Settings.canDrawOverlays(context)) {
+            // One left from before the phone was locked would wait under the full screen.
+            CommitmentBanner.hide(context);
             try {
                 context.startActivity(screen(context));
             } catch (RuntimeException e) {
                 log(context, "screen not opened: " + e);
             }
         }
+    }
+
+    /** Its full screen can be seen, or its banner, which the lock screen hides. */
+    static boolean shown(Context context) {
+        return ScreenKeeper.visible(CommitmentActivity.class)
+                || CommitmentBanner.isShowing() && !ScreenKeeper.locked(context);
     }
 
     /** The ringing notification, held by the service; full screen unless the banner shows. */

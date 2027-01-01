@@ -62,3 +62,4 @@ Use [0000-template.md](./0000-template.md). Filename pattern: `NNNN-short-title.
 | [0052](./0052-not-starting-yet.md)                                                         | "Not starting yet" opens the list without timing its first step (superseded by 0054)             |
 | [0053](./0053-first-nudge-after-waking.md)                                                 | The first food nudge waits until 30 minutes after a late wake-up (proposed)                      |
 | [0054](./0054-mental-preparation.md)                                                       | Every list opens with "Mental preparation", a timed step (proposed)                              |
+| [0055](./0055-alarm-screen-comes-back.md)                                                  | A ringing alarm's screen comes back after another app's alarm (proposed)                         |

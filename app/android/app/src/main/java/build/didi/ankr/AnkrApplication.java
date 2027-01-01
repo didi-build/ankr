@@ -19,6 +19,7 @@ public class AnkrApplication extends android.app.Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        ScreenKeeper.follow(this);
         NudgeAlarms.createChannel(this);
         addShortcuts();
     }
