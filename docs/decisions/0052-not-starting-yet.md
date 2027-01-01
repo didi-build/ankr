@@ -1,6 +1,6 @@
 # 0052. "Not starting yet" opens the list without timing its first step
 
-- **Status:** proposed
+- **Status:** superseded by [0054](./0054-mental-preparation.md)
 - **Date:** 2026-12-30
 - **Related:** [0031](./0031-wake-alarm-and-time-commitments.md) (the alarm and its checklist), [0046](./0046-lists-end-on-heading-out.md) (the falling-behind buzz)
 

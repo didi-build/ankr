@@ -56,7 +56,7 @@ Future<AnyTimeChoice?> showAnyTimeSheet(
   (choose) => _AnyTimeSheet(
     thing: thing,
     carried: thing.startingWith(ticks),
-    ticked: thing.tasks.where((t) => ticks.containsKey(t.id)).length,
+    ticked: thing.steps.where((t) => ticks.containsKey(t.id)).length,
     nowMinutes: nowMinutes,
     setFor: setFor,
     choose: choose,
@@ -144,7 +144,7 @@ class _AnyTimeSheetState extends State<_AnyTimeSheet> {
   );
 
   List<Widget> _ways(ValueChanged<AnyTimeChoice> close) {
-    final total = _thing.tasks.length;
+    final total = _thing.steps.length;
     final setFor = widget.setFor;
     return [
       _Way(

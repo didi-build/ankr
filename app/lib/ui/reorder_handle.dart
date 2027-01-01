@@ -8,6 +8,8 @@ import '../theme/rhythm.dart';
 
 /// Three lines to drag a row by; with TalkBack, "Move up" and "Move down".
 class ReorderHandle extends StatelessWidget {
+  static const width = 36.0;
+
   const ReorderHandle({
     super.key,
     required this.index,
@@ -32,7 +34,7 @@ class ReorderHandle extends StatelessWidget {
       child: ReorderableDragStartListener(
         index: index,
         child: const SizedBox(
-          width: 36,
+          width: width,
           height: 44,
           child: Center(
             child: SizedBox(

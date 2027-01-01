@@ -19,21 +19,23 @@ import {
 const gym = DEFAULT_ROUTINES.commitments[0]!;
 
 describe("routine rules (ADR 0031)", () => {
-  it("ring the gym alarm at 8:30 − 25 min of tasks − 5 min buffer = 8:00", () => {
-    expect(ringMinutes(gym)).toBe(8 * 60);
+  it("ring the gym alarm at 8:30 − 30 min of tasks − 5 min buffer = 7:55", () => {
+    expect(ringMinutes(gym)).toBe(7 * 60 + 55);
   });
 
   it("count pace from the open tasks, and colour each by whether it fits", () => {
-    // 22 minutes left for 3 + 5 + 2 + 5 + 10: the last one starts at 15 and can't finish.
-    expect(paceMinutes(22, gym.tasks)).toBe(-3);
-    expect(taskRisks(gym.tasks, 22)).toEqual([
+    // 27 minutes left for 5 + 3 + 5 + 2 + 5 + 10: the last one starts at 20 and can't finish.
+    expect(paceMinutes(27, gym.tasks)).toBe(-3);
+    expect(taskRisks(gym.tasks, 27)).toEqual([
+      "fits",
       "fits",
       "fits",
       "fits",
       "fits",
       "wontFinish",
     ]);
-    expect(taskRisks(gym.tasks, 10)).toEqual([
+    expect(taskRisks(gym.tasks, 15)).toEqual([
+      "fits",
       "fits",
       "fits",
       "fits",
@@ -59,9 +61,10 @@ describe("shared routines (ADR 0033)", () => {
   });
 
   it("move the alarm when a shared step is added, and keep the plan's own order", () => {
-    const before = withRoutine([step("bag"), { ...step("teeth"), link }]);
+    const before = withRoutine([step("prep"), step("bag"), { ...step("teeth"), link }]);
     const after = syncShared(before);
     expect(after.commitments[0]!.tasks.map((t) => t.id)).toEqual([
+      "prep",
       "bag",
       "teeth",
       "face",
@@ -69,6 +72,26 @@ describe("shared routines (ADR 0033)", () => {
     expect(ringMinutes(after.commitments[0]!)).toBe(
       ringMinutes(before.commitments[0]!) - 2,
     );
+  });
+
+  it("open every list with Mental preparation, once and first (ADR 0054)", () => {
+    const list = (tasks: Routines["commitments"][0]["tasks"], start = 8 * 60) =>
+      syncShared({
+        ...withRoutine([]),
+        commitments: [
+          { ...gym, tasks, uses: [], startMinutes: start },
+          { ...gym, id: "swim", tasks: [step("towel")], uses: [] },
+        ],
+      }).commitments.map((c) => c.tasks.map((t) => `${t.id} ${t.minutes}`));
+    expect(list([step("bag")])[0]).toEqual(["prep 5", "bag 2"]);
+    // Moved down, it is back on top; a list that hasn't said takes the same minutes.
+    expect(list([step("bag"), step("prep", 8)])).toEqual([
+      ["prep 8", "bag 2"],
+      ["prep 8", "towel 2"],
+    ]);
+    // Nothing to get ready, and no room for it before midnight.
+    expect(list([step("prep")])[0]).toEqual([]);
+    expect(list([step("bag")], 9)[0]).toEqual(["bag 2"]);
   });
 
   it("refuse a step that makes a plan too long to ring the same day", () => {

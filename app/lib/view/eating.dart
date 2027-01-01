@@ -85,7 +85,7 @@ class Meal {
 RoutineTask packStep(int minutes) =>
     RoutineTask(id: packStepId, name: _packName, minutes: minutes);
 
-/// [steps] with [meal] eaten first, packed last, or neither.
+/// [steps] with [meal] eaten first (after "Mental preparation"), packed last, or neither.
 List<RoutineTask> withFood(
   List<RoutineTask> steps,
   Meal? meal,
@@ -94,7 +94,12 @@ List<RoutineTask> withFood(
 ) => meal == null
     ? steps
     : switch (way) {
-        EatWay.before => [meal.step(times.eat), ...steps],
+        EatWay.before => [
+          for (final t in steps)
+            if (t.id == prepId) t,
+          meal.step(times.eat),
+          ...withoutPrep(steps),
+        ],
         EatWay.bring => [...steps, packStep(times.pack)],
         EatWay.later => steps,
       };

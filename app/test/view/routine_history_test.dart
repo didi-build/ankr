@@ -10,8 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../screens/today_page_test.dart' show at, zone;
 import '../support/any_time_runs.dart';
 
-final routines = defaultRoutines.copyWith(
-  commitments: [defaultRoutines.commitments.single.copyWith(days: everyDay)],
+final routines = bareRoutines.copyWith(
+  commitments: [bareRoutines.commitments.single.copyWith(days: everyDay)],
 );
 
 DayRun gym(
@@ -41,7 +41,7 @@ DayRun gym(
         {
           'taskId': taskId,
           'name': taskId,
-          'plannedMinutes': defaultRoutines.commitments.single.tasks
+          'plannedMinutes': bareRoutines.commitments.single.tasks
               .firstWhere((t) => t.id == taskId)
               .minutes,
           'status': status,
@@ -160,7 +160,7 @@ void main() {
       of: 'routine',
       commitmentId: starterId,
       name: 'Getting ready',
-      tasks: defaultRoutines.shared.single.tasks,
+      tasks: bareRoutines.shared.single.tasks,
       timed: false,
       startedAt: '17:00',
       arrivedAt: '17:12',

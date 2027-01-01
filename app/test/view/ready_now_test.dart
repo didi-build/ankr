@@ -21,7 +21,12 @@ void main() {
     RoutineTask(id: 'bag', name: 'Pack my bag', minutes: 5),
   ];
   final routine = AnyTimeThing.routine(
-    const SharedRoutine(id: 'prep', name: 'Getting ready', tasks: steps),
+    const SharedRoutine(
+      id: 'getting-ready',
+      name: 'Getting ready',
+      tasks: steps,
+    ),
+    prepMinutes: 5,
   );
 
   ReadyNow plan(int minutes, {Map<String, int> ticks = const {}}) => ReadyNow(
@@ -40,58 +45,62 @@ void main() {
     'to be ready: what is to spare, or how much too long and when really',
     () {
       expect(fit(plan(30)), (
-        'It fits, with 15 min to spare',
-        '15 min of steps, ready by 2:30 at the latest',
+        'It fits, with 10 min to spare',
+        '20 min of steps, ready by 2:30 at the latest',
         true,
       ));
-      expect(fit(plan(15)).$1, 'It fits exactly');
+      expect(fit(plan(20)).$1, 'It fits exactly');
       expect(fit(plan(10)), (
-        '5 min too long',
-        'Leave a step out, or be ready around 2:15.',
+        '10 min too long',
+        'Leave a step out, or be ready around 2:20.',
         false,
       ));
     },
   );
 
   test('to be there: the trip comes off the time first', () {
-    final there = plan(30).to(ReadyAim.there);
+    final there = plan(35).to(ReadyAim.there);
     expect(fit(there), (
       'It fits exactly',
-      '15 min of steps, then head out by 2:15',
+      '20 min of steps, then head out by 2:20',
       true,
     ));
     expect(fit(there.tripOf(20)), (
       '5 min too long',
-      'Leave a step out, or be there around 2:35.',
+      'Leave a step out, or be there around 2:40.',
       false,
     ));
-    expect(there.leaveLine(now, zone), 'Head out by 2:15');
+    expect(there.leaveLine(now, zone), 'Head out by 2:20');
   });
 
   test('a trip longer than the time says so, with and without steps', () {
     final there = plan(10).to(ReadyAim.there);
     expect(fit(there), (
       'The trip alone takes 15 min',
-      'With these steps, you’d be there around 2:30.',
+      'With these steps, you’d be there around 2:35.',
       false,
     ));
     expect(there.leaveLine(now, zone), 'Head out right away');
+    // Only "Mental preparation" is left, which every list has.
     final bare = steps.fold(there, (p, t) => p.toggled(t.id));
-    expect(bare.fit(now, zone).line, 'Head out now to be there around 2:15.');
+    expect(
+      bare.fit(now, zone).line,
+      'With these steps, you’d be there around 2:20.',
+    );
   });
 
   test('a step left out gives its time back, and can be put back', () {
-    final less = plan(10).toggled('dress');
+    final less = plan(15).toggled('dress');
     expect(less.fit(now, zone).title, 'It fits, with 2 min to spare');
-    expect(less.toggled('dress').stepMinutes(now, zone), 15);
+    expect(less.toggled('dress').stepMinutes(now, zone), 20);
     expect(less.doing(routine).leftOut, isEmpty);
   });
 
   test('steps done earlier today don’t count, unless all of them were', () {
     final some = plan(30, ticks: {'face': mondayAt('08:04')});
-    expect(some.stepMinutes(now, zone), 12);
+    expect(some.stepMinutes(now, zone), 17);
     final all = plan(30, ticks: {for (final t in steps) t.id: now - 1});
-    expect(all.stepMinutes(now, zone), 15);
+    expect(all.stepMinutes(now, zone), 20);
   });
 
   test('the time and the trip stay within their ranges', () {
@@ -121,6 +130,7 @@ void main() {
           (t['id'], t['doneAt'], t['leftOut']),
       ],
       [
+        ('prep', null, null),
         ('face', mondayAt('08:04'), null),
         ('dress', null, null),
         ('bag', null, true),

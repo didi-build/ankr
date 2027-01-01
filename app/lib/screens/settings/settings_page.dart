@@ -468,8 +468,11 @@ class _SettingsPageState extends State<SettingsPage> {
         (final c?, final x?) =>
           '${usualName(routines, task) ?? 'From ${x.name}'}. '
               'Changes here are just for ${c.name}.',
+        _ when task.id == prepId =>
+          'Every list starts with this, so getting into it is timed too.',
         _ => null,
       },
+      fixed: task.id == prepId,
       onUsual: task.link?.changed.isEmpty ?? true
           ? null
           : () => _change(useUsual(current(), open.ownerId, open.taskId)),

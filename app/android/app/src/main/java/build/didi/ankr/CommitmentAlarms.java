@@ -28,8 +28,6 @@ import java.util.UUID;
  * - Start opens the get-ready checklist in the app (ankr://app/ready?run=…), which carries the run
  *   on. Unanswered for 10 minutes it snoozes itself if it can, else goes quiet, leaving the
  *   notification to start from.
- * - "Not starting yet" opens the same checklist with no step's time counting, until Start is tapped
- *   on it (ADR 0052).
  * - "Not today" in the app's checklist ends it at any point, and one left unfinished ends by itself
  *   when the commitment is over (ADR 0038).
  * - A list can also start with no alarm ({@link #begin}), and one set for later today rings from
@@ -54,8 +52,6 @@ final class CommitmentAlarms {
     static final String ACTION_BEHIND = "build.didi.ankr.COMMITMENT_BEHIND";
     /** On {@link CommitmentActivity}'s intent: start straight away (the notification's Start). */
     static final String EXTRA_START = "build.didi.ankr.COMMITMENT_START";
-    /** The same, for the notification's "Not starting yet" (ADR 0052). */
-    static final String EXTRA_NOT_YET = "build.didi.ankr.COMMITMENT_NOT_YET";
     static final String EXTRA_ID = "build.didi.ankr.COMMITMENT_ID";
     static final String EXTRA_DAY = "build.didi.ankr.COMMITMENT_DAY";
     static final String EXTRA_AT = "build.didi.ankr.COMMITMENT_AT";
@@ -74,10 +70,6 @@ final class CommitmentAlarms {
     private static final int LEAVE_ALARM = 9206;
     // 9207 and 9208 are LeaveSoon's buttons, 9210 FallingBehind's tap.
     private static final int BEHIND_ALARM = 9209;
-
-    private static final int NOT_YET_BUTTON = 9211;
-
-    static final String NOT_YET = "Not starting yet";
 
     static final int LEAVE_SOON_MINUTES = 5;
 
@@ -355,29 +347,19 @@ final class CommitmentAlarms {
      * from the full screen, the checklist opens in the app.
      */
     static void start(Context context, boolean inPlace) {
-        open(context, inPlace, true);
-    }
-
-    /** "Not starting yet": the checklist opens as with Start, but waits for Start on it (ADR 0052). */
-    static void notYet(Context context, boolean inPlace) {
-        open(context, inPlace, false);
-    }
-
-    private static void open(Context context, boolean inPlace, boolean begins) {
         CommitmentRun run = run(context);
         if (run == null || run.phase == CommitmentRun.Phase.STARTED
                 || run.phase == CommitmentRun.Phase.DONE) {
             return;
         }
-        if (begins) run.start(System.currentTimeMillis());
-        else run.open(System.currentTimeMillis());
+        run.start(System.currentTimeMillis());
         save(context, run);
         setOverTimer(context, run);
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(runIntent(context));
         stopShowing(context);
         clearNotes(context);
-        log(context, (begins ? "started " : "opened, not started: ") + run.name());
+        log(context, "started " + run.name());
         if (run.onlyName()) {
             // Nothing to tick: it is on the day.
             android.widget.Toast.makeText(context, run.name() + " logged",
@@ -453,7 +435,7 @@ final class CommitmentAlarms {
     }
 
     /**
-     * One step on the checklist: "start" (a waiting one begins, ADR 0052), "done" or "skip" (the current item), "pick" ({@code taskId}
+     * One step on the checklist: "done" or "skip" (the current item), "pick" ({@code taskId}
      * becomes current), "undo" (done {@code taskId} is open and current again), "arrival" ("I'm
      * ready" becomes current), "leave" ("Head out" becomes current), "headOut" and "ready" (over),
      * "retime" (the time moves by {@code at} minutes, for this run), and "itemDone", "itemSkip" or "itemOpen" for {@code taskId}'s
@@ -478,9 +460,6 @@ final class CommitmentAlarms {
             clearNotes(context);
         }
         switch (action) {
-            case "start":
-                run.begin(now);
-                break;
             case "done":
                 run.done(now);
                 break;
@@ -665,23 +644,20 @@ final class CommitmentAlarms {
             }
         }
         b.addAction(action(context, "Start", startIntent(context)));
-        if (run != null && !run.onlyName()) {
-            b.addAction(action(context, NOT_YET, notYetIntent(context)));
-        }
         if (!banner && !card) b.setFullScreenIntent(screenIntent(context), true);
         return b.build();
     }
 
     private static void showNote(Context context, CommitmentRun run, String text) {
         NudgeAlarms.createChannel(context);
-        Notification.Builder b = WakeAlarms.builder(context, NudgeAlarms.QUIET_CHANNEL)
+        Notification n = WakeAlarms.builder(context, NudgeAlarms.QUIET_CHANNEL)
                 .setContentTitle(run.name() + " at " + WakeAlarms.clock(context, run.startAt()))
                 .setContentText(text)
                 .setContentIntent(screenIntent(context))
                 .setOngoing(true)
-                .addAction(action(context, "Start", startIntent(context)));
-        if (!run.onlyName()) b.addAction(action(context, NOT_YET, notYetIntent(context)));
-        notifications(context).notify(NOTE_ID, b.build());
+                .addAction(action(context, "Start", startIntent(context)))
+                .build();
+        notifications(context).notify(NOTE_ID, n);
     }
 
     private static Notification.Action action(Context context, String label, PendingIntent pi) {
@@ -716,11 +692,6 @@ final class CommitmentAlarms {
     static PendingIntent startIntent(Context context) {
         Intent intent = screen(context).putExtra(EXTRA_START, true);
         return PendingIntent.getActivity(context, START_BUTTON, intent, WakeAlarms.flags());
-    }
-
-    private static PendingIntent notYetIntent(Context context) {
-        Intent intent = screen(context).putExtra(EXTRA_NOT_YET, true);
-        return PendingIntent.getActivity(context, NOT_YET_BUTTON, intent, WakeAlarms.flags());
     }
 
     // --- Alarms --------------------------------------------------------------------------------

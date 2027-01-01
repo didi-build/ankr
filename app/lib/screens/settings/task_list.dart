@@ -43,6 +43,7 @@ class TaskList extends StatelessWidget {
       proxyDecorator: liftedRow,
       itemBuilder: (context, i) {
         final t = tasks[i];
+        final first = tasks.first.id == prepId ? 1 : 0;
         return DecoratedBox(
           key: ValueKey('task-row:$ownerId:${t.id}'),
           decoration: BoxDecoration(
@@ -54,6 +55,7 @@ class TaskList extends StatelessWidget {
             task: t,
             usual: routines == null ? null : usualName(routines!, t),
             index: i,
+            first: first,
             count: tasks.length,
             onOpen: onOpen,
             onMove: onMove,
@@ -71,6 +73,7 @@ class _TaskRow extends StatelessWidget {
     required this.task,
     this.usual,
     required this.index,
+    required this.first,
     required this.count,
     this.onOpen,
     this.onMove,
@@ -81,6 +84,9 @@ class _TaskRow extends StatelessWidget {
   /// "Usually: Put on clothes"
   final String? usual;
   final int index;
+
+  /// The first place a task can be moved to.
+  final int first;
   final int count;
   final ValueChanged<String>? onOpen;
   final void Function(int from, int to)? onMove;
@@ -130,16 +136,20 @@ class _TaskRow extends StatelessWidget {
             ),
           ),
         ),
-        ReorderHandle(
-          index: index,
-          what: t.name,
-          onUp: onMove == null || index == 0
-              ? null
-              : () => onMove!(index, index - 1),
-          onDown: onMove == null || index == count - 1
-              ? null
-              : () => onMove!(index, index + 1),
-        ),
+        // Always first (ADR 0054), so nothing to drag.
+        if (t.id == prepId)
+          const SizedBox(width: ReorderHandle.width)
+        else
+          ReorderHandle(
+            index: index,
+            what: t.name,
+            onUp: onMove == null || index == first
+                ? null
+                : () => onMove!(index, index - 1),
+            onDown: onMove == null || index == count - 1
+                ? null
+                : () => onMove!(index, index + 1),
+          ),
       ],
     );
   }

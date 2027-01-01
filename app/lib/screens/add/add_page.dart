@@ -436,7 +436,9 @@ class _AddPageState extends State<AddPage> {
               // Set just once, it is a day of its own (ADR 0043).
               if (c.date == null) option(AnyTimeThing.commitment(c), c),
             for (final r in routines?.shared ?? const <SharedRoutine>[])
-              option(AnyTimeThing.routine(r)),
+              option(
+                AnyTimeThing.routine(r, prepMinutes: prepMinutesIn(routines!)),
+              ),
           ],
           onName: (name) => _pick(
             AnyTimeThing.named(name, id: const Uuid().v4()),

@@ -141,7 +141,9 @@ void main() {
     expect(find.text('Time to pack'), findsOneWidget);
     await tap(tester, starting('Before I go'));
     await tap(tester, find.text('Set for tomorrow'));
-    final first = saved()!.tasks.first;
+    // After "Mental preparation", which opens every list (ADR 0054).
+    final [prep, first, ...] = saved()!.tasks;
+    expect(prep.id, prepId);
     expect((first.id, first.name, first.minutes), ('eat', 'Eat breakfast', 25));
     await tester.pump(const Duration(seconds: 8));
   });
@@ -154,7 +156,7 @@ void main() {
     expect(find.textContaining('min too long'), findsOneWidget);
     await tap(tester, starting('Bring it with me'));
     await tap(tester, pressLabelled('More: Time to pack'));
-    await tap(tester, find.text('Start'));
+    await tap(tester, find.text('Start anyway'));
     final tasks = phone.begun.single['tasks']! as List;
     final pack = tasks.last as Map;
     expect((pack['id'], pack['minutes']), ('pack', 10));

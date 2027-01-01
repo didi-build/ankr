@@ -110,7 +110,6 @@ class ReadyRun {
     this.leftAt,
     this.oneTime = false,
     this.aim,
-    this.waiting = false,
   });
 
   final String id;
@@ -158,10 +157,6 @@ class ReadyRun {
 
   /// A routine started against a time (ADR 0044): [startAt] is when to be ready, or to be there.
   final ReadyAim? aim;
-
-  /// Opened with "Not starting yet": the current step's time doesn't count until [ReadyAction.start]
-  /// (ADR 0052).
-  final bool waiting;
 
   /// What the minutes count down to: leaving, or the start without a trip.
   int get target => leaveAt ?? startAt;
@@ -233,7 +228,6 @@ class ReadyRun {
         leftAt: leftAt,
         oneTime: oneTime,
         aim: aim,
-        waiting: waiting,
       );
 
   /// The snapshot CommitmentRun.snapshot() writes, or null if it can't be read.
@@ -267,7 +261,6 @@ class ReadyRun {
       leftAt: leftAt is int && leftAt > 0 ? leftAt : null,
       oneTime: value['oneTime'] == true,
       aim: ReadyAim.read(value['aim']),
-      waiting: value['waiting'] == true,
       tasks: [
         for (final t in tasks)
           if (t is Map &&
@@ -310,9 +303,6 @@ class ReadyRun {
 
 /// A step on the checklist.
 enum ReadyAction {
-  /// Start, on a list opened with "Not starting yet": the current step's time counts from now.
-  start,
-
   /// Swipe right on the current item: done, or time to go.
   done,
 

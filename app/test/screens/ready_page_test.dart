@@ -115,41 +115,6 @@ void main() {
     expect(find.text('8 min ahead'), findsOneWidget);
   });
 
-  testWidgets('Not starting yet: the list waits for Start (ADR 0052)', (
-    tester,
-  ) async {
-    phone = FakePhoneReady(
-      gymRun(startAt: at('2026-12-14T08:30'), waiting: true),
-    );
-    await open(tester);
-    expect(find.text('NOT STARTED · '), findsOneWidget);
-    expect(find.text('NOW · '), findsNothing);
-
-    // Another step first is still not a start.
-    await tester.tap(find.text('Put on gym clothes'));
-    await tester.pumpAndSettle();
-    expect(find.text('NOT STARTED · '), findsOneWidget);
-
-    await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
-    expect(phone.steps, ['pick clothes', 'start']);
-    expect(find.text('NOW · '), findsOneWidget);
-    expect(find.text('Start'), findsNothing);
-  });
-
-  testWidgets('a step swiped done without Start is done, and the next is on', (
-    tester,
-  ) async {
-    phone = FakePhoneReady(
-      gymRun(startAt: at('2026-12-14T08:30'), waiting: true),
-    );
-    await open(tester);
-    await swipe(tester, 'Brush my teeth', 300);
-    expect(phone.steps, ['done']);
-    expect(find.text('NOW · '), findsOneWidget);
-    expect(find.text('Start'), findsNothing);
-  });
-
   testWidgets('Not today, behind the dots, lets it go; then the page closes', (
     tester,
   ) async {

@@ -207,6 +207,11 @@ void main() {
     await tap(tester, pressLabelled('My rhythm settings'));
     await tap(tester, starting('Tuesday'));
     await tap(tester, starting('3 pm, Movie'));
+    await tester.dragUntilVisible(
+      find.text('Delete'),
+      find.byType(ListView).last,
+      const Offset(0, -200),
+    );
     await tap(tester, find.text('Delete'));
     await tap(tester, find.text('Tap again to delete'));
     expect(saved().map((c) => c.id), ['gym']);

@@ -14,10 +14,10 @@ import '../support/any_time_runs.dart';
 const monday = '2026-12-14';
 
 void main() {
-  final gym = defaultRoutines.commitments.single;
+  final gym = bareRoutines.commitments.single;
   // Wake at 7:45 on weekdays, 9:00 on Saturday; the gym on Monday, Wednesday and Friday.
-  final r = defaultRoutines.copyWith(
-    wake: defaultRoutines.wake.copyWith(
+  final r = bareRoutines.copyWith(
+    wake: bareRoutines.wake.copyWith(
       on: true,
       days: everyDay & ~(1 << 6),
       byDay: [null, null, null, null, null, 540, null],

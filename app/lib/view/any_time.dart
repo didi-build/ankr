@@ -138,12 +138,13 @@ class AnyTimeThing {
         vibrate: c.vibrate,
       );
 
-  AnyTimeThing.routine(SharedRoutine r)
+  /// [prepMinutes]: how long getting into it takes (lib/core/routines.dart).
+  AnyTimeThing.routine(SharedRoutine r, {required int prepMinutes})
     : this(
         id: r.id,
         name: r.name,
         of: OnceOf.routine,
-        tasks: r.tasks,
+        tasks: withPrep(r.tasks, prepMinutes),
         bufferMinutes: 0,
       );
 
@@ -166,6 +167,10 @@ class AnyTimeThing {
   final AlertStyle style;
   final bool vibrate;
 
+  /// What there is to do, which can already be done from earlier. "Mental preparation" never is: each
+  /// list has its own (ADR 0054).
+  List<RoutineTask> get steps => withoutPrep(tasks);
+
   /// The steps not in [carried].
   List<RoutineTask> open(Map<String, int> carried) => [
     for (final t in tasks)
@@ -178,8 +183,8 @@ class AnyTimeThing {
   /// [ticks] as a new list of this starts with them. A routine done in full starts afresh: asking
   /// for it again means doing it again.
   Map<String, int> startingWith(Map<String, int> ticks) {
-    final mine = {for (final t in tasks) t.id: ?ticks[t.id]};
-    return of == OnceOf.routine && mine.length == tasks.length
+    final mine = {for (final t in steps) t.id: ?ticks[t.id]};
+    return of == OnceOf.routine && mine.length == steps.length
         ? const {}
         : mine;
   }
@@ -247,10 +252,10 @@ class AnyTimeThing {
     once: OnceRun(of: of, timed: false, endAt: at),
     startAt: at,
     arrivedAt: at,
-    planned: of == OnceOf.routine ? tasks : const [],
+    planned: of == OnceOf.routine ? steps : const [],
     events: [
       if (of == OnceOf.routine)
-        for (final t in open(startingWith(carried)))
+        for (final t in withoutPrep(open(startingWith(carried))))
           {
             'taskId': t.id,
             'name': t.name,
@@ -318,7 +323,9 @@ AnyTimeThing thingOf(DayRun run, OnceRun once, Routines? routines) {
       if (c != null) return AnyTimeThing.commitment(c);
     case OnceOf.routine:
       final r = routines?.shared.where((r) => r.id == id).firstOrNull;
-      if (r != null) return AnyTimeThing.routine(r);
+      if (r != null) {
+        return AnyTimeThing.routine(r, prepMinutes: prepMinutesIn(routines!));
+      }
     case OnceOf.other:
   }
   final plan = run.body['plan'];
@@ -377,7 +384,10 @@ Map<String, int> carriedTicks(
             'status': 'done' || 'later',
             'at': final int at,
           }
-          when at > since && at <= before && at > (ticks[id] ?? 0)) {
+          when id != prepId &&
+              at > since &&
+              at <= before &&
+              at > (ticks[id] ?? 0)) {
         ticks[id] = at;
       }
     }
@@ -394,7 +404,7 @@ Map<String, int> sameSteps(
   String? except,
   required int before,
 }) {
-  final names = {for (final t in tasks) t.id: t.name};
+  final names = {for (final t in withoutPrep(tasks)) t.id: t.name};
   final ticks = <String, int>{};
   for (final r in runs) {
     if (r.kind != 'commitment' || r.deleted || r.id == except) continue;
@@ -464,7 +474,7 @@ ThingToday thingToday(
       ? carriedTicks(
           runs,
           before: now,
-        ).keys.where((id) => thing.tasks.any((t) => t.id == id)).length
+        ).keys.where((id) => thing.steps.any((t) => t.id == id)).length
       : 0;
   final String line;
   if (runningId != null) {
@@ -472,15 +482,15 @@ ThingToday thingToday(
   } else if (planned != null) {
     line = 'Today at ${clockTime(startOf(planned)!, zone)}';
   } else if (ticked > 0) {
-    line = '$ticked of ${thing.tasks.length} done today';
+    line = '$ticked of ${thing.steps.length} done today';
   } else if (went != null && thing.of == OnceOf.commitment) {
     line = 'Done today at ${clockTime(went, zone)}';
   } else if (commitment != null) {
     line = usualTime(commitment);
   } else {
-    line = thing.tasks.isEmpty
+    line = thing.steps.isEmpty
         ? 'No steps yet'
-        : thing.tasks.map((t) => t.name).join(', ');
+        : thing.steps.map((t) => t.name).join(', ');
   }
   return (line: line, runningId: runningId, planned: planned);
 }

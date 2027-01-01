@@ -123,7 +123,8 @@ void main() {
         .cast<Map<String, Object?>>();
     expect(
       [for (final t in tasks) t['doneAt']],
-      [mondayAt('08:04'), mondayAt('08:09'), null, null, null],
+      // "Mental preparation" is never done from before (ADR 0054).
+      [null, mondayAt('08:04'), mondayAt('08:09'), null, null, null],
     );
     expect(find.text('Done this morning'), findsOneWidget);
     expect(find.text('no set time'), findsOneWidget);
@@ -160,6 +161,9 @@ void main() {
     ) async {
       await openNow(tester, const []);
       expect(find.text('by 2:32 pm'), findsOneWidget);
+      // Every list starts with it, so it can't be left out.
+      expect(find.text('Mental preparation'), findsOneWidget);
+      expect(press('Mental preparation, 5 min. Leave it out'), findsNothing);
       await tap(tester, press('Brush my teeth, 3 min. Leave it out'));
       expect(find.text('Put back'), findsOneWidget);
       await tap(tester, find.text('Start'));
@@ -167,8 +171,9 @@ void main() {
       final alarm = phone.begun.single;
       expect(alarm['startAt'], mondayAt('14:32'));
       expect((alarm['once']! as Map)['aim'], 'ready');
-      final first = (alarm['tasks']! as List).first as Map;
-      expect((first['id'], first['leftOut']), ('teeth', true));
+      final [prep as Map, teeth as Map, ...] = alarm['tasks']! as List;
+      expect((prep['id'], prep['leftOut']), ('prep', null));
+      expect((teeth['id'], teeth['leftOut']), ('teeth', true));
       expect(find.textContaining('left to get ready'), findsOneWidget);
       expect(find.text("I'm ready"), findsOneWidget);
       expect(find.text('by 2:32'), findsOneWidget);
@@ -202,18 +207,18 @@ void main() {
     await tap(tester, row('Gym'));
     await tap(tester, row('Later today'));
     expect(
-      find.text('Alarm rings at 3:08, with 17 min of steps left'),
+      find.text('Alarm rings at 3:03, with 22 min of steps left'),
       findsOneWidget,
     );
     await tap(tester, find.text('Set for today'));
     expect(startOfRun(saved()), mondayAt('15:30'));
     expect(saved().body['rangAt'], 0);
     expect(find.text('Gym set for 3:30'), findsOneWidget);
-    expect(find.text('Today only · alarm at 3:08'), findsOneWidget);
+    expect(find.text('Today only · alarm at 3:03'), findsOneWidget);
 
     final id = saved().id;
     clock.at += 1000;
-    await tap(tester, find.text('Today only · alarm at 3:08'));
+    await tap(tester, find.text('Today only · alarm at 3:03'));
     await tap(tester, row('Change the time'));
     await tap(
       tester,
@@ -222,14 +227,14 @@ void main() {
     await tap(tester, find.text('Set for today'));
     expect((saved().id, startOfRun(saved())), (id, mondayAt('15:45')));
 
-    await tap(tester, find.text('Today only · alarm at 3:23'));
+    await tap(tester, find.text('Today only · alarm at 3:18'));
     await tap(tester, find.text('Take off today'));
-    expect(find.text('Today only · alarm at 3:23'), findsWidgets);
+    expect(find.text('Today only · alarm at 3:18'), findsWidgets);
     await tap(tester, find.text('Tap again to take off'));
     expect(find.text('Gym taken off today'), findsOneWidget);
-    expect(find.text('Today only · alarm at 3:23'), findsNothing);
+    expect(find.text('Today only · alarm at 3:18'), findsNothing);
     await tap(tester, find.text('Undo'));
-    expect(find.text('Today only · alarm at 3:23'), findsOneWidget);
+    expect(find.text('Today only · alarm at 3:18'), findsOneWidget);
     // The notice's own timers.
     await tester.pump(const Duration(seconds: 8));
   });

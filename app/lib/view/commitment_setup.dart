@@ -55,6 +55,7 @@ class SetupDraft {
     required this.tripMinutes,
     required this.bufferMinutes,
     required this.steps,
+    required this.prepMinutes,
     required this.uses,
     required this.skips,
     required this.wakeEarlier,
@@ -85,6 +86,7 @@ class SetupDraft {
       tripMinutes: 30,
       bufferMinutes: 5,
       steps: const [],
+      prepMinutes: prepMinutesIn(r),
       uses: const [],
       skips: const {},
       wakeEarlier: false,
@@ -111,9 +113,12 @@ class SetupDraft {
         tripMinutes: c.tripMinutes,
         bufferMinutes: c.bufferMinutes,
         steps: [
-          for (final t in c.tasks)
+          for (final t in withoutPrep(c.tasks))
             if (!isFoodStep(t.id)) t,
         ],
+        prepMinutes:
+            c.tasks.where((t) => t.id == prepId).firstOrNull?.minutes ??
+            firstPrepMinutes,
         uses: c.uses,
         skips: {...c.skips},
         wakeEarlier: c.wakeMinutes != null,
@@ -143,8 +148,11 @@ class SetupDraft {
   final int tripMinutes;
   final int bufferMinutes;
 
-  /// Getting ready, without the food.
+  /// Getting ready, without the food or "Mental preparation".
   final List<RoutineTask> steps;
+
+  /// How long "Mental preparation" takes, first on any list (ADR 0054).
+  final int prepMinutes;
   final List<RoutineUse> uses;
 
   /// The usual commitments that are off on [day] for this.
@@ -172,6 +180,7 @@ class SetupDraft {
     int? tripMinutes,
     int? bufferMinutes,
     List<RoutineTask>? steps,
+    int? prepMinutes,
     List<RoutineUse>? uses,
     Set<String>? skips,
     bool? wakeEarlier,
@@ -187,6 +196,7 @@ class SetupDraft {
     tripMinutes: tripMinutes ?? this.tripMinutes,
     bufferMinutes: bufferMinutes ?? this.bufferMinutes,
     steps: steps ?? this.steps,
+    prepMinutes: prepMinutes ?? this.prepMinutes,
     uses: uses ?? this.uses,
     skips: skips ?? this.skips,
     wakeEarlier: wakeEarlier ?? this.wakeEarlier,
@@ -201,7 +211,8 @@ class SetupDraft {
   int get ringAt => leaveAt - taskMinutes(tasks.map((t) => t.minutes));
 
   /// When getting ready would start without any food.
-  int get readyAt => leaveAt - taskMinutes(steps.map((t) => t.minutes));
+  int get readyAt =>
+      leaveAt - taskMinutes(withPrep(steps, prepMinutes).map((t) => t.minutes));
 
   int get _endMinutes => min(startMinutes + 60, _dayEnd);
 
@@ -209,7 +220,7 @@ class SetupDraft {
 
   /// The meal that lands on this, or null: nothing to ask, or every week, where the day already goes
   /// around it.
-  Meal? get meal => weekly || steps.length >= maxTasks
+  Meal? get meal => weekly || steps.length >= maxTasks - 1
       ? null
       : meals.on(day).due(from: readyAt, to: _endMinutes);
 
@@ -221,15 +232,21 @@ class SetupDraft {
         fits: readyAt - times.eat >= (day == meals.day ? meals.now ?? 0 : 0),
       );
 
-  /// All of the list: [steps], with the food.
-  List<RoutineTask> get tasks => switch (meal) {
+  /// All of the list: "Mental preparation", then [steps], with the food.
+  List<RoutineTask> get tasks => withPrep(switch (meal) {
     final meal? => withFood(steps, meal, wayFor(meal), times),
     null => steps,
-  };
+  }, prepMinutes);
 
   /// When the steps start: after eating first, or early enough to pack at the end.
   int get stepsAt =>
-      ringAt + (tasks.any((t) => t.id == eatStepId) ? times.eat : 0);
+      _prepared + (tasks.any((t) => t.id == eatStepId) ? times.eat : 0);
+
+  /// When "Mental preparation" is over.
+  int get _prepared => ringAt + (prep?.minutes ?? 0);
+
+  /// The step the list opens with; null without any steps.
+  RoutineTask? get prep => tasks.where((t) => t.id == prepId).firstOrNull;
 
   SetupDraft eating(EatWay way) => _with(eatWay: way);
 
@@ -333,11 +350,13 @@ class SetupDraft {
       ],
     );
     final synced = syncShared(r.copyWith(commitments: [used._plain(steps)]));
-    return used._with(steps: synced.commitments.single.tasks)._fits(now);
+    return used
+        ._with(steps: withoutPrep(synced.commitments.single.tasks))
+        ._fits(now);
   }
 
-  /// One is kept for the food.
-  bool get canAddStep => steps.length < maxTasks - 1;
+  /// Two are kept: for the food and "Mental preparation".
+  bool get canAddStep => steps.length < maxTasks - 2;
 
   SetupDraft? addStep(String id, String name, DayAndMinute now) {
     final text = _sentence(name);
@@ -360,6 +379,10 @@ class SetupDraft {
             : t,
     ],
   )._fits(now);
+
+  SetupDraft? prepBy(int delta, DayAndMinute now) =>
+      _with(prepMinutes: (prepMinutes + delta).clamp(5, taskMinutesRange.$2))
+          ._fits(now);
 
   SetupDraft withoutStep(String taskId) => _with(
     steps: [
@@ -575,6 +598,10 @@ extension SetupWords on SetupDraft {
   /// The alarm's time in the plan: "2:05", or "now" when that is past already.
   String ringClock(DayAndMinute now) =>
       _ringsNow(now) ? 'now' : minuteAsClock(ringAt).time;
+
+  /// When to eat first, in the plan.
+  String eatClock(DayAndMinute now) =>
+      _ringsNow(now) ? 'now' : minuteAsClock(_prepared).time;
 
   /// "Alarm rings Friday", and "2:05 pm".
   ({String when, String time}) ringLine(DayAndMinute now) => _ringsNow(now)

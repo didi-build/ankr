@@ -397,6 +397,7 @@ const defaultRoutines = Routines(
       bufferMinutes: 5,
       on: true,
       tasks: [
+        RoutineTask(id: prepId, name: _prepName, minutes: firstPrepMinutes),
         RoutineTask(
           id: 'teeth',
           name: 'Brush my teeth',
@@ -463,6 +464,57 @@ Routines withStarter(Routines r) {
   );
 }
 
+/// The step every get-ready list opens with, "Mental preparation" (ADR 0054).
+const prepId = 'prep';
+const _prepName = 'Mental preparation';
+const firstPrepMinutes = 5;
+
+/// How long getting into it takes on a list that hasn't said: as on the first that has.
+int prepMinutesIn(Routines r) =>
+    r.commitments
+        .expand((c) => c.tasks)
+        .where((t) => t.id == prepId)
+        .firstOrNull
+        ?.minutes ??
+    firstPrepMinutes;
+
+/// [tasks] without "Mental preparation": what there is to do.
+List<RoutineTask> withoutPrep(List<RoutineTask> tasks) => [
+  for (final t in tasks)
+    if (t.id != prepId) t,
+];
+
+/// A list with its "Mental preparation" first: its own one, or a new one of [minutes]. A list with
+/// nothing else on it has none, and a full one gets none.
+List<RoutineTask> withPrep(List<RoutineTask> tasks, int minutes) {
+  final steps = withoutPrep(tasks);
+  if (steps.isEmpty) return const [];
+  final prep = tasks.where((t) => t.id == prepId).firstOrNull;
+  if (prep == null && steps.length >= maxTasks) return tasks;
+  return [
+    prep ?? RoutineTask(id: prepId, name: _prepName, minutes: minutes),
+    ...steps,
+  ];
+}
+
+/// [withPrep] on every commitment, except where the alarm would then ring the day before.
+Routines _withPreps(Routines r) {
+  final minutes = prepMinutesIn(r);
+  Commitment prepare(Commitment c) {
+    final prepared = c.copyWith(tasks: withPrep(c.tasks, minutes));
+    final days = [
+      prepared,
+      for (final d in c.dayTimes.keys) onDay(prepared, d),
+    ];
+    return c.tasks.any((t) => t.id == prepId) ||
+            days.every((d) => ringMinutes(d) >= 0)
+        ? prepared
+        : c;
+  }
+
+  return r.copyWith(commitments: [for (final c in r.commitments) prepare(c)]);
+}
+
 /// Snooze lengths, one per ring: shorter each time, then no Snooze.
 const snoozeLadder = [9, 7, 5, 3];
 
@@ -521,12 +573,17 @@ int paceMinutes(int minutesLeft, Iterable<int> openTaskMinutes) =>
 /// - a routine that is gone leaves its steps behind as the commitment's own.
 ///
 /// A commitment's own task that already has a step's id stays, and the step isn't added again.
-/// The order of a commitment's tasks is its own and is never changed. Running it twice changes
+/// The order of a commitment's tasks is its own and is never changed, but for "Mental preparation",
+/// which is always first (ADR 0054). Running it twice changes
 /// nothing more.
 Routines syncShared(Routines r) {
   final routines = {for (final x in r.shared) x.id: x};
-  return r.copyWith(
-    commitments: [for (final c in r.commitments) _syncCommitment(c, routines)],
+  return _withPreps(
+    r.copyWith(
+      commitments: [
+        for (final c in r.commitments) _syncCommitment(c, routines),
+      ],
+    ),
   );
 }
 
@@ -830,7 +887,7 @@ Routines routinesFrom(Object? value) {
     shared: setUp ? _listOf(v['shared'], _sharedFrom) : d.shared,
     starterGiven: !setUp || v['starterGiven'] == true,
   );
-  return withStarter(read);
+  return _withPreps(withStarter(read));
 }
 
 /// Each entry of a list that can be read; anything but a list is none.

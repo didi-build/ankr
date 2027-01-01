@@ -28,7 +28,8 @@ import 'any_time.dart';
 /// The routines that can be started: the ones with steps.
 List<AnyTimeThing> readyNowRoutines(Routines? routines) => [
   for (final r in routines?.shared ?? const <SharedRoutine>[])
-    if (r.tasks.isNotEmpty) AnyTimeThing.routine(r),
+    if (r.tasks.isNotEmpty)
+      AnyTimeThing.routine(r, prepMinutes: prepMinutesIn(routines!)),
 ];
 
 /// Opens the page with [minutes] to go. True once the list has started.
@@ -318,7 +319,7 @@ class _ReadyNowPageState extends State<ReadyNowPage> {
             null => null,
           },
           out: _plan.leftOut.contains(t.id),
-          onTap: () => _set(_plan.toggled(t.id)),
+          onTap: t.id == prepId ? null : () => _set(_plan.toggled(t.id)),
         ),
     ];
   }
@@ -418,7 +419,9 @@ class _Step extends StatelessWidget {
   /// "8:04"; null when still to do.
   final String? doneAt;
   final bool out;
-  final VoidCallback onTap;
+
+  /// Leaves it out, or puts it back; null on the step every list has.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -473,7 +476,10 @@ class _Step extends StatelessWidget {
           else ...[
             Text('~${task.minutes} min', style: setupSmall),
             const SizedBox(width: 10),
-            const Text('×', style: _cross),
+            if (onTap != null)
+              const Text('×', style: _cross)
+            else
+              const SizedBox(width: 14),
           ],
         ],
       ),
@@ -481,6 +487,13 @@ class _Step extends StatelessWidget {
     if (done) {
       return Semantics(
         label: '${task.name}, done $doneAt',
+        excludeSemantics: true,
+        child: row,
+      );
+    }
+    if (onTap == null) {
+      return Semantics(
+        label: '${task.name}, ${task.minutes} min',
         excludeSemantics: true,
         child: row,
       );

@@ -49,6 +49,7 @@ class TaskSheet extends StatelessWidget {
     this.onUsual,
     this.onRoutine,
     this.leaveOutOf,
+    this.fixed = false,
     this.onClosing,
     this.onClose,
   });
@@ -72,6 +73,9 @@ class TaskSheet extends StatelessWidget {
 
   /// The commitment a shared step would be left out of; null when removing it deletes it.
   final String? leaveOutOf;
+
+  /// Always on the list, under this name (ADR 0054).
+  final bool fixed;
   final VoidCallback? onClosing;
   final VoidCallback? onClose;
 
@@ -86,13 +90,15 @@ class TaskSheet extends StatelessWidget {
       fits: true,
       onClosing: onClosing,
       onClose: onClose,
-      header: NameField(
-        name: t.name,
-        label: 'Task name',
-        style: _title,
-        autofocus: isNew,
-        onDone: a.rename,
-      ),
+      header: fixed
+          ? Text(t.name, style: _title)
+          : NameField(
+              name: t.name,
+              label: 'Task name',
+              style: _title,
+              autofocus: isNew,
+              onDone: a.rename,
+            ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -155,7 +161,9 @@ class TaskSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              if (leaveOutOf case final plan?)
+              if (fixed)
+                const SizedBox.shrink()
+              else if (leaveOutOf case final plan?)
                 TwoTapDelete(
                   label: 'Leave out of ${inLine(plan)}',
                   again: 'Tap again to leave out',
